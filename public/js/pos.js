@@ -21,6 +21,13 @@ const POS = {
     if (customerInput) {
       customerInput.addEventListener('input', (e) => {
         const val = e.target.value.trim();
+        if (!val) {
+          this.setCustomer(null);
+          this.hideCustomerSuggestions();
+          const clearBtn = document.getElementById('pos-customer-clear-btn');
+          if (clearBtn) clearBtn.classList.add('hidden');
+          return;
+        }
         clearTimeout(this.customerSearchTimeout);
         this.customerSearchTimeout = setTimeout(() => {
           this.handleCustomerSearchInput(val);
@@ -138,20 +145,20 @@ const POS = {
       }
 
       suggestionsEl.innerHTML = list.map(c => `
-        <div class="suggestion-item" onclick="POS.selectCustomerById(${c.id})">
+        <div class="autocomplete-item" onclick="POS.selectCustomerById(${c.id})">
           <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
+            <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs flex-shrink-0">
               <i class="fa-solid fa-user"></i>
             </div>
             <div>
               <div class="font-bold text-white text-xs">${c.name}</div>
-              <div class="text-[11px] font-mono text-slate-400">
+              <div class="text-[11px] font-mono text-slate-400 mt-0.5">
                 <i class="fa-solid fa-phone text-[10px] mr-1 text-slate-500"></i>${c.masked_mobile}
               </div>
             </div>
           </div>
-          <div class="text-right">
-            <span class="badge-offline" style="background: rgba(16, 185, 129, 0.15); color: #34d399; font-family: monospace; font-size: 11px; font-weight: 700;">
+          <div class="text-right flex-shrink-0">
+            <span class="badge-offline" style="background: rgba(16, 185, 129, 0.18); color: #34d399; font-family: monospace; font-size: 11px; font-weight: 700; border-color: rgba(16, 185, 129, 0.4);">
               Wallet: ₹${c.wallet_balance_rupees.toFixed(2)}
             </span>
             <div class="text-[10px] text-slate-400 mt-0.5">Sponsor: ${c.sponsor_name}</div>
@@ -240,7 +247,27 @@ const POS = {
       }
     }
 
+    // Toggle clear button
+    const clearBtn = document.getElementById('pos-customer-clear-btn');
+    if (clearBtn) {
+      if (customer) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+    }
+
     this.updateTotals();
+  },
+
+  clearCustomer() {
+    this.setCustomer(null);
+    const searchInput = document.getElementById('pos-customer-search');
+    if (searchInput) {
+      searchInput.value = '';
+      searchInput.focus();
+    }
+    this.hideCustomerSuggestions();
   },
 
   promptCustomerRegistration(prefill) {
