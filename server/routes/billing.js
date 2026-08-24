@@ -91,23 +91,24 @@ router.post('/checkout', (req, res) => {
         });
       }
 
-      const gross_total = subtotal + gst_total;
+      const discount_amount_paise = Math.max(0, Math.round(Number(req.body.discount_amount || 0) * 100));
+      const gross_after_discount = Math.max(0, subtotal + gst_total - discount_amount_paise);
 
       // 3. Handle Wallet Redemption
       let wallet_deducted = 0;
       let currentCustomerWallet = customer.wallet_balance;
 
       if (redeem_wallet && currentCustomerWallet > 0) {
-        wallet_deducted = Math.min(currentCustomerWallet, gross_total);
+        wallet_deducted = Math.min(currentCustomerWallet, gross_after_discount);
         currentCustomerWallet -= wallet_deducted;
         db.prepare('UPDATE users SET wallet_balance = ? WHERE id = ?').run(currentCustomerWallet, customer.id);
       }
 
-      const final_total = gross_total - wallet_deducted;
+      const final_total = Math.max(0, gross_after_discount - wallet_deducted);
 
-      // 4. Calculate Net Profit & MLM Dividend Distributions
-      const commissionResult = calculateCommissions(db, customer.id, preparedItems);
-      const { netProfit, dividendPool, distributions, companyRetained } = commissionResult;
+      // 4. Calculate Net Profit & MLM Dividend Distributions (with Discount deducted from profit)
+      const commissionResult = calculateCommissions(db, customer.id, preparedItems, discount_amount_paise);
+      const { grossProfit, netProfit, dividendPool, distributions, companyRetained } = commissionResult;
 
       // 5. Deduct Product Stock
       const updateStockStmt = db.prepare('UPDATE products SET stock = stock - ? WHERE id = ?');
@@ -119,9 +120,9 @@ router.post('/checkout', (req, res) => {
       const invoice_no = generateInvoiceNo();
       const insertInvoiceStmt = db.prepare(`
         INSERT INTO invoices (
-          invoice_no, user_id, subtotal, gst_total, final_total, 
+          invoice_no, user_id, subtotal, gst_total, discount_amount, final_total, 
           wallet_deducted, net_profit, dividend_pool
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       const invoiceRes = insertInvoiceStmt.run(
@@ -129,6 +130,7 @@ router.post('/checkout', (req, res) => {
         customer.id,
         subtotal,
         gst_total,
+        discount_amount_paise,
         final_total,
         wallet_deducted,
         netProfit,
@@ -193,8 +195,10 @@ router.post('/checkout', (req, res) => {
         customer: updatedCustomer,
         subtotal,
         gst_total,
+        discount_amount: discount_amount_paise,
         final_total,
         wallet_deducted,
+        gross_profit: grossProfit,
         net_profit: netProfit,
         dividend_pool: dividendPool,
         company_retained: companyRetained,

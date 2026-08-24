@@ -89,6 +89,12 @@ const ReceiptManager = {
               <span>Total GST:</span>
               <span>${API.formatINR(inv.gst_total)}</span>
             </div>
+            ${inv.discount_amount > 0 ? `
+              <div style="display: flex; justify-content: space-between; color: #dc2626; font-weight: bold;">
+                <span>Extra Discount:</span>
+                <span>-${API.formatINR(inv.discount_amount)}</span>
+              </div>
+            ` : ''}
             ${inv.wallet_deducted > 0 ? `
               <div style="display: flex; justify-content: space-between; color: #059669; font-weight: bold;">
                 <span>Wallet Redeemed:</span>
@@ -120,32 +126,29 @@ const ReceiptManager = {
                   </div>
                 `).join('')}
               </div>
-              <div style="margin-top: 4px; font-size: 9px; text-align: center; color: #555;">
-                Customer New Wallet: ${API.formatINR(inv.customer?.wallet_balance || inv.current_wallet_balance || 0)}
-              </div>
             </div>
           ` : ''}
 
-          <div style="text-align: center; font-size: 10px; margin-top: 10px;">
-            <div>Thank You! Visit Again!</div>
-            <div>Powered by Offline-First POS & MLM Engine</div>
+          <div style="text-align: center; font-size: 10px; border-top: 1px dashed #000; padding-top: 6px;">
+            <div>Thank you for shopping with us!</div>
+            <div>Track rewards & wallet at <strong>http://localhost:3000/portal</strong></div>
           </div>
         </div>
       `;
     } else {
-      // Full A4 Tax Invoice Format
+      // A4 Format Tax Invoice
       html = `
-        <div style="width: 100%; max-width: 760px; margin: 0 auto; padding: 24px; background: #fff; color: #1e293b; font-family: 'Inter', sans-serif; font-size: 13px; border-radius: 8px;">
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #2563eb; padding-bottom: 16px; margin-bottom: 16px;">
+        <div style="font-family: var(--font-sans); padding: 32px; background: #ffffff; color: #0f172a; max-width: 800px; margin: 0 auto; border-radius: 8px; font-size: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 16px; margin-bottom: 16px;">
             <div>
-              <h2 style="font-size: 22px; font-weight: 800; color: #1e40af; margin-bottom: 4px;">SUPERIOR RETAIL MART</h2>
-              <div style="color: #64748b;">123 Main Commercial Street, Metro City - 560001</div>
-              <div style="color: #64748b;">GSTIN: <strong>29ABCDE1234F1Z5</strong> | Phone: +91 98765 00000</div>
+              <div style="font-size: 22px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px;">SUPERIOR RETAIL MART</div>
+              <div style="color: #64748b; font-size: 12px; margin-top: 2px;">123 Main Commercial Street, Metro City - 560001</div>
+              <div style="color: #64748b; font-size: 12px;">GSTIN: 29ABCDE1234F1Z5 | PAN: ABCDE1234F</div>
             </div>
             <div style="text-align: right;">
-              <span style="background: #dbeafe; color: #1e40af; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 9999px; display: inline-block; margin-bottom: 8px;">ORIGINAL FOR RECIPIENT</span>
-              <div style="font-size: 14px; font-weight: 700;">INVOICE #: ${inv.invoice_no}</div>
-              <div style="color: #64748b; font-size: 12px;">Date: ${dateFormatted}</div>
+              <div style="font-size: 16px; font-weight: 800; color: #2563eb;">ORIGINAL TAX INVOICE</div>
+              <div style="font-size: 12px; font-weight: 600; margin-top: 4px;">Invoice #: ${inv.invoice_no}</div>
+              <div style="color: #64748b; font-size: 11px;">Date: ${dateFormatted}</div>
             </div>
           </div>
 
@@ -220,6 +223,12 @@ const ReceiptManager = {
                 <span style="color: #64748b;">SGST (Split):</span>
                 <span>${API.formatINR(Math.ceil(inv.gst_total / 2))}</span>
               </div>
+              ${inv.discount_amount > 0 ? `
+                <div style="display: flex; justify-content: space-between; padding: 4px 0; color: #dc2626; font-weight: bold;">
+                  <span>Extra Discount:</span>
+                  <span>-${API.formatINR(inv.discount_amount)}</span>
+                </div>
+              ` : ''}
               ${inv.wallet_deducted > 0 ? `
                 <div style="display: flex; justify-content: space-between; padding: 4px 0; color: #059669; font-weight: bold;">
                   <span>Wallet Redeemed:</span>

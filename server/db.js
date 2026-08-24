@@ -67,13 +67,21 @@ function initDatabase() {
       user_id INTEGER REFERENCES users(id),
       subtotal INTEGER NOT NULL,       -- in paise
       gst_total INTEGER NOT NULL,      -- in paise
-      final_total INTEGER NOT NULL,    -- in paise (subtotal + gst_total - wallet_deducted)
+      discount_amount INTEGER NOT NULL DEFAULT 0, -- in paise
+      final_total INTEGER NOT NULL,    -- in paise (subtotal + gst_total - discount_amount - wallet_deducted)
       wallet_deducted INTEGER NOT NULL DEFAULT 0, -- in paise
       net_profit INTEGER NOT NULL,     -- in paise
       dividend_pool INTEGER NOT NULL,  -- in paise (net_profit * 0.35)
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // Migration for existing databases
+  try {
+    db.exec('ALTER TABLE invoices ADD COLUMN discount_amount INTEGER NOT NULL DEFAULT 0;');
+  } catch (e) {
+    // Column already exists
+  }
 
   // 4. invoice_items table
   db.exec(`

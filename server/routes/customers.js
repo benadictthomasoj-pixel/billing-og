@@ -3,6 +3,60 @@ const router = express.Router();
 const db = require('../db');
 const { getSponsorLineage } = require('../commissionEngine');
 
+function maskMobile(mobile) {
+  if (!mobile) return '+91 ******0000';
+  const clean = mobile.replace(/\D/g, '');
+  if (clean.length >= 4) {
+    return `+91 ******${clean.slice(-4)}`;
+  }
+  return `+91 ******`;
+}
+
+// GET /api/customers/search or /api/v1/customers/search - Predictive search by name or mobile
+router.get('/search', (req, res) => {
+  try {
+    const { q } = req.query;
+    if (!q || !q.trim()) {
+      return res.json({ success: true, count: 0, customers: [] });
+    }
+
+    const term = `%${q.trim()}%`;
+    const users = db.prepare(`
+      SELECT 
+        u.id, 
+        u.name, 
+        u.mobile, 
+        u.sponsor_id, 
+        s.name AS sponsor_name, 
+        s.mobile AS sponsor_mobile,
+        u.wallet_balance, 
+        u.created_at
+      FROM users u
+      LEFT JOIN users s ON u.sponsor_id = s.id
+      WHERE u.name LIKE ? OR u.mobile LIKE ?
+      ORDER BY u.id DESC
+      LIMIT 15
+    `).all(term, term);
+
+    const maskedCustomers = users.map(u => ({
+      id: u.id,
+      name: u.name,
+      mobile: u.mobile,
+      masked_mobile: maskMobile(u.mobile),
+      last4: u.mobile ? u.mobile.slice(-4) : '',
+      wallet_balance: u.wallet_balance,
+      wallet_balance_rupees: Number(((u.wallet_balance || 0) / 100).toFixed(2)),
+      sponsor_id: u.sponsor_id,
+      sponsor_name: u.sponsor_name || 'None',
+      created_at: u.created_at
+    }));
+
+    res.json({ success: true, count: maskedCustomers.length, customers: maskedCustomers });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 // GET /api/customers - list all customers
 router.get('/', (req, res) => {
   try {

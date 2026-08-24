@@ -65,36 +65,47 @@ function getSponsorLineage(db, userId) {
 
 /**
  * Calculates net profit, dividend pool, and distribution for cart items and customer.
+ * Discount directly reduces company's net profit:
+ * Adjusted Net Profit = max(0, sum((Selling Price - Purchase Price) * Qty) - Discount)
+ * Dividend Pool = Adjusted Net Profit * 0.35
+ * 
  * @param {import('better-sqlite3').Database} db
  * @param {number} userId
  * @param {Array<{ product_id: number, quantity: number, selling_price: number, purchase_price: number }>} items
+ * @param {number} [discountAmount=0] Invoice-level discount in paise
  * @returns {{
+ *   grossProfit: number,
  *   netProfit: number,
+ *   discountAmount: number,
  *   dividendPool: number,
  *   totalDistributed: number,
  *   companyRetained: number,
  *   distributions: Array<{ level: number, user_id: number, name: string, mobile: string, percentage: number, amount: number }>
  * }}
  */
-function calculateCommissions(db, userId, items) {
-  // 1. Calculate Net Profit across items
-  let totalNetProfit = 0;
+function calculateCommissions(db, userId, items, discountAmount = 0) {
+  // 1. Calculate Gross Profit across items
+  let totalGrossProfit = 0;
   for (const item of items) {
     const profitPerUnit = item.selling_price - item.purchase_price;
-    totalNetProfit += profitPerUnit * item.quantity;
+    totalGrossProfit += profitPerUnit * item.quantity;
   }
 
-  // If net profit is zero or negative, pool is zero
-  const dividendPool = totalNetProfit > 0 ? Math.floor(totalNetProfit * 0.35) : 0;
+  // 2. Discount reduces company's net profit (cannot drop below zero)
+  const discountPaise = Math.max(0, Math.round(Number(discountAmount) || 0));
+  const netProfit = Math.max(0, totalGrossProfit - discountPaise);
 
-  // 2. Resolve Lineage (Customer + up to 5 uplines)
+  // 3. Dividend Pool: 35% of Adjusted Net Profit
+  const dividendPool = netProfit > 0 ? Math.floor(netProfit * 0.35) : 0;
+
+  // 4. Resolve Lineage (Customer + up to 5 uplines)
   const lineage = getSponsorLineage(db, userId);
   const lineageMap = new Map(lineage.map(l => [l.level, l]));
 
   const distributions = [];
   let totalDistributed = 0;
 
-  // 3. Distribute according to exact rule percentages
+  // 5. Distribute according to exact rule percentages
   for (const rule of COMMISSION_RULES) {
     const beneficiary = lineageMap.get(rule.level);
     if (beneficiary && dividendPool > 0) {
@@ -116,7 +127,9 @@ function calculateCommissions(db, userId, items) {
   const companyRetained = dividendPool - totalDistributed;
 
   return {
-    netProfit: totalNetProfit,
+    grossProfit: totalGrossProfit,
+    netProfit,
+    discountAmount: discountPaise,
     dividendPool,
     totalDistributed,
     companyRetained,

@@ -80,6 +80,10 @@ const API = {
     return this.request(`/api/customers${q}`);
   },
 
+  searchCustomers(query) {
+    return this.request(`/api/v1/customers/search?q=${encodeURIComponent(query)}`);
+  },
+
   getCustomerByMobile(mobile) {
     return this.request(`/api/customers/mobile/${encodeURIComponent(mobile)}`);
   },

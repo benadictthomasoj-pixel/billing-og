@@ -1,11 +1,14 @@
 /**
  * POS Billing Screen Logic
+ * Features: Predictive Customer Autocomplete Search, Extra Discount, Barcode Scanner, & MLM Dividends
  */
 
 const POS = {
   customer: null,
   cart: [], // Array of { product, quantity }
   redeemWallet: false,
+  extraDiscount: 0, // In Rupees
+  customerSearchTimeout: null,
 
   init() {
     this.bindEvents();
@@ -13,18 +16,38 @@ const POS = {
   },
 
   bindEvents() {
-    // Customer Mobile Search Input
-    const customerInput = document.getElementById('pos-customer-mobile');
+    // 1. Predictive Customer Autocomplete Search
+    const customerInput = document.getElementById('pos-customer-search');
     if (customerInput) {
+      customerInput.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        clearTimeout(this.customerSearchTimeout);
+        this.customerSearchTimeout = setTimeout(() => {
+          this.handleCustomerSearchInput(val);
+        }, 200);
+      });
+
       customerInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          this.searchCustomer(customerInput.value.trim());
+          this.handleCustomerSearchEnter(customerInput.value.trim());
+        } else if (e.key === 'Escape') {
+          this.hideCustomerSuggestions();
         }
       });
     }
 
-    // Product Search Input (SKU / Name)
+    // 2. Extra Discount Field Input (Instant Reactive Updates)
+    const discountInput = document.getElementById('pos-extra-discount');
+    if (discountInput) {
+      discountInput.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        this.extraDiscount = !isNaN(val) && val >= 0 ? val : 0;
+        this.updateTotals();
+      });
+    }
+
+    // 3. Product Search Input (SKU / Name / Barcode)
     const productInput = document.getElementById('pos-product-search');
     if (productInput) {
       productInput.addEventListener('input', (e) => {
@@ -35,11 +58,13 @@ const POS = {
         if (e.key === 'Enter') {
           e.preventDefault();
           this.handleProductSearchEnter(productInput.value.trim());
+        } else if (e.key === 'Escape') {
+          this.hideProductSuggestions();
         }
       });
     }
 
-    // Redeem Wallet Checkbox
+    // 4. Redeem Wallet Checkbox
     const walletCheck = document.getElementById('pos-redeem-wallet');
     if (walletCheck) {
       walletCheck.addEventListener('change', (e) => {
@@ -48,7 +73,7 @@ const POS = {
       });
     }
 
-    // Checkout Button
+    // 5. Checkout Button
     const checkoutBtn = document.getElementById('pos-checkout-btn');
     if (checkoutBtn) {
       checkoutBtn.addEventListener('click', () => {
@@ -56,31 +81,129 @@ const POS = {
       });
     }
 
-    // Global shortcut F9 for checkout, F2 for customer search
+    // 6. Global shortcuts: F9 for checkout, F2 for customer search
     window.addEventListener('keydown', (e) => {
       if (e.key === 'F9') {
         e.preventDefault();
         this.executeCheckout();
       } else if (e.key === 'F2') {
         e.preventDefault();
-        const ci = document.getElementById('pos-customer-mobile');
-        if (ci) ci.focus();
+        const ci = document.getElementById('pos-customer-search');
+        if (ci) {
+          ci.focus();
+          ci.select();
+        }
+      }
+    });
+
+    // Close suggestions on outside click
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#pos-customer-search') && !e.target.closest('#pos-customer-suggestions')) {
+        this.hideCustomerSuggestions();
+      }
+      if (!e.target.closest('#pos-product-search') && !e.target.closest('#pos-product-suggestions')) {
+        this.hideProductSuggestions();
       }
     });
   },
 
-  async searchCustomer(mobile) {
-    if (!mobile) return;
+  // =========================================================================
+  // PREDICTIVE CUSTOMER SEARCH & AUTOCOMPLETE
+  // =========================================================================
+
+  async handleCustomerSearchInput(val) {
+    const suggestionsEl = document.getElementById('pos-customer-suggestions');
+    if (!suggestionsEl) return;
+
+    if (!val || val.length < 1) {
+      this.hideCustomerSuggestions();
+      return;
+    }
+
     try {
-      const res = await API.getCustomerByMobile(mobile);
-      this.setCustomer(res.customer);
-      this.showToast(`Customer "${res.customer.name}" loaded!`, 'success');
-      // Focus product search
-      const pi = document.getElementById('pos-product-search');
-      if (pi) pi.focus();
+      const res = await API.searchCustomers(val);
+      const list = res.customers || [];
+
+      if (list.length === 0) {
+        suggestionsEl.innerHTML = `
+          <div class="p-3 text-xs text-slate-400 text-center flex flex-col gap-2">
+            <span>No customer found matching "<strong>${val}</strong>"</span>
+            <button class="btn btn-secondary text-xs mx-auto" onclick="POS.promptCustomerRegistration('${val}')">
+              <i class="fa-solid fa-user-plus mr-1"></i> Register "${val}"
+            </button>
+          </div>
+        `;
+        suggestionsEl.classList.remove('hidden');
+        return;
+      }
+
+      suggestionsEl.innerHTML = list.map(c => `
+        <div class="suggestion-item" onclick="POS.selectCustomerById(${c.id})">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs">
+              <i class="fa-solid fa-user"></i>
+            </div>
+            <div>
+              <div class="font-bold text-white text-xs">${c.name}</div>
+              <div class="text-[11px] font-mono text-slate-400">
+                <i class="fa-solid fa-phone text-[10px] mr-1 text-slate-500"></i>${c.masked_mobile}
+              </div>
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="badge-offline" style="background: rgba(16, 185, 129, 0.15); color: #34d399; font-family: monospace; font-size: 11px; font-weight: 700;">
+              Wallet: ₹${c.wallet_balance_rupees.toFixed(2)}
+            </span>
+            <div class="text-[10px] text-slate-400 mt-0.5">Sponsor: ${c.sponsor_name}</div>
+          </div>
+        </div>
+      `).join('');
+
+      suggestionsEl.classList.remove('hidden');
     } catch (err) {
-      // Customer not found -> Prompt to register
-      this.promptCustomerRegistration(mobile);
+      console.error('Customer search failed:', err);
+    }
+  },
+
+  hideCustomerSuggestions() {
+    const el = document.getElementById('pos-customer-suggestions');
+    if (el) el.classList.add('hidden');
+  },
+
+  async handleCustomerSearchEnter(val) {
+    if (!val) return;
+    try {
+      const res = await API.searchCustomers(val);
+      if (res.customers && res.customers.length > 0) {
+        this.selectCustomerById(res.customers[0].id);
+      } else {
+        this.promptCustomerRegistration(val);
+      }
+    } catch (err) {
+      this.promptCustomerRegistration(val);
+    }
+  },
+
+  async selectCustomerById(id) {
+    try {
+      const res = await API.getCustomers();
+      const c = (res.customers || []).find(item => item.id === id);
+      if (c) {
+        this.setCustomer(c);
+        const searchInput = document.getElementById('pos-customer-search');
+        if (searchInput) {
+          const masked = c.mobile && c.mobile.length >= 4 ? `+91 ******${c.mobile.slice(-4)}` : c.mobile;
+          searchInput.value = `${c.name} (${masked})`;
+        }
+        this.hideCustomerSuggestions();
+        this.showToast(`Customer "${c.name}" loaded!`, 'success');
+
+        // Focus product search box
+        const pi = document.getElementById('pos-product-search');
+        if (pi) pi.focus();
+      }
+    } catch (e) {
+      console.error(e);
     }
   },
 
@@ -89,14 +212,16 @@ const POS = {
     const nameEl = document.getElementById('pos-customer-name');
     const walletEl = document.getElementById('pos-customer-wallet');
     const badgeEl = document.getElementById('pos-customer-badge');
-    const cardEl = document.getElementById('pos-customer-card');
 
     if (nameEl) nameEl.textContent = customer ? customer.name : 'Walk-in / None';
     if (walletEl) walletEl.textContent = customer ? API.formatINR(customer.wallet_balance) : '₹0.00';
     if (badgeEl) {
       badgeEl.className = customer ? 'badge-offline text-emerald' : 'badge-offline text-muted';
+      const masked = customer && customer.mobile && customer.mobile.length >= 4 
+        ? `+91 ******${customer.mobile.slice(-4)}` 
+        : (customer ? customer.mobile : '');
       badgeEl.innerHTML = customer 
-        ? `<i class="fa-solid fa-user-check"></i> ${customer.mobile}`
+        ? `<i class="fa-solid fa-user-check"></i> ${masked}`
         : `<i class="fa-solid fa-user"></i> Unregistered`;
     }
 
@@ -118,20 +243,28 @@ const POS = {
     this.updateTotals();
   },
 
-  promptCustomerRegistration(mobile) {
+  promptCustomerRegistration(prefill) {
+    this.hideCustomerSuggestions();
     const regModal = document.getElementById('customer-modal');
     if (regModal) {
-      document.getElementById('cust-modal-mobile').value = mobile || '';
-      document.getElementById('cust-modal-name').value = '';
+      const isNum = prefill && /^\d+$/.test(prefill);
+      document.getElementById('cust-modal-mobile').value = isNum ? prefill : '';
+      document.getElementById('cust-modal-name').value = !isNum && prefill ? prefill : '';
       document.getElementById('cust-modal-sponsor').value = '';
       regModal.classList.add('show');
-      setTimeout(() => document.getElementById('cust-modal-name').focus(), 100);
+      setTimeout(() => {
+        const target = isNum ? document.getElementById('cust-modal-name') : document.getElementById('cust-modal-mobile');
+        if (target) target.focus();
+      }, 100);
     }
   },
 
+  // =========================================================================
+  // PRODUCT SEARCH & BARCODE SCANNING
+  // =========================================================================
+
   async handleProductSearchEnter(val) {
     if (!val) return;
-    // 1. Try exact SKU/barcode
     try {
       const res = await API.getProductBySku(val);
       if (res.product) {
@@ -145,7 +278,6 @@ const POS = {
       // Ignore, try name search
     }
 
-    // 2. Try search by query
     try {
       const res = await API.getProducts(val);
       if (res.products && res.products.length > 0) {
@@ -214,7 +346,6 @@ const POS = {
     }
   },
 
-  // Called by hardware barcode scanner or UI
   async scanBarcode(code) {
     try {
       const res = await API.getProductBySku(code);
@@ -226,6 +357,10 @@ const POS = {
       this.showToast(`Barcode ${code} not found in database!`, 'error');
     }
   },
+
+  // =========================================================================
+  // CART OPERATIONS
+  // =========================================================================
 
   addToCart(product) {
     if (product.stock <= 0) {
@@ -293,6 +428,9 @@ const POS = {
 
   clearCart() {
     this.cart = [];
+    this.extraDiscount = 0;
+    const discountInput = document.getElementById('pos-extra-discount');
+    if (discountInput) discountInput.value = '0';
     this.renderCart();
   },
 
@@ -354,10 +492,14 @@ const POS = {
     this.updateTotals();
   },
 
+  // =========================================================================
+  // TOTALS & MLM DIVIDEND CALCULATION (WITH EXTRA DISCOUNT)
+  // =========================================================================
+
   updateTotals() {
     let subtotal = 0;
     let gstTotal = 0;
-    let totalProfit = 0;
+    let totalGrossProfit = 0;
 
     for (const item of this.cart) {
       const itemSubtotal = item.product.selling_price * item.quantity;
@@ -366,18 +508,22 @@ const POS = {
 
       subtotal += itemSubtotal;
       gstTotal += itemGst;
-      totalProfit += itemProfit;
+      totalGrossProfit += itemProfit;
     }
 
-    const grossTotal = subtotal + gstTotal;
+    const discountPaise = Math.max(0, Math.round(Number(this.extraDiscount || 0) * 100));
+    const grossAfterDiscount = Math.max(0, subtotal + gstTotal - discountPaise);
+
     let walletDeducted = 0;
-
     if (this.redeemWallet && this.customer && this.customer.wallet_balance > 0) {
-      walletDeducted = Math.min(this.customer.wallet_balance, grossTotal);
+      walletDeducted = Math.min(this.customer.wallet_balance, grossAfterDiscount);
     }
 
-    const finalTotal = grossTotal - walletDeducted;
-    const dividendPool = totalProfit > 0 ? Math.floor(totalProfit * 0.35) : 0;
+    const finalTotal = Math.max(0, grossAfterDiscount - walletDeducted);
+
+    // CRITICAL MLM LOGIC: Discount reduces company's net profit
+    const adjustedNetProfit = Math.max(0, totalGrossProfit - discountPaise);
+    const dividendPool = adjustedNetProfit > 0 ? Math.floor(adjustedNetProfit * 0.35) : 0;
     const customerCashback = Math.floor(dividendPool * 0.30);
 
     // Update DOM
@@ -409,7 +555,7 @@ const POS = {
   async executeCheckout() {
     if (!this.customer) {
       this.showToast('Please select or register a customer first!', 'warning');
-      const ci = document.getElementById('pos-customer-mobile');
+      const ci = document.getElementById('pos-customer-search');
       if (ci) ci.focus();
       return;
     }
@@ -422,6 +568,7 @@ const POS = {
     const payload = {
       user_id: this.customer.id,
       redeem_wallet: this.redeemWallet,
+      discount_amount: this.extraDiscount,
       items: this.cart.map(i => ({
         product_id: i.product.id,
         quantity: i.quantity
@@ -443,7 +590,7 @@ const POS = {
         this.setCustomer(res.invoice.customer);
       }
 
-      // Clear cart
+      // Clear cart and discount
       this.clearCart();
 
       // Show Receipt Print Modal
