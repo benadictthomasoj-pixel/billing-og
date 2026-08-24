@@ -272,17 +272,146 @@ router.get('/transactions', authenticatePortalUser, (req, res) => {
       }
     });
 
+    // 3. Payouts / Bank Withdrawals
+    const payouts = db.prepare(`
+      SELECT 
+        id,
+        requested_amount,
+        service_fee,
+        net_transfer_amount,
+        payout_method,
+        payout_address,
+        status,
+        created_at,
+        processed_at
+      FROM payouts
+      WHERE user_id = ?
+      ORDER BY id DESC
+      LIMIT 100
+    `).all(userId);
+
+    payouts.forEach(p => {
+      ledger.push({
+        id: `payout_${p.id}`,
+        type: 'debit',
+        category: 'Bank / UPI Withdrawal',
+        title: `Bank Withdrawal (${p.payout_method})`,
+        subtitle: `To: ${p.payout_address} | Fee: ₹${(p.service_fee / 100).toFixed(2)} | Net: ₹${(p.net_transfer_amount / 100).toFixed(2)} [Status: ${p.status}]`,
+        amount: paiseToRupees(p.requested_amount),
+        raw_amount_paise: p.requested_amount,
+        service_fee: paiseToRupees(p.service_fee),
+        net_transfer: paiseToRupees(p.net_transfer_amount),
+        status: p.status,
+        is_credit: false,
+        created_at: p.created_at
+      });
+    });
+
     // Sort newest first
     ledger.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    // Get live wallet balance
+    const liveUser = db.prepare('SELECT wallet_balance FROM users WHERE id = ?').get(userId);
 
     res.json({
       success: true,
       count: ledger.length,
-      current_wallet_balance: paiseToRupees(req.user.wallet_balance),
+      current_wallet_balance: paiseToRupees(liveUser.wallet_balance),
       transactions: ledger
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ============================================================================
+// 4. BANK WITHDRAWAL: POST /api/v1/portal/withdraw (Atomic Transaction)
+// ============================================================================
+router.post('/withdraw', authenticatePortalUser, (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { amount, upi_id } = req.body;
+
+    if (!amount || isNaN(Number(amount))) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid withdrawal amount.' });
+    }
+
+    if (!upi_id || !upi_id.trim()) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid UPI ID / VPA address.' });
+    }
+
+    const requestedPaise = Math.round(Number(amount) * 100);
+    const minWithdrawalPaise = 50000; // ₹500.00 min limit
+    const serviceFeePaise = 500;       // ₹5.00 fixed service fee
+
+    if (requestedPaise < minWithdrawalPaise) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Minimum withdrawal limit is ₹500.00 (50,000 paise).' 
+      });
+    }
+
+    // Atomic transaction for wallet deduction and payout record creation
+    const executeWithdrawal = db.transaction(() => {
+      // 1. Fetch live user record
+      const currentUser = db.prepare('SELECT id, name, mobile, wallet_balance FROM users WHERE id = ?').get(userId);
+      if (!currentUser) {
+        throw new Error('User not found.');
+      }
+
+      if (currentUser.wallet_balance < requestedPaise) {
+        throw new Error(`Insufficient wallet balance. You have ₹${(currentUser.wallet_balance / 100).toFixed(2)}, but requested ₹${(requestedPaise / 100).toFixed(2)}.`);
+      }
+
+      const netTransferPaise = requestedPaise - serviceFeePaise;
+      const newWalletBalance = currentUser.wallet_balance - requestedPaise;
+
+      // 2. Deduct full requested amount from user wallet
+      db.prepare('UPDATE users SET wallet_balance = ? WHERE id = ?').run(newWalletBalance, userId);
+
+      // 3. Insert into payouts table with PENDING status
+      const insertPayout = db.prepare(`
+        INSERT INTO payouts (
+          user_id, requested_amount, service_fee, net_transfer_amount,
+          payout_method, payout_address, status
+        ) VALUES (?, ?, ?, ?, 'UPI', ?, 'PENDING')
+      `);
+
+      const result = insertPayout.run(
+        userId,
+        requestedPaise,
+        serviceFeePaise,
+        netTransferPaise,
+        upi_id.trim()
+      );
+
+      const payoutId = Number(result.lastInsertRowid);
+
+      return {
+        payoutId,
+        user_id: userId,
+        customer_name: currentUser.name,
+        mobile: currentUser.mobile,
+        requested_amount: paiseToRupees(requestedPaise),
+        service_fee: paiseToRupees(serviceFeePaise),
+        net_transfer_amount: paiseToRupees(netTransferPaise),
+        payout_method: 'UPI',
+        payout_address: upi_id.trim(),
+        status: 'PENDING',
+        new_wallet_balance: paiseToRupees(newWalletBalance),
+        created_at: new Date().toISOString()
+      };
+    });
+
+    const withdrawalReceipt = executeWithdrawal();
+
+    res.status(201).json({
+      success: true,
+      message: `Withdrawal request of ₹${withdrawalReceipt.requested_amount.toFixed(2)} placed successfully! Net ₹${withdrawalReceipt.net_transfer_amount.toFixed(2)} will be transferred to ${upi_id.trim()} after admin verification.`,
+      payout: withdrawalReceipt
+    });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
   }
 });
 

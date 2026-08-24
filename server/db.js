@@ -106,6 +106,23 @@ function initDatabase() {
     );
   `);
 
+  // 6. payouts table (Bank/UPI Withdrawals)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS payouts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      requested_amount INTEGER NOT NULL, -- in paise
+      service_fee INTEGER NOT NULL DEFAULT 500, -- in paise (₹5 fixed)
+      net_transfer_amount INTEGER NOT NULL, -- in paise (requested_amount - service_fee)
+      payout_method TEXT NOT NULL DEFAULT 'UPI',
+      payout_address TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING', -- 'PENDING', 'COMPLETED', 'REJECTED'
+      transaction_ref TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      processed_at DATETIME
+    );
+  `);
+
   seedInitialData();
 }
 

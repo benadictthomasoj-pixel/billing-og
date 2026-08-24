@@ -42,6 +42,10 @@
         <i class="fa-solid fa-users"></i>
         <span>Customers</span>
       </li>
+      <li class="nav-item" data-tab="payouts">
+        <i class="fa-solid fa-money-bill-transfer text-amber-400"></i>
+        <span>Payout Requests</span>
+      </li>
       <li class="nav-item" data-tab="reports">
         <i class="fa-solid fa-file-invoice-dollar"></i>
         <span>Reports</span>
@@ -331,7 +335,85 @@
       </div>
     </div>
 
-    <!-- TAB 4: REPORTS SCREEN -->
+    <!-- TAB 4: PAYOUTS SCREEN (Bank/UPI Withdrawal Requests Manager) -->
+    <div id="view-payouts" class="content-view">
+      <!-- Payouts Header & KPI Cards -->
+      <div class="grid grid-cols-3 gap-4 mb-4">
+        <div class="glass-panel p-4 rounded-2xl flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Pending UPI Requests</div>
+            <div id="payouts-pending-count" class="text-2xl font-extrabold text-amber-400 font-mono">0</div>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 text-lg">
+            <i class="fa-solid fa-clock"></i>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4 rounded-2xl flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Pending Transfer</div>
+            <div id="payouts-pending-amount" class="text-2xl font-extrabold text-emerald-400 font-mono">₹0.00</div>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-lg">
+            <i class="fa-solid fa-indian-rupee-sign"></i>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4 rounded-2xl flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Service Fee Policy</div>
+            <div class="text-sm font-extrabold text-white font-mono">₹5.00 Fixed / Withdrawal</div>
+            <div class="text-[11px] text-slate-400">Customer Borne Fee</div>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/30 flex items-center justify-center text-blue-400 text-lg">
+            <i class="fa-solid fa-hand-holding-dollar"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls & Filter -->
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-3">
+          <label class="text-xs font-bold text-slate-400 uppercase">Filter Status:</label>
+          <select id="payouts-status-filter" class="form-input text-xs w-36">
+            <option value="PENDING" selected>Pending Queue</option>
+            <option value="COMPLETED">Completed (Paid)</option>
+            <option value="REJECTED">Rejected / Refunded</option>
+            <option value="ALL">All Requests</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <span id="payouts-total-count" class="badge-offline text-slate-300">0 Requests</span>
+          <button id="btn-refresh-payouts" class="btn btn-secondary text-xs">
+            <i class="fa-solid fa-arrows-rotate"></i> Refresh
+          </button>
+        </div>
+      </div>
+
+      <div class="table-container flex-1">
+        <table class="custom-table">
+          <thead>
+            <tr>
+              <th style="width: 50px;">Req #</th>
+              <th>Customer</th>
+              <th>UPI ID / VPA Address</th>
+              <th>Requested (₹)</th>
+              <th>Fee (₹)</th>
+              <th>Net Transfer (₹)</th>
+              <th>Status</th>
+              <th>Requested At</th>
+              <th style="width: 170px;">Action / Ref</th>
+            </tr>
+          </thead>
+          <tbody id="payouts-table-tbody">
+            <!-- Injected via payouts.js -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 5: REPORTS SCREEN -->
     <div id="view-reports" class="content-view">
       <!-- Sub-tabs header -->
       <div class="flex items-center gap-2 mb-4 border-b border-slate-800 pb-2">
@@ -855,6 +937,7 @@
   <script src="js/pos.js"></script>
   <script src="js/inventory.js"></script>
   <script src="js/customers.js"></script>
+  <script src="js/payouts.js"></script>
   <script src="js/reports.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="js/app.js"></script>

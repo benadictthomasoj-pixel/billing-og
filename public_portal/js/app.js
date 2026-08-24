@@ -366,6 +366,84 @@ const Portal = {
     }
   },
 
+  // 5. Withdrawal Modal Handlers
+  openWithdrawModal() {
+    const modal = document.getElementById('modal-withdraw');
+    if (!modal) return;
+    document.getElementById('withdraw-amount').value = '500';
+    document.getElementById('withdraw-upi').value = '';
+    this.updateWithdrawalCalculation();
+    modal.style.display = 'flex';
+  },
+
+  closeWithdrawModal() {
+    const modal = document.getElementById('modal-withdraw');
+    if (modal) modal.style.display = 'none';
+  },
+
+  updateWithdrawalCalculation() {
+    const amtInput = document.getElementById('withdraw-amount');
+    const netEl = document.getElementById('withdraw-net-amount');
+    const noticeEl = document.getElementById('withdraw-notice-net');
+    if (!amtInput) return;
+
+    const val = parseFloat(amtInput.value) || 0;
+    const fee = 5.00;
+    const net = Math.max(0, val - fee);
+
+    if (netEl) netEl.textContent = `₹${net.toFixed(2)}`;
+    if (noticeEl) noticeEl.textContent = `₹${net.toFixed(2)}`;
+  },
+
+  async submitWithdrawal() {
+    const amount = parseFloat(document.getElementById('withdraw-amount').value);
+    const upi_id = document.getElementById('withdraw-upi').value.trim();
+    const btn = document.getElementById('btn-submit-withdraw');
+
+    if (!amount || amount < 500) {
+      this.showToast('Minimum withdrawal amount is ₹500.00', 'warning');
+      return;
+    }
+
+    if (!upi_id) {
+      this.showToast('Please enter a valid UPI ID (e.g. name@upi)', 'warning');
+      return;
+    }
+
+    if (this.user && this.user.wallet_balance < amount) {
+      this.showToast(`Insufficient balance! Available: ₹${this.user.wallet_balance.toFixed(2)}`, 'error');
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+    }
+
+    try {
+      const res = await this.api('/withdraw', {
+        method: 'POST',
+        body: JSON.stringify({ amount, upi_id })
+      });
+
+      this.showToast('Withdrawal request submitted successfully!', 'success');
+      this.closeWithdrawModal();
+
+      // Refresh user dashboard and wallet balance
+      await this.loadDashboard();
+      if (this.currentTab === 'rewards') {
+        this.loadLedger();
+      }
+    } catch (err) {
+      this.showToast(err.message || 'Withdrawal failed', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = 'Confirm & Withdraw';
+      }
+    }
+  },
+
   showToast(message, type = 'info') {
     const toast = document.getElementById('portal-toast');
     if (!toast) return;

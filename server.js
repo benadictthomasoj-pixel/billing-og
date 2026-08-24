@@ -31,6 +31,8 @@ app.use('/api/reports', reportsRouter);
 app.use('/api/v1/export', exportRouter);
 app.use('/api/v1/backups', exportRouter);
 app.use('/api/v1/portal', require('./server/routes/portalAPI'));
+app.use('/api/v1/payouts', require('./server/routes/payouts'));
+app.use('/api/payouts', require('./server/routes/payouts'));
 
 // Initialize daily automated backup cron job (11:59 PM)
 initAutomatedBackups();

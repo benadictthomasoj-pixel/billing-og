@@ -143,5 +143,25 @@ const API = {
 
   getBackups() {
     return this.request('/api/v1/backups/list');
+  },
+
+  // Payouts & Withdrawals
+  getPayouts(status = '') {
+    const q = status ? `?status=${encodeURIComponent(status)}` : '';
+    return this.request(`/api/v1/payouts${q}`);
+  },
+
+  completePayout(id, transaction_ref = '') {
+    return this.request(`/api/v1/payouts/${id}/complete`, {
+      method: 'POST',
+      body: JSON.stringify({ transaction_ref })
+    });
+  },
+
+  rejectPayout(id, reason = '') {
+    return this.request(`/api/v1/payouts/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason })
+    });
   }
 };

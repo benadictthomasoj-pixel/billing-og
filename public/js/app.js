@@ -19,6 +19,7 @@ window.App = {
     POS.init();
     Inventory.init();
     Customers.init();
+    Payouts.init();
     Reports.init();
     Dashboard.init();
 
@@ -65,6 +66,8 @@ window.App = {
       Inventory.loadProducts();
     } else if (tabName === 'customers') {
       Customers.loadCustomers();
+    } else if (tabName === 'payouts') {
+      Payouts.loadPayouts();
     } else if (tabName === 'reports') {
       Reports.loadCurrentTab();
     } else if (tabName === 'pos') {
@@ -80,6 +83,7 @@ window.App = {
     Dashboard.loadStats();
     Inventory.loadProducts();
     Customers.loadCustomers();
+    Payouts.loadPayouts();
   },
 
   startLiveClock() {
