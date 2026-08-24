@@ -21,6 +21,7 @@ app.use(express.urlencoded({ extended: true }));
 
 // Serve frontend static assets
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/portal', express.static(path.join(__dirname, 'public_portal')));
 
 // API Routes
 app.use('/api/products', productsRouter);
@@ -29,12 +30,16 @@ app.use('/api/billing', billingRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/v1/export', exportRouter);
 app.use('/api/v1/backups', exportRouter);
+app.use('/api/v1/portal', require('./server/routes/portalAPI'));
 
 // Initialize daily automated backup cron job (11:59 PM)
 initAutomatedBackups();
 
-// Fallback for SPA
+// Fallback for SPA (POS dashboard or Portal)
 app.use((req, res) => {
+  if (req.path.startsWith('/portal')) {
+    return res.sendFile(path.join(__dirname, 'public_portal', 'index.html'));
+  }
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 

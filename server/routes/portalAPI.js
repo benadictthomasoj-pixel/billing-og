@@ -1,0 +1,374 @@
+const express = require('express');
+const crypto = require('crypto');
+const router = express.Router();
+const db = require('../db');
+const { getSponsorLineage, COMMISSION_RULES } = require('../commissionEngine');
+
+const PORTAL_SECRET = process.env.PORTAL_SECRET || 'retail-pos-portal-jwt-secret-key-2026';
+
+// Helper: Convert integer paise to decimal rupees number
+function paiseToRupees(paise) {
+  return Number(((paise || 0) / 100).toFixed(2));
+}
+
+// Generate simple HMAC token
+function createToken(userId, mobile) {
+  const payload = JSON.stringify({ userId, mobile, iat: Date.now() });
+  const b64Payload = Buffer.from(payload).toString('base64url');
+  const signature = crypto.createHmac('sha256', PORTAL_SECRET).update(b64Payload).digest('base64url');
+  return `${b64Payload}.${signature}`;
+}
+
+// Verify token middleware
+function authenticatePortalUser(req, res, next) {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.startsWith('Bearer ') 
+    ? authHeader.split(' ')[1] 
+    : req.query.token;
+
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Authentication required. Please login with your mobile number.' });
+  }
+
+  try {
+    const [b64Payload, signature] = token.split('.');
+    if (!b64Payload || !signature) {
+      return res.status(401).json({ success: false, message: 'Invalid session token format.' });
+    }
+
+    const expectedSig = crypto.createHmac('sha256', PORTAL_SECRET).update(b64Payload).digest('base64url');
+    if (signature !== expectedSig) {
+      return res.status(401).json({ success: false, message: 'Session expired or invalid signature.' });
+    }
+
+    const payload = JSON.parse(Buffer.from(b64Payload, 'base64url').toString('utf-8'));
+    const user = db.prepare('SELECT id, name, mobile, sponsor_id, wallet_balance, created_at FROM users WHERE id = ?').get(payload.userId);
+
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Customer record no longer exists.' });
+    }
+
+    req.user = user;
+    next();
+  } catch (err) {
+    return res.status(401).json({ success: false, message: 'Invalid authentication token.' });
+  }
+}
+
+// ============================================================================
+// 1. AUTH: POST /api/v1/portal/login (Mobile + Mock OTP '1234')
+// ============================================================================
+router.post('/login', (req, res) => {
+  try {
+    const { mobile, otp, name } = req.body;
+
+    if (!mobile || !mobile.trim()) {
+      return res.status(400).json({ success: false, message: 'Mobile number is required.' });
+    }
+
+    const cleanMobile = mobile.trim();
+
+    // Verify OTP (Mock OTP is '1234')
+    if (otp !== '1234') {
+      return res.status(400).json({ success: false, message: 'Invalid OTP. For test portal, enter 1234.' });
+    }
+
+    let user = db.prepare(`
+      SELECT 
+        u.id, u.name, u.mobile, u.sponsor_id, 
+        s.name AS sponsor_name, s.mobile AS sponsor_mobile,
+        u.wallet_balance, u.created_at
+      FROM users u
+      LEFT JOIN users s ON u.sponsor_id = s.id
+      WHERE u.mobile = ?
+    `).get(cleanMobile);
+
+    // If new user entering portal for the first time, auto-register them
+    if (!user) {
+      const defaultName = (name && name.trim()) || `Shopper ${cleanMobile.slice(-4)}`;
+      const result = db.prepare(`
+        INSERT INTO users (name, mobile, sponsor_id, wallet_balance)
+        VALUES (?, ?, NULL, 0)
+      `).run(defaultName, cleanMobile);
+
+      user = db.prepare(`
+        SELECT 
+          u.id, u.name, u.mobile, u.sponsor_id, 
+          NULL AS sponsor_name, NULL AS sponsor_mobile,
+          u.wallet_balance, u.created_at
+        FROM users u WHERE u.id = ?
+      `).get(Number(result.lastInsertRowid));
+    }
+
+    const token = createToken(user.id, user.mobile);
+
+    res.json({
+      success: true,
+      message: 'Login successful',
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        mobile: user.mobile,
+        sponsor_name: user.sponsor_name || 'Root / None',
+        sponsor_mobile: user.sponsor_mobile || '-',
+        wallet_balance: paiseToRupees(user.wallet_balance),
+        created_at: user.created_at
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ============================================================================
+// 2. DASHBOARD: GET /api/v1/portal/me
+// ============================================================================
+router.get('/me', authenticatePortalUser, (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    // Fetch latest user details with sponsor
+    const user = db.prepare(`
+      SELECT 
+        u.id, u.name, u.mobile, u.sponsor_id, 
+        s.name AS sponsor_name, s.mobile AS sponsor_mobile,
+        u.wallet_balance, u.created_at
+      FROM users u
+      LEFT JOIN users s ON u.sponsor_id = s.id
+      WHERE u.id = ?
+    `).get(userId);
+
+    // 1. Total Dividend Earnings
+    const earningsStats = db.prepare(`
+      SELECT 
+        COALESCE(SUM(amount), 0) AS total_earned_paise,
+        COALESCE(SUM(CASE WHEN generation_level = 0 THEN amount ELSE 0 END), 0) AS self_cashback_paise,
+        COALESCE(SUM(CASE WHEN generation_level > 0 THEN amount ELSE 0 END), 0) AS upline_bonus_paise,
+        COUNT(*) AS total_rewards_count
+      FROM commissions
+      WHERE user_id = ?
+    `).get(userId);
+
+    // 2. Total Invoices & Points Redeemed
+    const spendingStats = db.prepare(`
+      SELECT 
+        COUNT(*) AS total_invoices_count,
+        COALESCE(SUM(final_total), 0) AS total_spent_paise,
+        COALESCE(SUM(wallet_deducted), 0) AS total_redeemed_paise
+      FROM invoices
+      WHERE user_id = ?
+    `).get(userId);
+
+    // 3. Direct Downline Team Count
+    const teamCount = db.prepare('SELECT COUNT(*) AS count FROM users WHERE sponsor_id = ?').get(userId).count;
+
+    res.json({
+      success: true,
+      profile: {
+        id: user.id,
+        name: user.name,
+        mobile: user.mobile,
+        sponsor_name: user.sponsor_name || 'Root / None',
+        sponsor_mobile: user.sponsor_mobile || '-',
+        wallet_balance: paiseToRupees(user.wallet_balance),
+        created_at: user.created_at
+      },
+      stats: {
+        wallet_balance: paiseToRupees(user.wallet_balance),
+        total_earned: paiseToRupees(earningsStats.total_earned_paise),
+        self_cashback: paiseToRupees(earningsStats.self_cashback_paise),
+        upline_bonus: paiseToRupees(earningsStats.upline_bonus_paise),
+        total_redeemed: paiseToRupees(spendingStats.total_redeemed_paise),
+        total_spent: paiseToRupees(spendingStats.total_spent_paise),
+        total_orders: spendingStats.total_invoices_count,
+        total_rewards: earningsStats.total_rewards_count,
+        team_size: teamCount
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ============================================================================
+// 3. LEDGER: GET /api/v1/portal/transactions
+// ============================================================================
+router.get('/transactions', authenticatePortalUser, (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    // 1. Dividend Commissions Earned
+    const commissions = db.prepare(`
+      SELECT 
+        c.id,
+        c.invoice_id,
+        i.invoice_no,
+        c.generation_level,
+        c.percentage,
+        c.amount,
+        c.created_at,
+        cu.name AS source_customer_name,
+        cu.mobile AS source_customer_mobile
+      FROM commissions c
+      JOIN invoices i ON c.invoice_id = i.id
+      JOIN users cu ON i.user_id = cu.id
+      WHERE c.user_id = ?
+      ORDER BY c.id DESC
+      LIMIT 100
+    `).all(userId);
+
+    // 2. Invoices where customer made purchases / redeemed wallet
+    const invoices = db.prepare(`
+      SELECT 
+        id,
+        invoice_no,
+        subtotal,
+        gst_total,
+        final_total,
+        wallet_deducted,
+        created_at
+      FROM invoices
+      WHERE user_id = ?
+      ORDER BY id DESC
+      LIMIT 100
+    `).all(userId);
+
+    // Combine into unified chronological ledger
+    const ledger = [];
+
+    // Add Commission credits
+    commissions.forEach(c => {
+      const isSelf = c.generation_level === 0;
+      ledger.push({
+        id: `comm_${c.id}`,
+        type: 'credit',
+        category: isSelf ? 'Self Cashback (30%)' : `Upline Bonus (Gen ${c.generation_level})`,
+        title: isSelf ? 'Shopping Dividend Cashback' : `MLM Commission from ${c.source_customer_name}`,
+        subtitle: `Invoice #${c.invoice_no} (${c.percentage}% share)`,
+        amount: paiseToRupees(c.amount),
+        raw_amount_paise: c.amount,
+        is_credit: true,
+        invoice_no: c.invoice_no,
+        created_at: c.created_at
+      });
+    });
+
+    // Add Wallet Points Redeemed / Store Purchases
+    invoices.forEach(inv => {
+      if (inv.wallet_deducted > 0) {
+        ledger.push({
+          id: `redeem_${inv.id}`,
+          type: 'debit',
+          category: 'Wallet Redemption',
+          title: 'Points Redeemed at POS Checkout',
+          subtitle: `Used on Invoice #${inv.invoice_no}`,
+          amount: paiseToRupees(inv.wallet_deducted),
+          raw_amount_paise: inv.wallet_deducted,
+          is_credit: false,
+          invoice_no: inv.invoice_no,
+          created_at: inv.created_at
+        });
+      }
+    });
+
+    // Sort newest first
+    ledger.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    res.json({
+      success: true,
+      count: ledger.length,
+      current_wallet_balance: paiseToRupees(req.user.wallet_balance),
+      transactions: ledger
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ============================================================================
+// 4. NETWORK: GET /api/v1/portal/network
+// ============================================================================
+router.get('/network', authenticatePortalUser, (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    // 1. 5-Generation Uplines Hierarchy
+    let uplines = [];
+    try {
+      uplines = getSponsorLineage(db, userId).map(node => {
+        const rule = COMMISSION_RULES.find(r => r.level === node.level);
+        return {
+          level: node.level,
+          title: rule ? rule.title : `Gen ${node.level}`,
+          percentage: rule ? rule.percentage : 10,
+          user_id: node.user_id,
+          name: node.name,
+          mobile: node.mobile,
+          is_self: node.level === 0
+        };
+      });
+    } catch (e) {
+      uplines = [];
+    }
+
+    // 2. Direct Downline Team (Users sponsored by this customer)
+    const directReferrals = db.prepare(`
+      SELECT 
+        u.id,
+        u.name,
+        u.mobile,
+        u.wallet_balance,
+        u.created_at
+      FROM users u
+      WHERE u.sponsor_id = ?
+      ORDER BY u.id DESC
+    `).all(userId);
+
+    // For each direct referral, calculate team stats & commissions generated for logged-in user
+    const downlineTeam = directReferrals.map(ref => {
+      const subTeamCount = db.prepare('SELECT COUNT(*) AS count FROM users WHERE sponsor_id = ?').get(ref.id).count;
+      
+      const commEarned = db.prepare(`
+        SELECT COALESCE(SUM(c.amount), 0) AS total
+        FROM commissions c
+        JOIN invoices i ON c.invoice_id = i.id
+        WHERE c.user_id = ? AND i.user_id = ?
+      `).get(userId, ref.id).total;
+
+      return {
+        id: ref.id,
+        name: ref.name,
+        mobile: ref.mobile,
+        joined_at: ref.created_at,
+        wallet_balance: paiseToRupees(ref.wallet_balance),
+        sub_referrals_count: subTeamCount,
+        commission_generated_for_you: paiseToRupees(commEarned)
+      };
+    });
+
+    // 3. Commission Rule Summary
+    const rules = [
+      { tier: 'Self Cashback', share: '30%', description: 'Earned instantly on your own purchases' },
+      { tier: 'Gen 1 Direct Upline', share: '20%', description: 'Earned from your directly sponsored members' },
+      { tier: 'Gen 2 Upline', share: '20%', description: 'Earned from 2nd generation downline' },
+      { tier: 'Gen 3 Upline', share: '10%', description: 'Earned from 3rd generation downline' },
+      { tier: 'Gen 4 Upline', share: '10%', description: 'Earned from 4th generation downline' },
+      { tier: 'Gen 5 Upline', share: '10%', description: 'Earned from 5th generation downline' }
+    ];
+
+    res.json({
+      success: true,
+      uplines,
+      downline_team: downlineTeam,
+      team_summary: {
+        direct_referrals_count: directReferrals.length,
+        rules
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+module.exports = router;
