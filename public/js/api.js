@@ -1,0 +1,138 @@
+/**
+ * API Client & Currency Conversion Helpers (Paise <-> Rupee)
+ */
+
+const API = {
+  // Helpers for paise <-> INR
+  toRupees(paise) {
+    return (Number(paise || 0) / 100).toFixed(2);
+  },
+
+  formatINR(paise) {
+    const val = (Number(paise || 0) / 100).toFixed(2);
+    return `₹${Number(val).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  },
+
+  toPaise(rupees) {
+    const num = parseFloat(rupees);
+    return isNaN(num) ? 0 : Math.round(num * 100);
+  },
+
+  // Base fetch wrapper
+  async request(endpoint, options = {}) {
+    try {
+      const res = await fetch(endpoint, {
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options.headers || {})
+        },
+        ...options
+      });
+      const data = await res.json();
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || `Request failed with status ${res.status}`);
+      }
+      return data;
+    } catch (err) {
+      console.error(`API Error [${endpoint}]:`, err);
+      throw err;
+    }
+  },
+
+  // Products
+  getProducts(query = '') {
+    const q = query ? `?q=${encodeURIComponent(query)}` : '';
+    return this.request(`/api/products${q}`);
+  },
+
+  getProductBySku(sku) {
+    return this.request(`/api/products/sku/${encodeURIComponent(sku)}`);
+  },
+
+  createProduct(product) {
+    return this.request('/api/products', {
+      method: 'POST',
+      body: JSON.stringify(product)
+    });
+  },
+
+  updateProduct(id, product) {
+    return this.request(`/api/products/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(product)
+    });
+  },
+
+  adjustStock(id, delta) {
+    return this.request(`/api/products/${id}/adjust-stock`, {
+      method: 'POST',
+      body: JSON.stringify({ adjustment: delta })
+    });
+  },
+
+  deleteProduct(id) {
+    return this.request(`/api/products/${id}`, { method: 'DELETE' });
+  },
+
+  // Customers
+  getCustomers(query = '') {
+    const q = query ? `?q=${encodeURIComponent(query)}` : '';
+    return this.request(`/api/customers${q}`);
+  },
+
+  getCustomerByMobile(mobile) {
+    return this.request(`/api/customers/mobile/${encodeURIComponent(mobile)}`);
+  },
+
+  createCustomer(customer) {
+    return this.request('/api/customers', {
+      method: 'POST',
+      body: JSON.stringify(customer)
+    });
+  },
+
+  getCustomerLineage(id) {
+    return this.request(`/api/customers/${id}/lineage`);
+  },
+
+  getCustomerCommissions(id) {
+    return this.request(`/api/customers/${id}/commissions`);
+  },
+
+  // Billing
+  checkout(payload) {
+    return this.request('/api/billing/checkout', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  getInvoices() {
+    return this.request('/api/billing/invoices');
+  },
+
+  getInvoiceById(id) {
+    return this.request(`/api/billing/invoices/${id}`);
+  },
+
+  // Reports
+  getDashboardStats() {
+    return this.request('/api/reports/dashboard');
+  },
+
+  getSalesReport(from = '', to = '') {
+    let q = '';
+    if (from || to) {
+      q = `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+    }
+    return this.request(`/api/reports/sales${q}`);
+  },
+
+  getCommissionReport() {
+    return this.request('/api/reports/commissions');
+  },
+
+  getGstReport() {
+    return this.request('/api/reports/gst');
+  }
+};

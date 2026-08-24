@@ -1,0 +1,26 @@
+{
+  "name": "retail-pos-inventory-system",
+  "version": "1.0.0",
+  "description": "Offline-first POS & Inventory Management with 5-Generation MLM Dividend Commission Engine and Barcode Integration",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node test/commissionTest.js"
+  },
+  "keywords": [
+    "pos",
+    "offline-first",
+    "sqlite",
+    "mlm",
+    "inventory",
+    "retail"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}

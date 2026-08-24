@@ -1,0 +1,130 @@
+const Database = require('better-sqlite3');
+const path = require('path');
+
+const dbPath = path.join(__dirname, '..', 'pos_store.db');
+const db = new Database(dbPath);
+
+// Enable WAL mode for high concurrency & performance
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+function initDatabase() {
+  // 1. users table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      mobile TEXT UNIQUE NOT NULL,
+      sponsor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      wallet_balance INTEGER NOT NULL DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // 2. products table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      sku TEXT UNIQUE NOT NULL,
+      stock INTEGER NOT NULL DEFAULT 0 CHECK(stock >= 0),
+      purchase_price INTEGER NOT NULL, -- in paise
+      mrp INTEGER NOT NULL,            -- in paise
+      selling_price INTEGER NOT NULL,  -- in paise
+      gst_rate INTEGER NOT NULL DEFAULT 0, -- percentage (0, 5, 12, 18, 28)
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // 3. invoices table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS invoices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      invoice_no TEXT UNIQUE NOT NULL,
+      user_id INTEGER REFERENCES users(id),
+      subtotal INTEGER NOT NULL,       -- in paise
+      gst_total INTEGER NOT NULL,      -- in paise
+      final_total INTEGER NOT NULL,    -- in paise (subtotal + gst_total - wallet_deducted)
+      wallet_deducted INTEGER NOT NULL DEFAULT 0, -- in paise
+      net_profit INTEGER NOT NULL,     -- in paise
+      dividend_pool INTEGER NOT NULL,  -- in paise (net_profit * 0.35)
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // 4. invoice_items table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS invoice_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id),
+      product_name TEXT NOT NULL,
+      sku TEXT NOT NULL,
+      quantity INTEGER NOT NULL CHECK(quantity > 0),
+      purchase_price INTEGER NOT NULL, -- in paise
+      selling_price INTEGER NOT NULL,  -- in paise
+      gst_rate INTEGER NOT NULL,       -- percentage
+      item_subtotal INTEGER NOT NULL,  -- selling_price * quantity (in paise)
+      item_gst INTEGER NOT NULL,       -- in paise
+      item_total INTEGER NOT NULL      -- in paise
+    );
+  `);
+
+  // 5. commissions table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS commissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      generation_level INTEGER NOT NULL, -- 0 = Self (Customer), 1 = Gen 1, ..., 5 = Gen 5
+      percentage INTEGER NOT NULL,       -- e.g., 30 for 30%, 20 for 20%, 10 for 10%
+      amount INTEGER NOT NULL,           -- in paise
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // Seed sample products & demo network if database is fresh
+  seedInitialData();
+}
+
+function seedInitialData() {
+  const userCount = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
+  if (userCount === 0) {
+    const insertUser = db.prepare(`
+      INSERT INTO users (name, mobile, sponsor_id, wallet_balance)
+      VALUES (?, ?, ?, ?)
+    `);
+
+    // Create a 5-generation sponsor tree for demo
+    // Gen 5 Sponsor -> Gen 4 -> Gen 3 -> Gen 2 -> Gen 1 -> Customer
+    const u1 = insertUser.run('Suresh Sharma (Root)', '9876543210', null, 50000); // ₹500.00
+    const u2 = insertUser.run('Vikram Patel (Gen 4)', '9876543211', u1.lastInsertRowid, 35000);
+    const u3 = insertUser.run('Anita Roy (Gen 3)', '9876543212', u2.lastInsertRowid, 20000);
+    const u4 = insertUser.run('Rahul Verma (Gen 2)', '9876543213', u3.lastInsertRowid, 15000);
+    const u5 = insertUser.run('Priya Singh (Gen 1)', '9876543214', u4.lastInsertRowid, 10000);
+    insertUser.run('Arun Kumar (Shopper)', '9876543215', u5.lastInsertRowid, 25000);
+    insertUser.run('Deepak Mehta (Direct)', '9123456789', u1.lastInsertRowid, 0);
+  }
+
+  const productCount = db.prepare('SELECT COUNT(*) as count FROM products').get().count;
+  if (productCount === 0) {
+    const insertProduct = db.prepare(`
+      INSERT INTO products (name, sku, stock, purchase_price, mrp, selling_price, gst_rate)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    // Prices in paise: ₹100 = 10000 paise
+    insertProduct.run('Basmati Rice Premium 1kg', '890103000101', 50, 8000, 14000, 12000, 5);      // ₹120, GST 5%
+    insertProduct.run('Organic Sunflower Oil 1L', '890103000102', 40, 11000, 18000, 16000, 5);     // ₹160, GST 5%
+    insertProduct.run('Colgate MaxFresh Toothpaste 150g', '890103000103', 100, 6500, 11000, 9500, 18); // ₹95, GST 18%
+    insertProduct.run('Detergent Powder Ultra 1kg', '890103000104', 35, 12000, 22000, 19000, 18); // ₹190, GST 18%
+    insertProduct.run('Green Tea Classic 25 Bags', '890103000105', 60, 9000, 16000, 14000, 12);    // ₹140, GST 12%
+    insertProduct.run('Cadbury Dairy Milk Silk 150g', '890103000106', 80, 11000, 18000, 16500, 18); // ₹165, GST 18%
+    insertProduct.run('Aashirvaad Whole Wheat Atta 5kg', '890103000107', 25, 19000, 29000, 26000, 5); // ₹260, GST 5%
+    insertProduct.run('Tata Salt Iodized 1kg', '890103000108', 120, 1800, 2800, 2500, 0);          // ₹25, GST 0%
+  }
+}
+
+initDatabase();
+
+module.exports = db;

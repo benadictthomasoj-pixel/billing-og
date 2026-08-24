@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Retail POS & Inventory Management System (Offline-First SQLite)</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Custom Retail Glass POS Styling -->
+  <link rel="stylesheet" href="css/pos.css">
+</head>
+<body class="bg-[#0b0f19] text-[#f8fafc] flex h-screen overflow-hidden select-none">
+
+  <!-- Left Navigation Sidebar -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand-icon">
+        <i class="fa-solid fa-store text-white text-lg"></i>
+      </div>
+      <div>
+        <div class="brand-title">RETAIL POS</div>
+        <div class="brand-subtitle">5-Gen MLM Engine</div>
+      </div>
+    </div>
+
+    <ul class="nav-links">
+      <li class="nav-item" data-tab="dashboard">
+        <i class="fa-solid fa-chart-pie"></i>
+        <span>Dashboard</span>
+      </li>
+      <li class="nav-item active" data-tab="pos">
+        <i class="fa-solid fa-cash-register"></i>
+        <span>Billing (POS)</span>
+      </li>
+      <li class="nav-item" data-tab="inventory">
+        <i class="fa-solid fa-boxes-stacked"></i>
+        <span>Inventory</span>
+      </li>
+      <li class="nav-item" data-tab="customers">
+        <i class="fa-solid fa-users"></i>
+        <span>Customers</span>
+      </li>
+      <li class="nav-item" data-tab="reports">
+        <i class="fa-solid fa-file-invoice-dollar"></i>
+        <span>Reports</span>
+      </li>
+    </ul>
+
+    <div class="sidebar-footer">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs text-slate-400">Database Engine</span>
+        <span class="text-xs font-bold text-emerald-400 font-mono">SQLite (WAL)</span>
+      </div>
+      <div class="text-[11px] text-slate-500">Zero Latency Offline POS v1.0</div>
+    </div>
+  </aside>
+
+  <!-- Main Work Area Container -->
+  <main id="main-container">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="flex items-center gap-3">
+        <div class="badge-offline">
+          <span class="pulse-dot"></span>
+          <span>OFFLINE-FIRST ACTIVE</span>
+        </div>
+        <div id="scanner-indicator" class="scanner-status">
+          <i class="fa-solid fa-barcode text-emerald-400"></i> Scanner Ready
+        </div>
+      </div>
+
+      <div class="flex items-center gap-4 text-sm">
+        <div class="text-slate-400 font-mono text-xs flex items-center gap-2">
+          <i class="fa-regular fa-clock text-blue-400"></i>
+          <span id="live-clock">--:--:--</span>
+        </div>
+        <div class="h-4 w-[1px] bg-slate-700"></div>
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-full bg-blue-600/30 border border-blue-500/50 flex items-center justify-center font-bold text-xs text-blue-400">
+            AG
+          </div>
+          <span class="font-medium text-slate-300 text-xs">Terminal #1</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- TAB 1: BILLING (POS) SCREEN -->
+    <div id="view-pos" class="content-view active">
+      <div class="pos-layout">
+        <!-- Left Section: Search & Cart -->
+        <div class="pos-left">
+          <!-- Customer Selection Bar -->
+          <div class="glass-panel p-3 rounded-xl flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 flex-1">
+              <div class="relative flex-1 max-w-xs">
+                <i class="fa-solid fa-phone absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input type="text" id="pos-customer-mobile" class="form-input pl-8 text-sm" placeholder="Enter Customer Mobile (F2)...">
+              </div>
+              <button class="btn btn-primary text-xs" onclick="POS.searchCustomer(document.getElementById('pos-customer-mobile').value)">
+                <i class="fa-solid fa-magnifying-glass"></i> Find
+              </button>
+              <button class="btn btn-secondary text-xs" onclick="POS.promptCustomerRegistration()">
+                <i class="fa-solid fa-user-plus"></i> + New Customer
+              </button>
+            </div>
+
+            <!-- Customer Details Card Badge -->
+            <div id="pos-customer-card" class="flex items-center gap-3 bg-slate-800/60 border border-slate-700/60 px-3 py-1.5 rounded-lg">
+              <div>
+                <div class="text-xs text-slate-400 font-semibold">Active Customer:</div>
+                <div id="pos-customer-name" class="font-bold text-white text-sm">Walk-in / None</div>
+              </div>
+              <div class="h-6 w-[1px] bg-slate-700"></div>
+              <div>
+                <div class="text-xs text-slate-400 font-semibold">Wallet:</div>
+                <div id="pos-customer-wallet" class="font-bold text-emerald-400 font-mono text-sm">₹0.00</div>
+              </div>
+              <div id="pos-customer-badge" class="badge-offline text-slate-400 ml-1">
+                <i class="fa-solid fa-user"></i> Unregistered
+              </div>
+            </div>
+          </div>
+
+          <!-- Product Search / Scanner Bar -->
+          <div class="relative">
+            <div class="glass-panel p-3 rounded-xl flex items-center gap-3">
+              <div class="w-10 h-10 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400">
+                <i class="fa-solid fa-barcode text-lg"></i>
+              </div>
+              <div class="flex-1 relative">
+                <input type="text" id="pos-product-search" class="form-input text-base pl-4 pr-12 font-medium" placeholder="Scan Barcode or Type Product Name / SKU...">
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono bg-slate-800 text-slate-400 border border-slate-700 px-1.5 py-0.5 rounded">
+                  AUTO-SCAN
+                </span>
+              </div>
+            </div>
+
+            <!-- Live Product Suggestions Dropdown -->
+            <div id="pos-product-suggestions" class="absolute left-0 right-0 top-full mt-1 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-50 max-h-72 overflow-y-auto hidden">
+            </div>
+          </div>
+
+          <!-- Cart Table -->
+          <div class="table-container flex-1">
+            <table class="custom-table">
+              <thead>
+                <tr>
+                  <th style="width: 40px;">#</th>
+                  <th>Item Name</th>
+                  <th style="width: 110px;">Unit Price</th>
+                  <th style="width: 120px;">GST Slab</th>
+                  <th style="width: 140px; text-align: center;">Qty</th>
+                  <th style="width: 120px;">Total (₹)</th>
+                  <th style="width: 50px;"></th>
+                </tr>
+              </thead>
+              <tbody id="pos-cart-tbody">
+                <!-- Cart rows injected via pos.js -->
+              </tbody>
+            </table>
+
+            <!-- Empty Cart State -->
+            <div id="pos-cart-empty" class="flex flex-col items-center justify-center py-20 text-slate-500">
+              <i class="fa-solid fa-cart-arrow-down text-4xl mb-3 text-slate-600"></i>
+              <div class="text-base font-semibold text-slate-400">Cart is Empty</div>
+              <div class="text-xs text-slate-600 mt-1">Scan a barcode or search products above to start billing</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Section: Checkout Summary & MLM Preview -->
+        <div class="pos-right">
+          <!-- Bill Summary Card -->
+          <div class="glass-panel p-5 rounded-2xl flex flex-col gap-4">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between border-b border-slate-800 pb-3">
+              <span>Order Summary</span>
+              <span class="text-xs font-normal text-blue-400">Instant GST Breakdown</span>
+            </h3>
+
+            <div class="flex flex-col gap-2.5 text-sm">
+              <div class="flex justify-between items-center text-slate-300">
+                <span>Items Subtotal:</span>
+                <span id="pos-summary-subtotal" class="font-mono font-semibold text-white">₹0.00</span>
+              </div>
+              <div class="flex justify-between items-center text-slate-300">
+                <span>Total GST Amount:</span>
+                <span id="pos-summary-gst" class="font-mono font-semibold text-amber-400">₹0.00</span>
+              </div>
+
+              <!-- Wallet Deduction Row (shown when redeemed) -->
+              <div id="pos-wallet-deducted-row" class="flex justify-between items-center text-emerald-400 font-semibold" style="display: none;">
+                <span>Wallet Redeemed:</span>
+                <span id="pos-summary-wallet-deducted" class="font-mono">-₹0.00</span>
+              </div>
+
+              <!-- Redeem Wallet Checkbox -->
+              <div class="mt-2 pt-3 border-t border-slate-800">
+                <label class="flex items-center gap-3 cursor-pointer bg-slate-800/40 p-2.5 rounded-lg border border-slate-700/50 hover:bg-slate-800/70 transition">
+                  <input type="checkbox" id="pos-redeem-wallet" class="w-4 h-4 rounded text-emerald-500 bg-slate-900 border-slate-700 focus:ring-emerald-500" disabled>
+                  <span id="pos-wallet-label" class="text-xs font-semibold text-slate-300">
+                    Redeem Wallet (₹0.00 Available)
+                  </span>
+                </label>
+              </div>
+
+              <!-- Grand Total -->
+              <div class="mt-2 pt-3 border-t-2 border-slate-700 flex justify-between items-center">
+                <div>
+                  <div class="text-xs text-slate-400 font-bold uppercase">Net Payable</div>
+                  <div class="text-[11px] text-slate-500">Inclusive of all taxes</div>
+                </div>
+                <div id="pos-summary-grand-total" class="text-3xl font-extrabold text-emerald-400 font-mono">
+                  ₹0.00
+                </div>
+              </div>
+            </div>
+
+            <!-- MLM Commission & Dividend Pool Live Preview -->
+            <div class="bg-blue-950/40 border border-blue-800/50 p-3.5 rounded-xl flex flex-col gap-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-blue-300 flex items-center gap-1.5">
+                  <i class="fa-solid fa-coins text-amber-400"></i> 35% Dividend Pool:
+                </span>
+                <span id="pos-preview-pool" class="font-mono font-bold text-amber-400">₹0.00</span>
+              </div>
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-300">Customer Cashback (30%):</span>
+                <span id="pos-preview-cashback" class="font-mono font-semibold text-emerald-400">₹0.00</span>
+              </div>
+              <div class="text-[10px] text-slate-400 border-t border-blue-900/60 pt-1.5 flex justify-between">
+                <span>Upline Distribution (Gen 1-5):</span>
+                <span class="text-blue-400 font-semibold">20% / 20% / 10% / 10% / 10%</span>
+              </div>
+            </div>
+
+            <!-- Big Checkout Button -->
+            <button id="pos-checkout-btn" class="btn btn-success btn-checkout">
+              <i class="fa-solid fa-receipt"></i> Checkout & Print Bill
+              <span class="text-xs font-mono bg-black/20 px-2 py-0.5 rounded ml-2">F9</span>
+            </button>
+          </div>
+
+          <!-- Quick Actions / Shortcuts -->
+          <div class="glass-panel p-4 rounded-xl text-xs text-slate-400 flex flex-col gap-1.5">
+            <div class="font-bold text-slate-300 uppercase tracking-wider mb-1">Keyboard Shortcuts:</div>
+            <div class="flex justify-between"><span>Find Customer:</span> <span class="font-mono text-slate-200">F2</span></div>
+            <div class="flex justify-between"><span>Barcode Scan:</span> <span class="font-mono text-slate-200">Auto / Any Screen</span></div>
+            <div class="flex justify-between"><span>Checkout & Print:</span> <span class="font-mono text-slate-200">F9</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: INVENTORY SCREEN -->
+    <div id="view-inventory" class="content-view">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-3 flex-1 max-w-md">
+          <div class="relative w-full">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" id="inv-search" class="form-input pl-8" placeholder="Search product name or SKU / Barcode...">
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <span id="inv-total-count" class="badge-offline text-slate-300">0 Products</span>
+          <button id="inv-add-btn" class="btn btn-primary">
+            <i class="fa-solid fa-plus"></i> Add New Product
+          </button>
+        </div>
+      </div>
+
+      <div class="table-container flex-1">
+        <table class="custom-table">
+          <thead>
+            <tr>
+              <th style="width: 40px;">#</th>
+              <th>Product Name</th>
+              <th>Barcode / SKU</th>
+              <th>Stock</th>
+              <th>Cost Price</th>
+              <th>MRP</th>
+              <th>Selling Price</th>
+              <th>GST Rate</th>
+              <th>Margin (Profit)</th>
+              <th style="width: 100px;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="inv-table-tbody">
+            <!-- Injected via inventory.js -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: CUSTOMERS SCREEN -->
+    <div id="view-customers" class="content-view">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-3 flex-1 max-w-md">
+          <div class="relative w-full">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" id="cust-search" class="form-input pl-8" placeholder="Search by customer name or mobile number...">
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <span id="cust-total-count" class="badge-offline text-slate-300">0 Customers</span>
+          <button id="cust-add-btn" class="btn btn-primary">
+            <i class="fa-solid fa-user-plus"></i> Add Customer
+          </button>
+        </div>
+      </div>
+
+      <div class="table-container flex-1">
+        <table class="custom-table">
+          <thead>
+            <tr>
+              <th style="width: 40px;">#</th>
+              <th>Customer Name</th>
+              <th>Mobile Number</th>
+              <th>Direct Sponsor (Upline)</th>
+              <th>Wallet Balance</th>
+              <th style="width: 240px;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="cust-table-tbody">
+            <!-- Injected via customers.js -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 4: REPORTS SCREEN -->
+    <div id="view-reports" class="content-view">
+      <!-- Sub-tabs header -->
+      <div class="flex items-center gap-2 mb-4 border-b border-slate-800 pb-2">
+        <button class="btn btn-secondary report-subtab active" data-tab="sales">
+          <i class="fa-solid fa-file-invoice"></i> Sales Invoices
+        </button>
+        <button class="btn btn-secondary report-subtab" data-tab="commissions">
+          <i class="fa-solid fa-sitemap"></i> MLM Commission Logs
+        </button>
+        <button class="btn btn-secondary report-subtab" data-tab="gst">
+          <i class="fa-solid fa-receipt"></i> GST Liability Slabs
+        </button>
+      </div>
+
+      <!-- Panel 1: Sales Invoices -->
+      <div id="report-panel-sales" class="report-content-panel flex-1 flex flex-col gap-4">
+        <!-- Date filters & KPI cards -->
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <input type="date" id="report-sales-from" class="form-input text-xs w-36">
+            <span class="text-slate-500">to</span>
+            <input type="date" id="report-sales-to" class="form-input text-xs w-36">
+            <button id="report-sales-filter-btn" class="btn btn-secondary text-xs">
+              <i class="fa-solid fa-filter"></i> Filter
+            </button>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="glass-card px-4 py-2 text-right">
+              <div class="text-[10px] text-slate-400 font-bold uppercase">Total Revenue</div>
+              <div id="report-sales-revenue" class="text-base font-extrabold text-emerald-400 font-mono">₹0.00</div>
+            </div>
+            <div class="glass-card px-4 py-2 text-right">
+              <div class="text-[10px] text-slate-400 font-bold uppercase">Total GST</div>
+              <div id="report-sales-gst" class="text-base font-extrabold text-amber-400 font-mono">₹0.00</div>
+            </div>
+            <div class="glass-card px-4 py-2 text-right">
+              <div class="text-[10px] text-slate-400 font-bold uppercase">Net Profit</div>
+              <div id="report-sales-profit" class="text-base font-extrabold text-cyan-400 font-mono">₹0.00</div>
+            </div>
+            <div class="glass-card px-4 py-2 text-right">
+              <div class="text-[10px] text-slate-400 font-bold uppercase">Dividend Pool (35%)</div>
+              <div id="report-sales-pool" class="text-base font-extrabold text-blue-400 font-mono">₹0.00</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-container flex-1">
+          <table class="custom-table">
+            <thead>
+              <tr>
+                <th style="width: 40px;">#</th>
+                <th>Invoice No</th>
+                <th>Customer</th>
+                <th>Subtotal</th>
+                <th>GST</th>
+                <th>Final Total</th>
+                <th>Net Profit</th>
+                <th style="width: 110px;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="report-sales-tbody">
+              <!-- Injected via reports.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Panel 2: Commission Logs -->
+      <div id="report-panel-commissions" class="report-content-panel flex-1 flex flex-col gap-4" style="display: none;">
+        <div class="flex items-center justify-between">
+          <div class="text-sm font-bold text-slate-300">
+            Audit trail of 35% Dividend Pool distributed to customers & 5-generation uplines
+          </div>
+          <div class="glass-card px-4 py-2 text-right">
+            <div class="text-[10px] text-slate-400 font-bold uppercase">Total Commissions Paid</div>
+            <div id="report-comm-total" class="text-lg font-extrabold text-emerald-400 font-mono">₹0.00</div>
+          </div>
+        </div>
+
+        <div class="table-container flex-1">
+          <table class="custom-table">
+            <thead>
+              <tr>
+                <th style="width: 40px;">#</th>
+                <th>Invoice #</th>
+                <th>Beneficiary (Paid To)</th>
+                <th>Commission Tier</th>
+                <th>Source Customer</th>
+                <th>Amount (₹)</th>
+                <th>Timestamp</th>
+              </tr>
+            </thead>
+            <tbody id="report-comm-tbody">
+              <!-- Injected via reports.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Panel 3: GST Slab Report -->
+      <div id="report-panel-gst" class="report-content-panel flex-1 flex flex-col gap-4" style="display: none;">
+        <div class="flex items-center justify-between">
+          <div class="text-sm font-bold text-slate-300">
+            GST Summary breakdown across standard Indian tax slabs
+          </div>
+          <div class="flex gap-3">
+            <div class="glass-card px-4 py-2 text-right">
+              <div class="text-[10px] text-slate-400 font-bold uppercase">Total Taxable Value</div>
+              <div id="report-gst-total-taxable" class="text-lg font-extrabold text-white font-mono">₹0.00</div>
+            </div>
+            <div class="glass-card px-4 py-2 text-right">
+              <div class="text-[10px] text-slate-400 font-bold uppercase">Total GST Collected</div>
+              <div id="report-gst-total-tax" class="text-lg font-extrabold text-amber-400 font-mono">₹0.00</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-container flex-1">
+          <table class="custom-table">
+            <thead>
+              <tr>
+                <th>Tax Slab</th>
+                <th>Quantity Sold</th>
+                <th>Taxable Subtotal</th>
+                <th>CGST Split (50%)</th>
+                <th>SGST Split (50%)</th>
+                <th>Total GST</th>
+                <th>Gross Total</th>
+              </tr>
+            </thead>
+            <tbody id="report-gst-tbody">
+              <!-- Injected via reports.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: DASHBOARD SCREEN -->
+    <div id="view-dashboard" class="content-view">
+      <!-- 4 KPI Cards -->
+      <div class="grid grid-cols-4 gap-4 mb-6">
+        <div class="glass-panel p-4 rounded-2xl flex items-center gap-4">
+          <div class="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-xl">
+            <i class="fa-solid fa-indian-rupee-sign"></i>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Today's Sales</div>
+            <div id="dash-today-sales" class="text-2xl font-extrabold text-white font-mono">₹0.00</div>
+            <div id="dash-today-orders" class="text-[11px] text-emerald-400">0 Orders</div>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4 rounded-2xl flex items-center gap-4">
+          <div class="w-12 h-12 rounded-xl bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400 text-xl">
+            <i class="fa-solid fa-chart-line"></i>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Today's Net Profit</div>
+            <div id="dash-today-profit" class="text-2xl font-extrabold text-cyan-400 font-mono">₹0.00</div>
+            <div class="text-[11px] text-slate-400">Before Dividend Split</div>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4 rounded-2xl flex items-center gap-4">
+          <div class="w-12 h-12 rounded-xl bg-blue-500/20 border border-blue-500/30 flex items-center justify-center text-blue-400 text-xl">
+            <i class="fa-solid fa-sitemap"></i>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Today's MLM Pool</div>
+            <div id="dash-today-pool" class="text-2xl font-extrabold text-blue-400 font-mono">₹0.00</div>
+            <div class="text-[11px] text-slate-400">35% Net Profit Pool</div>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4 rounded-2xl flex items-center gap-4">
+          <div class="w-12 h-12 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 text-xl">
+            <i class="fa-solid fa-wallet"></i>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Active Customers</div>
+            <div id="dash-customer-count" class="text-2xl font-extrabold text-white font-mono">0</div>
+            <div class="text-[11px] text-amber-400">Wallet Liab: <span id="dash-wallet-liability">₹0.00</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dashboard Split: Low Stock Warning & Recent Invoices -->
+      <div class="grid grid-cols-2 gap-6 flex-1 overflow-hidden">
+        <!-- Low Stock Alerts -->
+        <div class="glass-panel p-5 rounded-2xl flex flex-col overflow-hidden">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2 mb-3">
+            <i class="fa-solid fa-triangle-exclamation"></i> Low Stock Warning (≤ 10 Units)
+          </h3>
+          <div class="table-container flex-1">
+            <table class="custom-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Stock</th>
+                  <th>Price</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="dash-low-stock-tbody">
+                <!-- Injected via dashboard.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Recent 10 Invoices -->
+        <div class="glass-panel p-5 rounded-2xl flex flex-col overflow-hidden">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2 mb-3">
+            <i class="fa-solid fa-clock-rotate-left text-blue-400"></i> Recent Invoices
+          </h3>
+          <div class="table-container flex-1">
+            <table class="custom-table">
+              <thead>
+                <tr>
+                  <th>Invoice #</th>
+                  <th>Customer</th>
+                  <th>Total</th>
+                  <th>Profit</th>
+                  <th>View</th>
+                </tr>
+              </thead>
+              <tbody id="dash-recent-invoices-tbody">
+                <!-- Injected via dashboard.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= MODALS ================= -->
+
+  <!-- Modal 1: Add/Edit Product Modal -->
+  <div id="product-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="product-modal-title" class="font-bold text-lg text-white">Add New Product</h3>
+        <button class="text-slate-400 hover:text-white text-lg" onclick="Inventory.closeProductModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body flex flex-col gap-4">
+        <div>
+          <label class="form-label">Product Name *</label>
+          <input type="text" id="prod-modal-name" class="form-input" placeholder="e.g. Basmati Rice 1kg">
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="form-label">Barcode / SKU *</label>
+            <input type="text" id="prod-modal-sku" class="form-input mono" placeholder="e.g. 890103000101">
+          </div>
+          <div>
+            <label class="form-label">Stock Quantity *</label>
+            <input type="number" id="prod-modal-stock" class="form-input mono" value="10" min="0">
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="form-label">Purchase (₹) *</label>
+            <input type="number" id="prod-modal-purchase" class="form-input mono" placeholder="0.00" step="0.01">
+          </div>
+          <div>
+            <label class="form-label">MRP (₹) *</label>
+            <input type="number" id="prod-modal-mrp" class="form-input mono" placeholder="0.00" step="0.01">
+          </div>
+          <div>
+            <label class="form-label">Selling (₹) *</label>
+            <input type="number" id="prod-modal-selling" class="form-input mono font-bold text-emerald-400" placeholder="0.00" step="0.01">
+          </div>
+        </div>
+        <div>
+          <label class="form-label">GST Rate (%) *</label>
+          <select id="prod-modal-gst" class="form-input">
+            <option value="0">0% (Nil / Exempted)</option>
+            <option value="5">5% (Essential Goods)</option>
+            <option value="12">12% (Standard Low)</option>
+            <option value="18" selected>18% (Standard High)</option>
+            <option value="28">28% (Luxury / Sin)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="Inventory.closeProductModal()">Cancel</button>
+        <button id="product-modal-save" class="btn btn-success">
+          <i class="fa-solid fa-check"></i> Save Product
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Stock Adjustment Modal -->
+  <div id="stock-modal" class="modal-backdrop">
+    <div class="modal-card max-w-sm">
+      <div class="modal-header">
+        <h3 class="font-bold text-white text-base">Adjust Stock Level</h3>
+        <button class="text-slate-400 hover:text-white" onclick="Inventory.closeStockModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body flex flex-col gap-4">
+        <div>
+          <div class="text-xs text-slate-400">Product:</div>
+          <div id="stock-modal-product-name" class="font-bold text-white text-sm">--</div>
+        </div>
+        <div class="flex items-center justify-between bg-slate-800/60 p-3 rounded-lg border border-slate-700">
+          <span class="text-xs text-slate-400">Current Stock:</span>
+          <span id="stock-modal-current" class="text-lg font-bold text-emerald-400 font-mono">0</span>
+        </div>
+        <div>
+          <label class="form-label">Adjustment Quantity (+/-)</label>
+          <input type="number" id="stock-modal-delta" class="form-input mono text-center font-bold text-lg" value="10">
+          <small class="text-[11px] text-slate-400 block mt-1">Use positive numbers to add stock, negative to deduct.</small>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="Inventory.closeStockModal()">Cancel</button>
+        <button id="stock-modal-save" class="btn btn-primary">Update Stock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Add Customer Modal -->
+  <div id="customer-modal" class="modal-backdrop">
+    <div class="modal-card max-w-md">
+      <div class="modal-header">
+        <h3 class="font-bold text-white text-base">Register New Customer</h3>
+        <button class="text-slate-400 hover:text-white" onclick="Customers.closeCustomerModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body flex flex-col gap-4">
+        <div>
+          <label class="form-label">Customer Mobile Number *</label>
+          <input type="tel" id="cust-modal-mobile" class="form-input mono" placeholder="10-digit mobile number">
+        </div>
+        <div>
+          <label class="form-label">Full Name *</label>
+          <input type="text" id="cust-modal-name" class="form-input" placeholder="e.g. Rajesh Sharma">
+        </div>
+        <div>
+          <label class="form-label">Sponsor's Mobile Number (Upline)</label>
+          <input type="tel" id="cust-modal-sponsor" class="form-input mono" placeholder="Leave empty if root customer">
+          <div id="cust-modal-sponsor-hint" class="text-xs mt-1"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="Customers.closeCustomerModal()">Cancel</button>
+        <button id="customer-modal-save" class="btn btn-success">
+          <i class="fa-solid fa-user-check"></i> Register Customer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: 5-Generation MLM Lineage Modal -->
+  <div id="lineage-modal" class="modal-backdrop">
+    <div class="modal-card max-w-lg">
+      <div class="modal-header">
+        <h3 id="lineage-modal-title" class="font-bold text-white text-base">5-Generation Lineage Tree</h3>
+        <button class="text-slate-400 hover:text-white" onclick="Customers.closeLineageModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="lineage-tree-container">
+          <!-- Injected via customers.js -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="Customers.closeLineageModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Thermal & A4 Invoice Print Preview Modal -->
+  <div id="receipt-modal" class="modal-backdrop">
+    <div class="modal-card max-w-2xl">
+      <div class="modal-header">
+        <div class="flex items-center gap-3">
+          <h3 class="font-bold text-white text-base">Invoice Receipt Preview</h3>
+          <div class="flex bg-slate-800 rounded-lg p-0.5 border border-slate-700">
+            <button class="px-3 py-1 text-xs font-semibold rounded-md text-white bg-blue-600" onclick="ReceiptManager.switchFormat('thermal')">
+              80mm Thermal
+            </button>
+            <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-300 hover:text-white" onclick="ReceiptManager.switchFormat('a4')">
+              A4 Tax Invoice
+            </button>
+          </div>
+        </div>
+        <button class="text-slate-400 hover:text-white" onclick="ReceiptManager.closeModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="modal-body bg-slate-950/60 max-h-[65vh] overflow-y-auto">
+        <div id="receipt-preview-content">
+          <!-- Injected via receipt.js -->
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="ReceiptManager.closeModal()">Close</button>
+        <button class="btn btn-success" onclick="ReceiptManager.print()">
+          <i class="fa-solid fa-print"></i> Print Invoice
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden container for window.print() -->
+  <div id="printable-receipt"></div>
+
+  <!-- Global Toast Notification Element -->
+  <div id="pos-toast" class="toast"></div>
+
+  <!-- Toast Styling -->
+  <style>
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #1e293b;
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      border: 1px solid rgba(255,255,255,0.1);
+      font-size: 0.88rem;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(20px);
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      z-index: 9999;
+      pointer-events: none;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .toast-success { background: #064e3b; border-color: #10b981; color: #a7f3d0; }
+    .toast-error { background: #7f1d1d; border-color: #ef4444; color: #fecaca; }
+    .toast-warning { background: #78350f; border-color: #f59e0b; color: #fde68a; }
+    .suggestion-item {
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .suggestion-item:hover {
+      background: rgba(59, 130, 246, 0.2);
+    }
+  </style>
+
+  <!-- Application Scripts -->
+  <script src="js/api.js"></script>
+  <script src="js/barcode.js"></script>
+  <script src="js/receipt.js"></script>
+  <script src="js/pos.js"></script>
+  <script src="js/inventory.js"></script>
+  <script src="js/customers.js"></script>
+  <script src="js/reports.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
