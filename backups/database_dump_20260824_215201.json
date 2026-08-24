@@ -1,0 +1,244 @@
+{
+  "metadata": {
+    "app_name": "Retail POS & 5-Gen MLM Engine",
+    "database_name": "pos_store.db",
+    "export_timestamp": "2026-08-24T16:22:01.006Z",
+    "currency_storage_unit": "paise_integer",
+    "total_tables": 5,
+    "record_counts": {
+      "users": 7,
+      "products": 6,
+      "invoices": 1,
+      "invoice_items": 2,
+      "commissions": 6
+    }
+  },
+  "tables": {
+    "users": [
+      {
+        "id": 1,
+        "name": "Suresh Sharma (Root)",
+        "mobile": "9876543210",
+        "sponsor_id": null,
+        "wallet_balance": 50384,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 2,
+        "name": "Vikram Patel (Gen 4)",
+        "mobile": "9876543211",
+        "sponsor_id": 1,
+        "wallet_balance": 35384,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 3,
+        "name": "Anita Roy (Gen 3)",
+        "mobile": "9876543212",
+        "sponsor_id": 2,
+        "wallet_balance": 20384,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 4,
+        "name": "Rahul Verma (Gen 2)",
+        "mobile": "9876543213",
+        "sponsor_id": 3,
+        "wallet_balance": 15769,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 5,
+        "name": "Priya Singh (Gen 1)",
+        "mobile": "9876543214",
+        "sponsor_id": 4,
+        "wallet_balance": 10769,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 6,
+        "name": "Arun Kumar (Shopper)",
+        "mobile": "9876543215",
+        "sponsor_id": 5,
+        "wallet_balance": 1154,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 7,
+        "name": "Deepak Mehta (Direct)",
+        "mobile": "9123456789",
+        "sponsor_id": 1,
+        "wallet_balance": 0,
+        "created_at": "2026-08-24 15:53:25"
+      }
+    ],
+    "products": [
+      {
+        "id": 1,
+        "name": "Basmati Rice Premium 1kg",
+        "sku": "890103000101",
+        "stock": 48,
+        "purchase_price": 8000,
+        "mrp": 14000,
+        "selling_price": 12000,
+        "gst_rate": 5,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 2,
+        "name": "Organic Sunflower Oil 1L",
+        "sku": "890103000102",
+        "stock": 40,
+        "purchase_price": 11000,
+        "mrp": 18000,
+        "selling_price": 16000,
+        "gst_rate": 5,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 3,
+        "name": "Colgate MaxFresh Toothpaste 150g",
+        "sku": "890103000103",
+        "stock": 99,
+        "purchase_price": 6500,
+        "mrp": 11000,
+        "selling_price": 9500,
+        "gst_rate": 18,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 4,
+        "name": "Detergent Powder Ultra 1kg",
+        "sku": "890103000104",
+        "stock": 35,
+        "purchase_price": 12000,
+        "mrp": 22000,
+        "selling_price": 19000,
+        "gst_rate": 18,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 5,
+        "name": "Green Tea Classic 25 Bags",
+        "sku": "890103000105",
+        "stock": 60,
+        "purchase_price": 9000,
+        "mrp": 16000,
+        "selling_price": 14000,
+        "gst_rate": 12,
+        "created_at": "2026-08-24 15:53:25"
+      },
+      {
+        "id": 6,
+        "name": "Cadbury Dairy Milk Silk 150g",
+        "sku": "890103000106",
+        "stock": 80,
+        "purchase_price": 11000,
+        "mrp": 18000,
+        "selling_price": 16500,
+        "gst_rate": 18,
+        "created_at": "2026-08-24 15:53:25"
+      }
+    ],
+    "invoices": [
+      {
+        "id": 1,
+        "invoice_no": "INV-20260824-0001",
+        "user_id": 6,
+        "subtotal": 33500,
+        "gst_total": 2910,
+        "final_total": 11410,
+        "wallet_deducted": 25000,
+        "net_profit": 11000,
+        "dividend_pool": 3849,
+        "created_at": "2026-08-24 16:10:18"
+      }
+    ],
+    "invoice_items": [
+      {
+        "id": 1,
+        "invoice_id": 1,
+        "product_id": 1,
+        "product_name": "Basmati Rice Premium 1kg",
+        "sku": "890103000101",
+        "quantity": 2,
+        "purchase_price": 8000,
+        "selling_price": 12000,
+        "gst_rate": 5,
+        "item_subtotal": 24000,
+        "item_gst": 1200,
+        "item_total": 25200
+      },
+      {
+        "id": 2,
+        "invoice_id": 1,
+        "product_id": 3,
+        "product_name": "Colgate MaxFresh Toothpaste 150g",
+        "sku": "890103000103",
+        "quantity": 1,
+        "purchase_price": 6500,
+        "selling_price": 9500,
+        "gst_rate": 18,
+        "item_subtotal": 9500,
+        "item_gst": 1710,
+        "item_total": 11210
+      }
+    ],
+    "commissions": [
+      {
+        "id": 1,
+        "invoice_id": 1,
+        "user_id": 6,
+        "generation_level": 0,
+        "percentage": 30,
+        "amount": 1154,
+        "created_at": "2026-08-24 16:10:18"
+      },
+      {
+        "id": 2,
+        "invoice_id": 1,
+        "user_id": 5,
+        "generation_level": 1,
+        "percentage": 20,
+        "amount": 769,
+        "created_at": "2026-08-24 16:10:18"
+      },
+      {
+        "id": 3,
+        "invoice_id": 1,
+        "user_id": 4,
+        "generation_level": 2,
+        "percentage": 20,
+        "amount": 769,
+        "created_at": "2026-08-24 16:10:18"
+      },
+      {
+        "id": 4,
+        "invoice_id": 1,
+        "user_id": 3,
+        "generation_level": 3,
+        "percentage": 10,
+        "amount": 384,
+        "created_at": "2026-08-24 16:10:18"
+      },
+      {
+        "id": 5,
+        "invoice_id": 1,
+        "user_id": 2,
+        "generation_level": 4,
+        "percentage": 10,
+        "amount": 384,
+        "created_at": "2026-08-24 16:10:18"
+      },
+      {
+        "id": 6,
+        "invoice_id": 1,
+        "user_id": 1,
+        "generation_level": 5,
+        "percentage": 10,
+        "amount": 384,
+        "created_at": "2026-08-24 16:10:18"
+      }
+    ]
+  }
+}

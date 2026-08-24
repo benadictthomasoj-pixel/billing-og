@@ -344,6 +344,9 @@
         <button class="btn btn-secondary report-subtab" data-tab="gst">
           <i class="fa-solid fa-receipt"></i> GST Liability Slabs
         </button>
+        <button class="btn btn-secondary report-subtab" data-tab="export">
+          <i class="fa-solid fa-file-arrow-down text-emerald-400"></i> Data Export & Backups
+        </button>
       </div>
 
       <!-- Panel 1: Sales Invoices -->
@@ -464,6 +467,57 @@
               </tr>
             </thead>
             <tbody id="report-gst-tbody">
+              <!-- Injected via reports.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Panel 4: Data Export & Backups -->
+      <div id="report-panel-export" class="report-content-panel flex-1 flex flex-col gap-4" style="display: none;">
+        <div class="glass-panel p-5 rounded-2xl flex items-center justify-between gap-4">
+          <div>
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-database text-emerald-400"></i> Database Snapshot & Accounting Export
+            </h3>
+            <p class="text-xs text-slate-400 mt-1 max-w-xl">
+              Generate portable Excel accounting workbooks (Rupees converted) and raw JSON migration dumps. Backups are automatically stored in the local <code class="text-emerald-300">/backups</code> folder and scheduled at 11:59 PM daily.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <button id="btn-trigger-export" class="btn btn-success" onclick="Reports.triggerManualExport()">
+              <i class="fa-solid fa-cloud-arrow-down"></i> Create Full Backup Now
+            </button>
+            <button class="btn btn-primary" onclick="Reports.downloadExcelNow()">
+              <i class="fa-solid fa-file-excel"></i> Export Excel (.xlsx)
+            </button>
+            <button class="btn btn-secondary" onclick="Reports.downloadJsonNow()">
+              <i class="fa-solid fa-file-code"></i> Dump JSON (.json)
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between mt-1">
+          <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">
+            Local Backup Archives (<span class="font-mono text-emerald-400">/backups</span>)
+          </div>
+          <span id="report-export-count" class="badge-offline text-slate-300">0 Backup Files</span>
+        </div>
+
+        <div class="table-container flex-1">
+          <table class="custom-table">
+            <thead>
+              <tr>
+                <th style="width: 40px;">#</th>
+                <th>File Name</th>
+                <th>Format / Type</th>
+                <th>File Size</th>
+                <th>Created Timestamp</th>
+                <th style="width: 120px;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="report-export-tbody">
               <!-- Injected via reports.js -->
             </tbody>
           </table>

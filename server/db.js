@@ -1,12 +1,35 @@
-const Database = require('better-sqlite3');
 const path = require('path');
-
 const dbPath = path.join(__dirname, '..', 'pos_store.db');
-const db = new Database(dbPath);
 
-// Enable WAL mode for high concurrency & performance
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+let db;
+
+try {
+  const Database = require('better-sqlite3');
+  db = new Database(dbPath);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+} catch (e) {
+  // Use Node.js built-in zero-dependency SQLite engine (Node 22+)
+  const { DatabaseSync } = require('node:sqlite');
+  db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
+
+  // Attach db.transaction wrapper compatible with better-sqlite3
+  db.transaction = function (fn) {
+    return function (...args) {
+      db.exec('BEGIN IMMEDIATE;');
+      try {
+        const result = fn(...args);
+        db.exec('COMMIT;');
+        return result;
+      } catch (err) {
+        try { db.exec('ROLLBACK;'); } catch (rbErr) {}
+        throw err;
+      }
+    };
+  };
+}
 
 function initDatabase() {
   // 1. users table
@@ -83,7 +106,6 @@ function initDatabase() {
     );
   `);
 
-  // Seed sample products & demo network if database is fresh
   seedInitialData();
 }
 
@@ -96,14 +118,13 @@ function seedInitialData() {
     `);
 
     // Create a 5-generation sponsor tree for demo
-    // Gen 5 Sponsor -> Gen 4 -> Gen 3 -> Gen 2 -> Gen 1 -> Customer
-    const u1 = insertUser.run('Suresh Sharma (Root)', '9876543210', null, 50000); // ₹500.00
-    const u2 = insertUser.run('Vikram Patel (Gen 4)', '9876543211', u1.lastInsertRowid, 35000);
-    const u3 = insertUser.run('Anita Roy (Gen 3)', '9876543212', u2.lastInsertRowid, 20000);
-    const u4 = insertUser.run('Rahul Verma (Gen 2)', '9876543213', u3.lastInsertRowid, 15000);
-    const u5 = insertUser.run('Priya Singh (Gen 1)', '9876543214', u4.lastInsertRowid, 10000);
-    insertUser.run('Arun Kumar (Shopper)', '9876543215', u5.lastInsertRowid, 25000);
-    insertUser.run('Deepak Mehta (Direct)', '9123456789', u1.lastInsertRowid, 0);
+    const u1 = insertUser.run('Suresh Sharma (Root)', '9876543210', null, 50000);
+    const u2 = insertUser.run('Vikram Patel (Gen 4)', '9876543211', Number(u1.lastInsertRowid), 35000);
+    const u3 = insertUser.run('Anita Roy (Gen 3)', '9876543212', Number(u2.lastInsertRowid), 20000);
+    const u4 = insertUser.run('Rahul Verma (Gen 2)', '9876543213', Number(u3.lastInsertRowid), 15000);
+    const u5 = insertUser.run('Priya Singh (Gen 1)', '9876543214', Number(u4.lastInsertRowid), 10000);
+    insertUser.run('Arun Kumar (Shopper)', '9876543215', Number(u5.lastInsertRowid), 25000);
+    insertUser.run('Deepak Mehta (Direct)', '9123456789', Number(u1.lastInsertRowid), 0);
   }
 
   const productCount = db.prepare('SELECT COUNT(*) as count FROM products').get().count;
@@ -113,15 +134,14 @@ function seedInitialData() {
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
 
-    // Prices in paise: ₹100 = 10000 paise
-    insertProduct.run('Basmati Rice Premium 1kg', '890103000101', 50, 8000, 14000, 12000, 5);      // ₹120, GST 5%
-    insertProduct.run('Organic Sunflower Oil 1L', '890103000102', 40, 11000, 18000, 16000, 5);     // ₹160, GST 5%
-    insertProduct.run('Colgate MaxFresh Toothpaste 150g', '890103000103', 100, 6500, 11000, 9500, 18); // ₹95, GST 18%
-    insertProduct.run('Detergent Powder Ultra 1kg', '890103000104', 35, 12000, 22000, 19000, 18); // ₹190, GST 18%
-    insertProduct.run('Green Tea Classic 25 Bags', '890103000105', 60, 9000, 16000, 14000, 12);    // ₹140, GST 12%
-    insertProduct.run('Cadbury Dairy Milk Silk 150g', '890103000106', 80, 11000, 18000, 16500, 18); // ₹165, GST 18%
-    insertProduct.run('Aashirvaad Whole Wheat Atta 5kg', '890103000107', 25, 19000, 29000, 26000, 5); // ₹260, GST 5%
-    insertProduct.run('Tata Salt Iodized 1kg', '890103000108', 120, 1800, 2800, 2500, 0);          // ₹25, GST 0%
+    insertProduct.run('Basmati Rice Premium 1kg', '890103000101', 50, 8000, 14000, 12000, 5);
+    insertProduct.run('Organic Sunflower Oil 1L', '890103000102', 40, 11000, 18000, 16000, 5);
+    insertProduct.run('Colgate MaxFresh Toothpaste 150g', '890103000103', 100, 6500, 11000, 9500, 18);
+    insertProduct.run('Detergent Powder Ultra 1kg', '890103000104', 35, 12000, 22000, 19000, 18);
+    insertProduct.run('Green Tea Classic 25 Bags', '890103000105', 60, 9000, 16000, 14000, 12);
+    insertProduct.run('Cadbury Dairy Milk Silk 150g', '890103000106', 80, 11000, 18000, 16500, 18);
+    insertProduct.run('Aashirvaad Whole Wheat Atta 5kg', '890103000107', 25, 19000, 29000, 26000, 5);
+    insertProduct.run('Tata Salt Iodized 1kg', '890103000108', 120, 1800, 2800, 2500, 0);
   }
 }
 

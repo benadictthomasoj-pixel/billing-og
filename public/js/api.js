@@ -134,5 +134,14 @@ const API = {
 
   getGstReport() {
     return this.request('/api/reports/gst');
+  },
+
+  // Export & Backups
+  triggerExport() {
+    return this.request('/api/v1/export');
+  },
+
+  getBackups() {
+    return this.request('/api/v1/backups/list');
   }
 };
