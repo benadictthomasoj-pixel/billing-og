@@ -1,5 +1,6 @@
 /**
  * Mobile-First Customer Web Portal Application Logic
+ * Strict 2-Step Authentication & Clean Single Page App State Management
  */
 
 const Portal = {
@@ -10,42 +11,180 @@ const Portal = {
 
   init() {
     this.bindEvents();
+
     if (this.token) {
+      this.showMainApp();
       this.loadDashboard();
     } else {
-      this.showScreen('login');
+      this.showAuthView();
     }
   },
 
   bindEvents() {
-    // Bottom navigation buttons
+    // 1. Send OTP Button
+    const btnSendOtp = document.getElementById('btn-send-otp');
+    if (btnSendOtp) {
+      btnSendOtp.addEventListener('click', () => this.handleSendOtp());
+    }
+
+    // 2. Mobile Input Enter Key
+    const mobileInput = document.getElementById('login-mobile');
+    if (mobileInput) {
+      mobileInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.handleSendOtp();
+        }
+      });
+    }
+
+    // 3. Back to Mobile Step Button
+    const btnBack = document.getElementById('btn-back-to-mobile');
+    if (btnBack) {
+      btnBack.addEventListener('click', () => this.handleBackToMobile());
+    }
+
+    // 4. Verify & Login Button
+    const btnVerifyOtp = document.getElementById('btn-verify-otp');
+    if (btnVerifyOtp) {
+      btnVerifyOtp.addEventListener('click', () => this.submitLogin());
+    }
+
+    // 5. OTP Input Enter Key
+    const otpInput = document.getElementById('login-otp');
+    if (otpInput) {
+      otpInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.submitLogin();
+        }
+      });
+    }
+
+    // 6. Auto-fill Test OTP helper
+    const otpFillBtn = document.getElementById('btn-fill-otp');
+    if (otpFillBtn) {
+      otpFillBtn.addEventListener('click', () => {
+        const inp = document.getElementById('login-otp');
+        if (inp) inp.value = '1234';
+      });
+    }
+
+    // 7. Resend OTP Button
+    const btnResend = document.getElementById('btn-resend-otp');
+    if (btnResend) {
+      btnResend.addEventListener('click', () => {
+        const inp = document.getElementById('login-otp');
+        if (inp) inp.value = '1234';
+        this.showToast('New OTP sent: 1234', 'info');
+      });
+    }
+
+    // 8. Bottom Navigation Bar Tabs
     document.querySelectorAll('.nav-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const tab = btn.dataset.tab;
         if (tab) this.switchTab(tab);
       });
     });
+  },
 
-    // Login Form Submit
-    const loginForm = document.getElementById('portal-login-form');
-    if (loginForm) {
-      loginForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        this.submitLogin();
-      });
+  // =========================================================================
+  // VIEW & STATE MANAGEMENT
+  // =========================================================================
+
+  showAuthView() {
+    const authView = document.getElementById('auth-view');
+    const mainAppView = document.getElementById('main-app-view');
+
+    if (authView) authView.classList.remove('hidden');
+    if (mainAppView) mainAppView.classList.add('hidden');
+
+    this.handleBackToMobile();
+  },
+
+  showMainApp() {
+    const authView = document.getElementById('auth-view');
+    const mainAppView = document.getElementById('main-app-view');
+
+    if (authView) authView.classList.add('hidden');
+    if (mainAppView) mainAppView.classList.remove('hidden');
+
+    this.switchTab(this.currentTab || 'home');
+  },
+
+  handleSendOtp() {
+    const mobileInput = document.getElementById('login-mobile');
+    const mobile = mobileInput ? mobileInput.value.trim() : '';
+
+    if (!mobile || mobile.length < 10) {
+      this.showToast('Please enter a valid 10-digit mobile number', 'warning');
+      if (mobileInput) mobileInput.focus();
+      return;
     }
 
-    // Auto-fill test OTP button
-    const otpFillBtn = document.getElementById('btn-fill-otp');
-    if (otpFillBtn) {
-      otpFillBtn.addEventListener('click', () => {
-        const otpInput = document.getElementById('login-otp');
-        if (otpInput) otpInput.value = '1234';
-      });
+    // Update phone display in Step 2
+    const displayEl = document.getElementById('otp-phone-display');
+    if (displayEl) {
+      displayEl.textContent = `+91 ${mobile}`;
+    }
+
+    // Transition: Step 1 -> Step 2
+    const stepMobile = document.getElementById('auth-step-mobile');
+    const stepOtp = document.getElementById('auth-step-otp');
+
+    if (stepMobile) stepMobile.classList.add('hidden');
+    if (stepOtp) stepOtp.classList.remove('hidden');
+
+    const otpInput = document.getElementById('login-otp');
+    if (otpInput) {
+      otpInput.focus();
+      otpInput.select();
+    }
+
+    this.showToast(`OTP sent to +91 ${mobile}`, 'success');
+  },
+
+  handleBackToMobile() {
+    const stepMobile = document.getElementById('auth-step-mobile');
+    const stepOtp = document.getElementById('auth-step-otp');
+
+    if (stepMobile) stepMobile.classList.remove('hidden');
+    if (stepOtp) stepOtp.classList.add('hidden');
+
+    const mobileInput = document.getElementById('login-mobile');
+    if (mobileInput) mobileInput.focus();
+  },
+
+  switchTab(tabName) {
+    this.currentTab = tabName;
+
+    // Update tab bar buttons
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+
+    // Update content screens
+    document.querySelectorAll('.portal-content').forEach(s => s.classList.remove('active'));
+    const targetScreen = document.getElementById(`screen-${tabName}`);
+    if (targetScreen) targetScreen.classList.add('active');
+
+    // Load tab-specific data
+    if (tabName === 'home') {
+      this.loadDashboard();
+    } else if (tabName === 'rewards') {
+      this.loadLedger('all');
+    } else if (tabName === 'network') {
+      this.loadNetwork();
+    } else if (tabName === 'profile') {
+      this.loadProfile();
     }
   },
 
-  // API Request Wrapper with Auth Token
+  // =========================================================================
+  // API & AUTHENTICATION
+  // =========================================================================
+
   async api(endpoint, options = {}) {
     const headers = {
       'Content-Type': 'application/json',
@@ -74,114 +213,93 @@ const Portal = {
     }
   },
 
-  // Switch views
-  showScreen(screenName) {
-    document.querySelectorAll('.portal-content').forEach(s => s.classList.remove('active'));
-    const target = document.getElementById(`screen-${screenName}`);
-    if (target) target.classList.add('active');
-
-    // Hide/Show bottom nav and header
-    const nav = document.getElementById('portal-bottom-nav');
-    const header = document.getElementById('portal-header');
-
-    if (screenName === 'login') {
-      if (nav) nav.style.display = 'none';
-      if (header) header.style.display = 'none';
-    } else {
-      if (nav) nav.style.display = 'flex';
-      if (header) header.style.display = 'flex';
-    }
-  },
-
-  switchTab(tabName) {
-    this.currentTab = tabName;
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.tab === tabName);
-    });
-
-    this.showScreen(tabName);
-
-    if (tabName === 'home') {
-      this.loadDashboard();
-    } else if (tabName === 'rewards') {
-      this.loadLedger();
-    } else if (tabName === 'network') {
-      this.loadNetwork();
-    } else if (tabName === 'profile') {
-      this.loadProfile();
-    }
-  },
-
-  // Login handler
   async submitLogin() {
     const mobile = document.getElementById('login-mobile').value.trim();
     const otp = document.getElementById('login-otp').value.trim();
-    const btn = document.getElementById('btn-login-submit');
+    const btn = document.getElementById('btn-verify-otp');
 
-    if (!mobile) {
-      this.showToast('Please enter your mobile number', 'error');
+    if (!mobile || mobile.length < 10) {
+      this.showToast('Please enter a valid 10-digit mobile number', 'warning');
+      this.handleBackToMobile();
+      return;
+    }
+
+    if (!otp) {
+      this.showToast('Please enter the 4-digit OTP', 'warning');
       return;
     }
 
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Verifying...';
     }
 
     try {
       const res = await this.api('/login', {
         method: 'POST',
-        body: JSON.stringify({ mobile, otp: otp || '1234' })
+        body: JSON.stringify({ mobile, otp })
       });
 
       this.token = res.token;
       this.user = res.user;
-      localStorage.setItem('portal_token', this.token);
+      localStorage.setItem('portal_token', res.token);
+
       this.showToast(`Welcome back, ${res.user.name}!`, 'success');
-      this.switchTab('home');
+
+      // Transition to Main App View
+      this.showMainApp();
+      this.loadDashboard();
     } catch (err) {
       this.showToast(err.message || 'Login failed', 'error');
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = 'Sign In to Portal <i class="fa-solid fa-arrow-right"></i>';
+        btn.innerHTML = 'Verify & Login <i class="fa-solid fa-shield-check ml-1"></i>';
       }
     }
   },
 
   logout() {
+    localStorage.removeItem('portal_token');
     this.token = null;
     this.user = null;
-    localStorage.removeItem('portal_token');
-    this.showScreen('login');
-    this.showToast('You have been logged out', 'info');
+    this.stats = null;
+    this.showAuthView();
+    this.showToast('Signed out successfully', 'info');
   },
 
-  // 1. Dashboard Data Loader
+  // =========================================================================
+  // DATA LOADERS
+  // =========================================================================
+
   async loadDashboard() {
     try {
       const res = await this.api('/me');
       this.user = res.profile;
       this.stats = res.stats;
 
-      // Update Header
-      const userNameEl = document.getElementById('header-user-name');
-      if (userNameEl) userNameEl.textContent = this.user.name;
+      // Update Top Header
+      const headerName = document.getElementById('header-user-name');
+      if (headerName) headerName.textContent = this.user.name.split(' ')[0] || 'Shopper';
 
       // Update Wallet Card
-      const walletEl = document.getElementById('wallet-balance-amount');
-      if (walletEl) walletEl.textContent = `₹${this.user.wallet_balance.toFixed(2)}`;
+      const walletAmt = document.getElementById('wallet-balance-amount');
+      const walletMob = document.getElementById('wallet-user-mobile');
+      if (walletAmt) walletAmt.textContent = `₹${res.profile.wallet_balance.toFixed(2)}`;
+      if (walletMob) walletMob.textContent = `+91 ${res.profile.mobile}`;
 
-      const walletMobileEl = document.getElementById('wallet-user-mobile');
-      if (walletMobileEl) walletMobileEl.textContent = this.user.mobile;
+      // Update 4 Metrics
+      const statEarned = document.getElementById('stat-total-earned');
+      const statCashback = document.getElementById('stat-self-cashback');
+      const statUpline = document.getElementById('stat-upline-bonus');
+      const statRedeemed = document.getElementById('stat-total-redeemed');
 
-      // Update Metric Badges
-      document.getElementById('stat-total-earned').textContent = `₹${this.stats.total_earned.toFixed(2)}`;
-      document.getElementById('stat-self-cashback').textContent = `₹${this.stats.self_cashback.toFixed(2)}`;
-      document.getElementById('stat-upline-bonus').textContent = `₹${this.stats.upline_bonus.toFixed(2)}`;
-      document.getElementById('stat-total-redeemed').textContent = `₹${this.stats.total_redeemed.toFixed(2)}`;
+      if (statEarned) statEarned.textContent = `₹${res.stats.total_earned.toFixed(2)}`;
+      if (statCashback) statCashback.textContent = `₹${res.stats.self_cashback.toFixed(2)}`;
+      if (statUpline) statUpline.textContent = `₹${res.stats.upline_bonus.toFixed(2)}`;
+      if (statRedeemed) statRedeemed.textContent = `₹${res.stats.total_redeemed.toFixed(2)}`;
 
-      // Load Recent 3 Transactions on Home Screen
+      // Load Recent Transactions on Home
       this.loadRecentHomeTransactions();
     } catch (err) {
       console.error(err);
@@ -191,32 +309,36 @@ const Portal = {
   async loadRecentHomeTransactions() {
     try {
       const res = await this.api('/transactions');
-      const listEl = document.getElementById('home-recent-tx-list');
-      if (!listEl) return;
+      const container = document.getElementById('home-recent-tx-list');
+      if (!container) return;
 
       const recent = (res.transactions || []).slice(0, 3);
       if (recent.length === 0) {
-        listEl.innerHTML = `
+        container.innerHTML = `
           <div class="text-center py-6 text-slate-500 text-xs">
-            <i class="fa-solid fa-receipt text-2xl mb-2 text-slate-600"></i>
-            <div>No dividend transactions yet</div>
+            <i class="fa-solid fa-receipt text-2xl mb-1 text-slate-600 block"></i>
+            No dividend activity yet. Shop at POS to earn 30% cashback!
           </div>
         `;
         return;
       }
 
-      listEl.innerHTML = recent.map(tx => this.renderTransactionItem(tx)).join('');
+      container.innerHTML = recent.map(tx => this.renderTransactionItem(tx)).join('');
     } catch (err) {
       console.error(err);
     }
   },
 
-  // 2. Rewards Ledger Loader
   async loadLedger(filter = 'all') {
     try {
       const res = await this.api('/transactions');
       const container = document.getElementById('ledger-tx-list');
+      const balanceEl = document.getElementById('ledger-wallet-balance');
       if (!container) return;
+
+      if (balanceEl) {
+        balanceEl.textContent = `₹${res.current_wallet_balance.toFixed(2)}`;
+      }
 
       let list = res.transactions || [];
 
@@ -228,12 +350,10 @@ const Portal = {
         list = list.filter(t => t.type === 'debit');
       }
 
-      document.getElementById('ledger-wallet-balance').textContent = `₹${res.current_wallet_balance.toFixed(2)}`;
-
       if (list.length === 0) {
         container.innerHTML = `
           <div class="text-center py-12 text-slate-500 text-xs">
-            <i class="fa-solid fa-wallet text-3xl mb-2 text-slate-600"></i>
+            <i class="fa-solid fa-wallet text-3xl mb-2 text-slate-600 block"></i>
             <div>No records matching this filter</div>
           </div>
         `;
@@ -248,7 +368,7 @@ const Portal = {
 
   renderTransactionItem(tx) {
     const isCredit = tx.is_credit;
-    const iconClass = isCredit ? 'fa-arrow-down-left tx-icon-credit' : 'fa-arrow-up-right tx-icon-debit';
+    const iconClass = isCredit ? 'tx-icon-credit' : 'tx-icon-debit';
     const amountColor = isCredit ? 'text-emerald-400' : 'text-rose-400';
     const sign = isCredit ? '+' : '-';
     const dateFormatted = new Date(tx.created_at).toLocaleDateString('en-IN', {
@@ -257,11 +377,16 @@ const Portal = {
       year: 'numeric'
     });
 
+    let iconName = 'fa-coins';
+    if (!isCredit) {
+      iconName = tx.category.includes('Bank') ? 'fa-building-columns' : 'fa-bag-shopping';
+    }
+
     return `
       <div class="tx-item">
         <div class="flex items-center gap-3">
           <div class="tx-icon ${iconClass}">
-            <i class="fa-solid ${isCredit ? 'fa-coins' : 'fa-bag-shopping'}"></i>
+            <i class="fa-solid ${iconName}"></i>
           </div>
           <div>
             <div class="text-xs font-bold text-white">${tx.title}</div>
@@ -270,63 +395,63 @@ const Portal = {
           </div>
         </div>
         <div class="text-right">
-          <div class="mono font-bold text-sm ${amountColor}">${sign}₹${tx.amount.toFixed(2)}</div>
-          <span class="text-[9px] px-1.5 py-0.5 rounded font-semibold ${isCredit ? 'bg-emerald-950 text-emerald-300 border border-emerald-800/40' : 'bg-rose-950 text-rose-300 border border-rose-800/40'}">
-            ${tx.category}
-          </span>
+          <div class="font-mono font-bold text-sm ${amountColor}">${sign}₹${tx.amount.toFixed(2)}</div>
+          <div class="text-[9px] uppercase font-bold text-slate-500 tracking-wider">${tx.category}</div>
         </div>
       </div>
     `;
   },
 
-  // 3. Network Hierarchy Loader
   async loadNetwork() {
     try {
       const res = await this.api('/network');
-      
-      // Uplines Tree
-      const uplinesEl = document.getElementById('network-uplines-list');
-      if (uplinesEl) {
-        uplinesEl.innerHTML = res.uplines.map(node => {
+      const uplineContainer = document.getElementById('network-uplines-list');
+      const downlineContainer = document.getElementById('network-downlines-list');
+      const teamCountEl = document.getElementById('network-team-count');
+
+      // 1. Render Uplines
+      if (uplineContainer) {
+        uplineContainer.innerHTML = res.uplines.map(node => {
           const isSelf = node.is_self;
           return `
-            <div class="p-3 rounded-xl flex items-center justify-between border ${isSelf ? 'bg-emerald-950/30 border-emerald-500/40' : 'bg-slate-800/40 border-slate-700/40'}">
+            <div class="glass-card p-3 flex items-center justify-between ${isSelf ? 'border-emerald-500/40 bg-emerald-950/20' : ''}">
               <div class="flex items-center gap-3">
-                <div class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${isSelf ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300'}">
-                  ${isSelf ? 'YOU' : `G${node.level}`}
+                <div class="w-8 h-8 rounded-xl ${isSelf ? 'bg-emerald-500/20 text-emerald-400' : 'bg-blue-500/20 text-blue-400'} flex items-center justify-center font-bold text-xs">
+                  ${node.level === 0 ? '★' : `G${node.level}`}
                 </div>
                 <div>
-                  <div class="text-xs font-bold text-white">${node.name}</div>
-                  <div class="text-[10px] font-mono text-slate-400">Mobile: ${node.mobile}</div>
+                  <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                    ${node.name}
+                    ${isSelf ? '<span class="text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded font-mono">YOU</span>' : ''}
+                  </div>
+                  <div class="text-[10px] text-slate-400 font-mono">${node.mobile}</div>
                 </div>
               </div>
               <div class="text-right">
-                <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${isSelf ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300'}">
-                  ${node.title} (${node.percentage}%)
-                </span>
+                <div class="text-xs font-mono font-bold ${isSelf ? 'text-emerald-400' : 'text-blue-400'}">${node.percentage}% Pool</div>
+                <div class="text-[9px] text-slate-500">${node.title}</div>
               </div>
             </div>
           `;
         }).join('');
       }
 
-      // Direct Downlines Team
-      const downlinesEl = document.getElementById('network-downlines-list');
-      const teamCountEl = document.getElementById('network-team-count');
-      if (teamCountEl) teamCountEl.textContent = `${res.downline_team.length} Members`;
+      // 2. Render Downlines Team
+      if (teamCountEl) {
+        teamCountEl.textContent = `${res.downline_team.length} Direct Members`;
+      }
 
-      if (downlinesEl) {
+      if (downlineContainer) {
         if (res.downline_team.length === 0) {
-          downlinesEl.innerHTML = `
-            <div class="text-center py-8 text-slate-500 text-xs">
-              <i class="fa-solid fa-users text-3xl mb-2 text-slate-600"></i>
-              <div>No direct team members yet.</div>
-              <div class="text-[11px] text-slate-600 mt-1">Share your mobile number as sponsor to earn 20% Gen-1 bonuses!</div>
+          downlineContainer.innerHTML = `
+            <div class="glass-card p-4 text-center text-slate-500 text-xs">
+              <i class="fa-solid fa-users text-2xl mb-1 text-slate-600 block"></i>
+              No direct referrals yet. Share your mobile number with friends to start earning 20% Gen-1 commissions!
             </div>
           `;
         } else {
-          downlinesEl.innerHTML = res.downline_team.map(ref => `
-            <div class="p-3 bg-slate-800/40 border border-slate-700/40 rounded-xl flex items-center justify-between">
+          downlineContainer.innerHTML = res.downline_team.map(ref => `
+            <div class="glass-card p-3 flex items-center justify-between">
               <div>
                 <div class="text-xs font-bold text-white">${ref.name}</div>
                 <div class="text-[10px] font-mono text-slate-400">Mobile: ${ref.mobile}</div>
@@ -334,7 +459,7 @@ const Portal = {
               </div>
               <div class="text-right">
                 <div class="text-[10px] text-slate-400">Dividends for you</div>
-                <div class="mono font-bold text-emerald-400 text-xs">+₹${ref.commission_generated_for_you.toFixed(2)}</div>
+                <div class="font-mono font-bold text-emerald-400 text-xs">+₹${ref.commission_generated_for_you.toFixed(2)}</div>
               </div>
             </div>
           `).join('');
@@ -345,20 +470,25 @@ const Portal = {
     }
   },
 
-  // 4. Profile Screen Loader
   loadProfile() {
     if (!this.user) return;
-    document.getElementById('profile-name').textContent = this.user.name;
-    document.getElementById('profile-mobile').textContent = this.user.mobile;
-    document.getElementById('profile-sponsor').textContent = this.user.sponsor_name || 'Root / None';
-    document.getElementById('profile-joined').textContent = new Date(this.user.created_at).toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    });
+    const nameEl = document.getElementById('profile-name');
+    const mobEl = document.getElementById('profile-mobile');
+    const sponEl = document.getElementById('profile-sponsor');
+    const joinedEl = document.getElementById('profile-joined');
+
+    if (nameEl) nameEl.textContent = this.user.name;
+    if (mobEl) mobEl.textContent = `+91 ${this.user.mobile}`;
+    if (sponEl) sponEl.textContent = this.user.sponsor_name || 'Root / None';
+    if (joinedEl) {
+      joinedEl.textContent = new Date(this.user.created_at).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+    }
   },
 
-  // Copy Referral Code / Mobile
   copyReferralMobile() {
     if (this.user && this.user.mobile) {
       navigator.clipboard.writeText(this.user.mobile);
@@ -366,12 +496,17 @@ const Portal = {
     }
   },
 
-  // 5. Withdrawal Modal Handlers
+  // =========================================================================
+  // WITHDRAWAL MODAL HANDLERS
+  // =========================================================================
+
   openWithdrawModal() {
     const modal = document.getElementById('modal-withdraw');
     if (!modal) return;
-    document.getElementById('withdraw-amount').value = '500';
-    document.getElementById('withdraw-upi').value = '';
+    const amtInput = document.getElementById('withdraw-amount');
+    const upiInput = document.getElementById('withdraw-upi');
+    if (amtInput) amtInput.value = '500';
+    if (upiInput) upiInput.value = '';
     this.updateWithdrawalCalculation();
     modal.style.display = 'flex';
   },
@@ -396,8 +531,10 @@ const Portal = {
   },
 
   async submitWithdrawal() {
-    const amount = parseFloat(document.getElementById('withdraw-amount').value);
-    const upi_id = document.getElementById('withdraw-upi').value.trim();
+    const amtInput = document.getElementById('withdraw-amount');
+    const upiInput = document.getElementById('withdraw-upi');
+    const amount = parseFloat(amtInput ? amtInput.value : 0);
+    const upi_id = upiInput ? upiInput.value.trim() : '';
     const btn = document.getElementById('btn-submit-withdraw');
 
     if (!amount || amount < 500) {
@@ -406,7 +543,7 @@ const Portal = {
     }
 
     if (!upi_id) {
-      this.showToast('Please enter a valid UPI ID (e.g. name@upi)', 'warning');
+      this.showToast('Please enter a valid UPI ID (e.g. mobile@upi)', 'warning');
       return;
     }
 
@@ -417,11 +554,11 @@ const Portal = {
 
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Processing...';
     }
 
     try {
-      const res = await this.api('/withdraw', {
+      await this.api('/withdraw', {
         method: 'POST',
         body: JSON.stringify({ amount, upi_id })
       });
@@ -432,7 +569,7 @@ const Portal = {
       // Refresh user dashboard and wallet balance
       await this.loadDashboard();
       if (this.currentTab === 'rewards') {
-        this.loadLedger();
+        this.loadLedger('all');
       }
     } catch (err) {
       this.showToast(err.message || 'Withdrawal failed', 'error');

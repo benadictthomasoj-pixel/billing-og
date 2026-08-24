@@ -281,3 +281,39 @@ body {
   color: #f87171;
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
+
+/* Explicit Utility Classes */
+.hidden {
+  display: none !important;
+}
+
+/* Toast Notification */
+.portal-toast {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-40px);
+  background: #1e293b;
+  color: #fff;
+  padding: 10px 20px;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 99999;
+  pointer-events: none;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.portal-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.portal-toast-success { background: #064e3b; color: #a7f3d0; border-color: #10b981; }
+.portal-toast-error { background: #7f1d1d; color: #fecaca; border-color: #ef4444; }
+.portal-toast-warning { background: #78350f; color: #fde68a; border-color: #f59e0b; }
+.portal-toast-info { background: #1e3a8a; color: #bfdbfe; border-color: #3b82f6; }
+
