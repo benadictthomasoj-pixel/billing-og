@@ -4,6 +4,8 @@
 
 const Customers = {
   customers: [],
+  showUnpaidOnly: false,
+  searchQuery: '',
 
   init() {
     this.bindEvents();
@@ -15,6 +17,13 @@ const Customers = {
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
         this.filterCustomers(e.target.value.trim());
+      });
+    }
+
+    const filterUnpaidBtn = document.getElementById('cust-filter-unpaid-btn');
+    if (filterUnpaidBtn) {
+      filterUnpaidBtn.addEventListener('click', () => {
+        this.toggleUnpaidFilter();
       });
     }
 
@@ -60,21 +69,43 @@ const Customers = {
     try {
       const res = await API.getCustomers();
       this.customers = res.customers || [];
-      this.renderTable(this.customers);
+      this.applyFilters();
     } catch (err) {
       POS.showToast('Failed to load customers', 'error');
     }
   },
 
-  filterCustomers(query) {
-    if (!query) {
-      this.renderTable(this.customers);
-      return;
+  toggleUnpaidFilter() {
+    this.showUnpaidOnly = !this.showUnpaidOnly;
+    const btn = document.getElementById('cust-filter-unpaid-btn');
+    if (btn) {
+      if (this.showUnpaidOnly) {
+        btn.className = 'btn bg-rose-600 hover:bg-rose-700 text-white border border-rose-500 transition text-xs font-bold shadow-lg shadow-rose-950/50';
+        btn.innerHTML = '<i class="fa-solid fa-users text-xs"></i> Show All Customers';
+      } else {
+        btn.className = 'btn border border-rose-500/60 text-rose-400 hover:bg-rose-500 hover:text-white transition text-xs';
+        btn.innerHTML = '<i class="fa-solid fa-filter text-xs"></i> Show Unpaid Only';
+      }
     }
-    const q = query.toLowerCase();
-    const filtered = this.customers.filter(c => 
-      c.name.toLowerCase().includes(q) || c.mobile.includes(q)
-    );
+    this.applyFilters();
+  },
+
+  filterCustomers(query) {
+    this.searchQuery = query || '';
+    this.applyFilters();
+  },
+
+  applyFilters() {
+    let filtered = this.customers;
+    if (this.showUnpaidOnly) {
+      filtered = filtered.filter(c => (c.pending_balance || 0) > 0);
+    }
+    if (this.searchQuery) {
+      const q = this.searchQuery.toLowerCase();
+      filtered = filtered.filter(c => 
+        c.name.toLowerCase().includes(q) || c.mobile.includes(q)
+      );
+    }
     this.renderTable(filtered);
   },
 
@@ -83,14 +114,18 @@ const Customers = {
     const countEl = document.getElementById('cust-total-count');
     if (!tbody) return;
 
-    if (countEl) countEl.textContent = `${customers.length} Customers`;
+    if (countEl) {
+      countEl.textContent = this.showUnpaidOnly 
+        ? `${customers.length} Unpaid (${this.customers.length} Total)` 
+        : `${customers.length} Customers`;
+    }
 
     if (customers.length === 0) {
       tbody.innerHTML = `
         <tr>
           <td colspan="7" style="text-align: center; padding: 40px; color: #64748b;">
             <i class="fa-solid fa-users" style="font-size: 24px; margin-bottom: 8px; display: block;"></i>
-            No customers found
+            ${this.showUnpaidOnly ? 'No customers with unpaid dues found' : 'No customers found'}
           </td>
         </tr>
       `;
@@ -132,11 +167,10 @@ const Customers = {
           </td>
           <td>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-              ${hasDues ? `
-                <button class="btn btn-warning" style="padding: 5px 10px; font-size: 11px; font-weight: 700;" onclick="Customers.openCollectDuesModal(${c.id})" title="Collect Pending Amount">
-                  <i class="fa-solid fa-hand-holding-dollar"></i> Collect
-                </button>
-              ` : ''}
+              <!-- Permanent Khata / Ledger Button -->
+              <button class="btn" style="padding: 5px 10px; font-size: 11px; font-weight: 700; ${hasDues ? 'background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4);' : 'background: rgba(255, 255, 255, 0.05); color: #94a3b8; border: 1px solid rgba(255, 255, 255, 0.1);'}" onclick="Customers.openCollectDuesModal(${c.id})" title="${hasDues ? 'Collect Pending Dues' : 'View Customer Khata / Ledger'}">
+                <i class="fa-solid fa-book-open mr-1 ${hasDues ? 'text-rose-400' : 'text-slate-400'}"></i> Khata
+              </button>
               <button class="btn btn-secondary" style="padding: 5px 10px; font-size: 11px;" onclick="Customers.viewLineage(${c.id}, '${c.name.replace(/'/g, "\\'")}')" title="View Sponsor Tree">
                 <i class="fa-solid fa-sitemap text-cyan"></i> Tree
               </button>
