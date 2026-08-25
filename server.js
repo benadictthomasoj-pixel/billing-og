@@ -25,6 +25,9 @@ app.use('/portal', express.static(path.join(__dirname, 'public_portal')));
 
 // API Routes
 app.use('/api/products', productsRouter);
+app.use('/api/v1/products', productsRouter);
+app.use('/api/inventory', productsRouter);
+app.use('/api/v1/inventory', productsRouter);
 app.use('/api/customers', customersRouter);
 app.use('/api/v1/customers', customersRouter);
 app.use('/api/billing', billingRouter);

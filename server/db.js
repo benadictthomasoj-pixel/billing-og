@@ -50,6 +50,12 @@ function initDatabase() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       sku TEXT UNIQUE NOT NULL,
+      company_name TEXT,
+      chemical_name TEXT,
+      hsn_code TEXT,
+      mfg_date TEXT,
+      exp_date TEXT,
+      measurement_unit TEXT DEFAULT 'PCS',
       stock INTEGER NOT NULL DEFAULT 0 CHECK(stock >= 0),
       purchase_price INTEGER NOT NULL, -- in paise
       mrp INTEGER NOT NULL,            -- in paise
@@ -58,6 +64,24 @@ function initDatabase() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // Migrations for products table
+  const productCols = [
+    { name: 'company_name', def: 'TEXT' },
+    { name: 'chemical_name', def: 'TEXT' },
+    { name: 'hsn_code', def: 'TEXT' },
+    { name: 'mfg_date', def: 'TEXT' },
+    { name: 'exp_date', def: 'TEXT' },
+    { name: 'measurement_unit', def: "TEXT DEFAULT 'PCS'" }
+  ];
+
+  for (const col of productCols) {
+    try {
+      db.exec(`ALTER TABLE products ADD COLUMN ${col.name} ${col.def};`);
+    } catch (e) {
+      // Column already exists
+    }
+  }
 
   // 3. invoices table
   db.exec(`

@@ -733,59 +733,170 @@
 
   <!-- ================= MODALS ================= -->
 
-  <!-- Modal 1: Add/Edit Product Modal -->
+  <!-- Modal 1: Add/Edit Product Modal (Advanced 3-Column Grid + Real-Time Math Engine) -->
   <div id="product-modal" class="modal-backdrop">
-    <div class="modal-card">
+    <div class="modal-card max-w-5xl">
       <div class="modal-header">
-        <h3 id="product-modal-title" class="font-bold text-lg text-white">Add New Product</h3>
-        <button class="text-slate-400 hover:text-white text-lg" onclick="Inventory.closeProductModal()">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center font-bold">
+            <i class="fa-solid fa-boxes-stacked"></i>
+          </div>
+          <div>
+            <h3 id="product-modal-title" class="font-bold text-lg text-white">Add New Product</h3>
+            <p class="text-xs text-slate-400">Manage item details, pricing slabs, HSN, and automated profit margins</p>
+          </div>
+        </div>
+        <button class="text-slate-400 hover:text-white text-lg p-1" onclick="Inventory.closeProductModal()">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
-      <div class="modal-body flex flex-col gap-4">
-        <div>
-          <label class="form-label">Product Name *</label>
-          <input type="text" id="prod-modal-name" class="form-input" placeholder="e.g. Basmati Rice 1kg">
+
+      <div class="modal-body flex flex-col gap-5">
+        <!-- 3-Column Inputs Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- 1. Product Name -->
+          <div class="md:col-span-2">
+            <label class="form-label text-xs font-semibold text-slate-300">Product Name *</label>
+            <input type="text" id="prod-modal-name" class="form-input" placeholder="e.g. Basmati Rice Premium 1kg" required>
+          </div>
+
+          <!-- 2. Barcode / SKU -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">Barcode / SKU *</label>
+            <div class="relative">
+              <input type="text" id="prod-modal-sku" class="form-input mono pr-8" placeholder="e.g. 890103000101" required>
+              <button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-400 text-xs" title="Generate Barcode" onclick="Inventory.generateSku()">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. Company Name -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">Company / Brand Name</label>
+            <input type="text" id="prod-modal-company" class="form-input" placeholder="e.g. Nestlé, ITC, Tata">
+          </div>
+
+          <!-- 4. Chemical / Generic Name -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">Chemical / Generic Name</label>
+            <input type="text" id="prod-modal-chemical" class="form-input" placeholder="e.g. Paracetamol, Glyphosphate">
+          </div>
+
+          <!-- 5. HSN Code -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">HSN / SAC Code</label>
+            <input type="text" id="prod-modal-hsn" class="form-input mono" placeholder="e.g. 10063020">
+          </div>
+
+          <!-- 6. Date of MFG -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">Date of MFG</label>
+            <input type="date" id="prod-modal-mfg" class="form-input text-slate-200">
+          </div>
+
+          <!-- 7. Date of Expiry -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">Date of Expiry</label>
+            <input type="date" id="prod-modal-exp" class="form-input text-slate-200">
+          </div>
+
+          <!-- 8. Measurement Unit -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">Measurement Unit *</label>
+            <select id="prod-modal-unit" class="form-input">
+              <option value="PCS" selected>PCS (Pieces)</option>
+              <option value="KG">KG (Kilogram)</option>
+              <option value="Gram">Gram</option>
+              <option value="Litre">Litre</option>
+              <option value="ML">ML (Millilitre)</option>
+              <option value="Bag">Bag</option>
+              <option value="Box">Box</option>
+            </select>
+          </div>
+
+          <!-- 9. Rate / Unit Base Price -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">Rate / Unit Base Price (₹) *</label>
+            <input type="number" id="prod-modal-purchase" class="form-input mono font-medium" placeholder="0.00" step="0.01" min="0" required>
+          </div>
+
+          <!-- 10. Quantity / Stock -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">Quantity / Stock Units *</label>
+            <input type="number" id="prod-modal-stock" class="form-input mono font-medium" value="10" min="0" step="1" required>
+          </div>
+
+          <!-- 11. GST Rate -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">GST Rate (%) *</label>
+            <select id="prod-modal-gst" class="form-input font-medium">
+              <option value="0">0% (Nil / Exempted)</option>
+              <option value="5" selected>5% (Essential Goods)</option>
+              <option value="12">12% (Standard Low)</option>
+              <option value="18">18% (Standard High)</option>
+              <option value="28">28% (Luxury / Sin)</option>
+            </select>
+          </div>
+
+          <!-- 12. MRP -->
+          <div>
+            <label class="form-label text-xs font-semibold text-slate-300">MRP (₹) *</label>
+            <input type="number" id="prod-modal-mrp" class="form-input mono font-medium" placeholder="0.00" step="0.01" min="0" required>
+          </div>
+
+          <!-- 13. Selling Price -->
+          <div class="md:col-span-2">
+            <label class="form-label text-xs font-semibold text-emerald-400">Final Selling Price (₹) *</label>
+            <input type="number" id="prod-modal-selling" class="form-input mono font-bold text-emerald-400 text-base" placeholder="0.00" step="0.01" min="0" required>
+          </div>
         </div>
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="form-label">Barcode / SKU *</label>
-            <input type="text" id="prod-modal-sku" class="form-input mono" placeholder="e.g. 890103000101">
+
+        <!-- Read-Only Real-Time Financial Calculation Section -->
+        <div class="bg-slate-900/80 border border-slate-700/80 rounded-xl p-4 shadow-inner">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center justify-between">
+            <span class="flex items-center gap-1.5 text-blue-400">
+              <i class="fa-solid fa-calculator"></i> Automated Financial Math Engine (Live)
+            </span>
+            <span class="text-[10px] text-slate-500 font-normal">Auto-calculated as you type</span>
           </div>
-          <div>
-            <label class="form-label">Stock Quantity *</label>
-            <input type="number" id="prod-modal-stock" class="form-input mono" value="10" min="0">
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <!-- 14. Total Base Amount -->
+            <div class="bg-slate-950/60 p-3 rounded-lg border border-slate-800">
+              <div class="text-[11px] text-slate-400">Total Base Amount (No GST)</div>
+              <div id="prod-calc-base-amount" class="text-base font-bold text-white font-mono mt-1">₹0.00</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">Rate × Qty</div>
+            </div>
+
+            <!-- 15. Total GST Amount -->
+            <div class="bg-slate-950/60 p-3 rounded-lg border border-slate-800">
+              <div class="text-[11px] text-slate-400">Total GST Amount</div>
+              <div id="prod-calc-gst-amount" class="text-base font-bold text-amber-400 font-mono mt-1">₹0.00</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">Base × GST %</div>
+            </div>
+
+            <!-- 16. Total Amount with GST -->
+            <div class="bg-slate-950/60 p-3 rounded-lg border border-slate-800">
+              <div class="text-[11px] text-slate-400">Total Batch Amount</div>
+              <div id="prod-calc-total-amount" class="text-base font-bold text-cyan-400 font-mono mt-1">₹0.00</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">Base + GST</div>
+            </div>
+
+            <!-- 17. Profit Margin Preview -->
+            <div class="bg-slate-950/60 p-3 rounded-lg border border-slate-800">
+              <div class="text-[11px] text-slate-400">Unit Profit Margin</div>
+              <div id="prod-calc-profit" class="text-base font-bold text-emerald-400 font-mono mt-1">₹0.00 (0.00%)</div>
+              <div id="prod-calc-landed-sub" class="text-[10px] text-slate-500 mt-0.5">Landed Cost: ₹0.00</div>
+            </div>
           </div>
-        </div>
-        <div class="grid grid-cols-3 gap-3">
-          <div>
-            <label class="form-label">Purchase (₹) *</label>
-            <input type="number" id="prod-modal-purchase" class="form-input mono" placeholder="0.00" step="0.01">
-          </div>
-          <div>
-            <label class="form-label">MRP (₹) *</label>
-            <input type="number" id="prod-modal-mrp" class="form-input mono" placeholder="0.00" step="0.01">
-          </div>
-          <div>
-            <label class="form-label">Selling (₹) *</label>
-            <input type="number" id="prod-modal-selling" class="form-input mono font-bold text-emerald-400" placeholder="0.00" step="0.01">
-          </div>
-        </div>
-        <div>
-          <label class="form-label">GST Rate (%) *</label>
-          <select id="prod-modal-gst" class="form-input">
-            <option value="0">0% (Nil / Exempted)</option>
-            <option value="5">5% (Essential Goods)</option>
-            <option value="12">12% (Standard Low)</option>
-            <option value="18" selected>18% (Standard High)</option>
-            <option value="28">28% (Luxury / Sin)</option>
-          </select>
         </div>
       </div>
+
       <div class="modal-footer">
-        <button class="btn btn-secondary" onclick="Inventory.closeProductModal()">Cancel</button>
-        <button id="product-modal-save" class="btn btn-success">
-          <i class="fa-solid fa-check"></i> Save Product
+        <button class="btn btn-secondary text-sm" onclick="Inventory.closeProductModal()">Cancel</button>
+        <button id="product-modal-save" class="btn btn-success text-sm px-6">
+          <i class="fa-solid fa-check mr-1.5"></i> Save Product
         </button>
       </div>
     </div>

@@ -40,7 +40,21 @@ router.get('/sku/:sku', (req, res) => {
 // POST /api/products - add a new product
 router.post('/', (req, res) => {
   try {
-    const { name, sku, stock, purchase_price, mrp, selling_price, gst_rate } = req.body;
+    const { 
+      name, 
+      sku, 
+      company_name, 
+      chemical_name, 
+      hsn_code, 
+      mfg_date, 
+      exp_date, 
+      measurement_unit, 
+      stock, 
+      purchase_price, 
+      mrp, 
+      selling_price, 
+      gst_rate 
+    } = req.body;
 
     if (!name || !sku) {
       return res.status(400).json({ success: false, message: 'Product Name and SKU are required' });
@@ -53,13 +67,22 @@ router.post('/', (req, res) => {
     }
 
     const insertStmt = db.prepare(`
-      INSERT INTO products (name, sku, stock, purchase_price, mrp, selling_price, gst_rate)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO products (
+        name, sku, company_name, chemical_name, hsn_code, mfg_date, exp_date, measurement_unit,
+        stock, purchase_price, mrp, selling_price, gst_rate
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const result = insertStmt.run(
       name.trim(),
       cleanSku,
+      (company_name || '').trim(),
+      (chemical_name || '').trim(),
+      (hsn_code || '').trim(),
+      (mfg_date || '').trim(),
+      (exp_date || '').trim(),
+      (measurement_unit || 'PCS').trim(),
       parseInt(stock) || 0,
       parseInt(purchase_price) || 0,
       parseInt(mrp) || 0,
@@ -78,7 +101,21 @@ router.post('/', (req, res) => {
 router.put('/:id', (req, res) => {
   try {
     const productId = req.params.id;
-    const { name, sku, stock, purchase_price, mrp, selling_price, gst_rate } = req.body;
+    const { 
+      name, 
+      sku, 
+      company_name, 
+      chemical_name, 
+      hsn_code, 
+      mfg_date, 
+      exp_date, 
+      measurement_unit, 
+      stock, 
+      purchase_price, 
+      mrp, 
+      selling_price, 
+      gst_rate 
+    } = req.body;
 
     const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
     if (!existing) {
@@ -94,13 +131,21 @@ router.put('/:id', (req, res) => {
 
     const updateStmt = db.prepare(`
       UPDATE products 
-      SET name = ?, sku = ?, stock = ?, purchase_price = ?, mrp = ?, selling_price = ?, gst_rate = ?
+      SET name = ?, sku = ?, company_name = ?, chemical_name = ?, hsn_code = ?, 
+          mfg_date = ?, exp_date = ?, measurement_unit = ?,
+          stock = ?, purchase_price = ?, mrp = ?, selling_price = ?, gst_rate = ?
       WHERE id = ?
     `);
 
     updateStmt.run(
       (name || existing.name).trim(),
       (sku || existing.sku).trim(),
+      company_name !== undefined ? company_name.trim() : existing.company_name,
+      chemical_name !== undefined ? chemical_name.trim() : existing.chemical_name,
+      hsn_code !== undefined ? hsn_code.trim() : existing.hsn_code,
+      mfg_date !== undefined ? mfg_date.trim() : existing.mfg_date,
+      exp_date !== undefined ? exp_date.trim() : existing.exp_date,
+      measurement_unit !== undefined ? measurement_unit.trim() : existing.measurement_unit,
       stock !== undefined ? parseInt(stock) : existing.stock,
       purchase_price !== undefined ? parseInt(purchase_price) : existing.purchase_price,
       mrp !== undefined ? parseInt(mrp) : existing.mrp,
