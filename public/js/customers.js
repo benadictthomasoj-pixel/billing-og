@@ -88,7 +88,7 @@ const Customers = {
     if (customers.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="6" style="text-align: center; padding: 40px; color: #64748b;">
+          <td colspan="7" style="text-align: center; padding: 40px; color: #64748b;">
             <i class="fa-solid fa-users" style="font-size: 24px; margin-bottom: 8px; display: block;"></i>
             No customers found
           </td>
@@ -97,41 +97,57 @@ const Customers = {
       return;
     }
 
-    tbody.innerHTML = customers.map((c, idx) => `
-      <tr>
-        <td style="color: #64748b; font-size: 11px;">${idx + 1}</td>
-        <td>
-          <div style="font-weight: 600; color: #fff;">${c.name}</div>
-          <small style="color: #64748b; font-size: 11px;">Joined: ${new Date(c.created_at).toLocaleDateString('en-IN')}</small>
-        </td>
-        <td class="mono font-semibold" style="color: #38bdf8;">
-          <i class="fa-solid fa-phone" style="font-size: 11px; margin-right: 4px;"></i> ${c.mobile}
-        </td>
-        <td>
-          ${c.sponsor_name ? `
-            <div>
-              <strong style="color: #e2e8f0;">${c.sponsor_name}</strong>
-              <div class="mono" style="font-size: 11px; color: #94a3b8;">${c.sponsor_mobile}</div>
+    tbody.innerHTML = customers.map((c, idx) => {
+      const pendingPaise = c.pending_balance || 0;
+      const hasDues = pendingPaise > 0;
+
+      return `
+        <tr>
+          <td style="color: #64748b; font-size: 11px;">${idx + 1}</td>
+          <td>
+            <div style="font-weight: 600; color: #fff;">${c.name}</div>
+            <small style="color: #64748b; font-size: 11px;">Joined: ${new Date(c.created_at).toLocaleDateString('en-IN')}</small>
+          </td>
+          <td class="mono font-semibold" style="color: #38bdf8;">
+            <i class="fa-solid fa-phone" style="font-size: 11px; margin-right: 4px;"></i> ${c.mobile}
+          </td>
+          <td>
+            ${c.sponsor_name ? `
+              <div>
+                <strong style="color: #e2e8f0;">${c.sponsor_name}</strong>
+                <div class="mono" style="font-size: 11px; color: #94a3b8;">${c.sponsor_mobile}</div>
+              </div>
+            ` : `<span class="badge-offline" style="background: rgba(255,255,255,0.05); color: #94a3b8; border-color: rgba(255,255,255,0.1);">Root / None</span>`}
+          </td>
+          <td>
+            <div class="mono font-bold" style="color: #34d399; font-size: 1.05rem;">
+              ${API.formatINR(c.wallet_balance)}
             </div>
-          ` : `<span class="badge-offline" style="background: rgba(255,255,255,0.05); color: #94a3b8; border-color: rgba(255,255,255,0.1);">Root / None</span>`}
-        </td>
-        <td>
-          <div class="mono font-bold" style="color: #34d399; font-size: 1.05rem;">
-            ${API.formatINR(c.wallet_balance)}
-          </div>
-        </td>
-        <td>
-          <div style="display: flex; gap: 8px;">
-            <button class="btn btn-secondary" style="padding: 6px 12px; font-size: 11px;" onclick="Customers.viewLineage(${c.id}, '${c.name.replace(/'/g, "\\'")}')">
-              <i class="fa-solid fa-sitemap text-cyan"></i> Sponsor Tree
-            </button>
-            <button class="btn btn-primary" style="padding: 6px 12px; font-size: 11px;" onclick="Customers.selectForPOS(${c.id})">
-              <i class="fa-solid fa-cart-shopping"></i> Bill Customer
-            </button>
-          </div>
-        </td>
-      </tr>
-    `).join('');
+          </td>
+          <td>
+            <div class="mono font-bold ${hasDues ? 'text-rose-400' : 'text-slate-400'}" style="font-size: 1rem;">
+              ${API.formatINR(pendingPaise)}
+            </div>
+            ${hasDues ? `<span class="badge-offline text-[10px] bg-rose-500/10 text-rose-300 border-rose-500/20">Pending Due</span>` : `<span class="text-[10px] text-emerald-400">Clear</span>`}
+          </td>
+          <td>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+              ${hasDues ? `
+                <button class="btn btn-warning" style="padding: 5px 10px; font-size: 11px; font-weight: 700;" onclick="Customers.openCollectDuesModal(${c.id})" title="Collect Pending Amount">
+                  <i class="fa-solid fa-hand-holding-dollar"></i> Collect
+                </button>
+              ` : ''}
+              <button class="btn btn-secondary" style="padding: 5px 10px; font-size: 11px;" onclick="Customers.viewLineage(${c.id}, '${c.name.replace(/'/g, "\\'")}')" title="View Sponsor Tree">
+                <i class="fa-solid fa-sitemap text-cyan"></i> Tree
+              </button>
+              <button class="btn btn-primary" style="padding: 5px 10px; font-size: 11px;" onclick="Customers.selectForPOS(${c.id})" title="Select for POS Billing">
+                <i class="fa-solid fa-cart-shopping"></i> Bill
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
   },
 
   openCustomerModal() {
@@ -159,34 +175,33 @@ const Customers = {
     }
 
     try {
-      const res = await API.createCustomer({ name, mobile, sponsor_mobile });
+      await API.createCustomer({
+        name,
+        mobile,
+        sponsor_mobile: sponsor_mobile || null
+      });
+
       POS.showToast('Customer registered successfully!', 'success');
       this.closeCustomerModal();
       this.loadCustomers();
-
-      // If POS was waiting for this customer, auto-select them!
-      POS.setCustomer(res.customer);
-      document.getElementById('pos-customer-mobile').value = res.customer.mobile;
     } catch (err) {
-      POS.showToast(err.message || 'Failed to register customer', 'error');
+      POS.showToast(err.message || 'Registration failed', 'error');
     }
   },
 
   async viewLineage(customerId, customerName) {
     try {
       const res = await API.getCustomerLineage(customerId);
-      const lineage = res.lineage || [];
-      
       const modal = document.getElementById('lineage-modal');
-      const titleEl = document.getElementById('lineage-modal-title');
-      const listEl = document.getElementById('lineage-tree-container');
+      const content = document.getElementById('lineage-modal-content');
+      const title = document.getElementById('lineage-modal-title');
 
-      if (titleEl) titleEl.textContent = `5-Generation Lineage: ${customerName}`;
+      if (title) title.textContent = `Sponsor Lineage: ${customerName}`;
 
-      if (listEl) {
-        listEl.innerHTML = `
-          <div style="display: flex; flex-direction: column; gap: 12px;">
-            ${lineage.map(node => {
+      if (content) {
+        content.innerHTML = `
+          <div style="display: flex; flex-col; gap: 8px;">
+            ${res.lineage.map(node => {
               const isSelf = node.level === 0;
               const rule = COMMISSION_LABELS[node.level] || { title: `Gen ${node.level}`, pct: '10%' };
               const bg = isSelf ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.08)';
@@ -230,10 +245,140 @@ const Customers = {
     const c = this.customers.find(item => item.id === customerId);
     if (c) {
       POS.setCustomer(c);
-      document.getElementById('pos-customer-mobile').value = c.mobile;
+      const searchInput = document.getElementById('pos-customer-search');
+      if (searchInput) searchInput.value = c.name;
       // Switch tab to Billing
       if (window.App) {
         window.App.switchTab('billing');
+      }
+    }
+  },
+
+  // =========================================================================
+  // COLLECT PENDING DUES (KHATA INSTALLMENTS & MLM UNLOCK)
+  // =========================================================================
+
+  activeDuesCustomerId: null,
+
+  openCollectDuesModalFromPOS() {
+    if (POS.customer) {
+      this.openCollectDuesModal(POS.customer.id);
+    }
+  },
+
+  async openCollectDuesModal(customerId) {
+    try {
+      this.activeDuesCustomerId = customerId;
+      const res = await API.getUnpaidInvoices(customerId);
+      const customer = this.customers.find(c => c.id === customerId) || (POS.customer?.id === customerId ? POS.customer : null);
+
+      const modal = document.getElementById('collect-dues-modal');
+      const nameEl = document.getElementById('collect-dues-customer-name');
+      const mobileEl = document.getElementById('collect-dues-customer-mobile');
+      const totalDueEl = document.getElementById('collect-dues-total-pending');
+      const countEl = document.getElementById('collect-dues-invoice-count');
+      const listEl = document.getElementById('collect-dues-invoices-list');
+      const amountInput = document.getElementById('collect-dues-amount-input');
+      const noteInput = document.getElementById('collect-dues-note-input');
+
+      if (nameEl) nameEl.textContent = customer ? customer.name : `Customer #${customerId}`;
+      if (mobileEl) mobileEl.textContent = customer?.mobile ? `+91 ${customer.mobile}` : '';
+      if (totalDueEl) totalDueEl.textContent = API.formatINR(res.total_pending_paise);
+      if (countEl) countEl.textContent = `${res.invoices.length} Unpaid Bill${res.invoices.length === 1 ? '' : 's'}`;
+
+      if (listEl) {
+        if (res.invoices.length === 0) {
+          listEl.innerHTML = '<div class="text-xs text-slate-400 py-3 text-center">No pending unpaid invoices.</div>';
+        } else {
+          listEl.innerHTML = res.invoices.map(inv => `
+            <div class="bg-slate-900/90 border border-slate-700/60 p-2.5 rounded-lg flex items-center justify-between text-xs">
+              <div>
+                <div class="font-bold text-white flex items-center gap-2">
+                  <span>${inv.invoice_no}</span>
+                  <span class="badge-offline text-[9px] py-0 px-1.5 ${inv.payment_status === 'UNPAID' ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-amber-500/20 text-amber-300 border-amber-500/30'}">
+                    ${inv.payment_status}
+                  </span>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5">${new Date(inv.created_at).toLocaleDateString('en-IN')}</div>
+              </div>
+              <div class="text-right">
+                <div class="font-mono font-bold text-rose-400">${API.formatINR(inv.balance_due)} Due</div>
+                <div class="text-[10px] text-slate-400">Total: ${API.formatINR(inv.final_total)}</div>
+              </div>
+            </div>
+          `).join('');
+        }
+      }
+
+      if (amountInput) {
+        amountInput.value = res.total_pending_rupees > 0 ? res.total_pending_rupees : '';
+        amountInput.max = res.total_pending_rupees;
+      }
+      if (noteInput) noteInput.value = '';
+
+      if (modal) modal.classList.add('show');
+      setTimeout(() => {
+        if (amountInput) amountInput.focus();
+      }, 100);
+    } catch (err) {
+      POS.showToast(err.message || 'Failed to fetch pending invoices', 'error');
+    }
+  },
+
+  closeCollectDuesModal() {
+    const modal = document.getElementById('collect-dues-modal');
+    if (modal) modal.classList.remove('show');
+    this.activeDuesCustomerId = null;
+  },
+
+  async submitDuesPayment() {
+    if (!this.activeDuesCustomerId) return;
+    const amountInput = document.getElementById('collect-dues-amount-input');
+    const noteInput = document.getElementById('collect-dues-note-input');
+    const submitBtn = document.getElementById('collect-dues-submit-btn');
+
+    const amount = parseFloat(amountInput.value);
+    if (isNaN(amount) || amount <= 0) {
+      POS.showToast('Please enter a valid payment amount', 'warning');
+      if (amountInput) amountInput.focus();
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+    }
+
+    try {
+      const res = await API.payCustomerDues(
+        this.activeDuesCustomerId,
+        amount,
+        noteInput ? noteInput.value.trim() : ''
+      );
+
+      POS.showToast(res.message || 'Pending payment recorded successfully!', 'success');
+      this.closeCollectDuesModal();
+
+      // Refresh customers list
+      await this.loadCustomers();
+
+      // If active customer in POS matches, update their status
+      if (POS.customer && POS.customer.id === this.activeDuesCustomerId) {
+        const updatedCust = this.customers.find(c => c.id === this.activeDuesCustomerId);
+        if (updatedCust) {
+          POS.setCustomer(updatedCust);
+        }
+      }
+
+      if (window.App) {
+        window.App.refreshAllData();
+      }
+    } catch (err) {
+      POS.showToast(err.message || 'Payment recording failed', 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fa-solid fa-check mr-1.5"></i> Record Payment';
       }
     }
   }

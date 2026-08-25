@@ -122,16 +122,48 @@ function initDatabase() {
       wallet_deducted INTEGER NOT NULL DEFAULT 0, -- in paise
       net_profit INTEGER NOT NULL,     -- in paise
       dividend_pool INTEGER NOT NULL,  -- in paise (net_profit * 0.35)
+      payment_status TEXT NOT NULL DEFAULT 'PAID', -- 'PAID', 'PARTIAL', 'UNPAID'
+      amount_paid INTEGER NOT NULL DEFAULT 0,      -- in paise
+      balance_due INTEGER NOT NULL DEFAULT 0,      -- in paise
+      commission_paid INTEGER NOT NULL DEFAULT 1,  -- 1 if MLM commissions distributed, 0 if delayed
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
 
   // Migration for existing databases
-  try {
-    db.exec('ALTER TABLE invoices ADD COLUMN discount_amount INTEGER NOT NULL DEFAULT 0;');
-  } catch (e) {
-    // Column already exists
+  const invoiceCols = [
+    { name: 'discount_amount', def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: 'payment_status', def: "TEXT NOT NULL DEFAULT 'PAID'" },
+    { name: 'amount_paid', def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: 'balance_due', def: "INTEGER NOT NULL DEFAULT 0" },
+    { name: 'commission_paid', def: "INTEGER NOT NULL DEFAULT 1" }
+  ];
+  for (const col of invoiceCols) {
+    try {
+      db.exec(`ALTER TABLE invoices ADD COLUMN ${col.name} ${col.def};`);
+    } catch (e) {
+      // Column already exists
+    }
   }
+
+  // Ensure legacy paid invoices have amount_paid set to final_total
+  try {
+    db.exec(`UPDATE invoices SET amount_paid = final_total WHERE payment_status = 'PAID' AND amount_paid = 0;`);
+  } catch (e) {
+    // Ignore
+  }
+
+  // 4. invoice_payments table (Ledger for installments and collections)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS invoice_payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      amount_received INTEGER NOT NULL, -- in paise
+      payment_note TEXT,
+      payment_date DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
 
   // 4. invoice_items table
   db.exec(`

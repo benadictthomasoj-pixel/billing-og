@@ -103,6 +103,20 @@ const API = {
     return this.request(`/api/customers/${id}/commissions`);
   },
 
+  getUnpaidInvoices(customerId) {
+    return this.request(`/api/customers/${customerId}/unpaid-invoices`);
+  },
+
+  payCustomerDues(customerId, amountReceived, paymentNote = '') {
+    return this.request(`/api/customers/${customerId}/pay-dues`, {
+      method: 'POST',
+      body: JSON.stringify({
+        amount_received: amountReceived,
+        payment_note: paymentNote
+      })
+    });
+  },
+
   // Billing
   checkout(payload) {
     return this.request('/api/billing/checkout', {

@@ -33,7 +33,6 @@ const POS = {
           this.handleCustomerSearchInput(val);
         }, 200);
       });
-
       customerInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -41,6 +40,15 @@ const POS = {
         } else if (e.key === 'Escape') {
           this.hideCustomerSuggestions();
         }
+      });
+    }
+
+    // Amount Received (Khata Partial/Pending Payments)
+    const receivedInput = document.getElementById('pos-amount-received');
+    if (receivedInput) {
+      receivedInput.addEventListener('input', () => {
+        this.userCustomReceived = true;
+        this.updateTotals();
       });
     }
 
@@ -268,6 +276,20 @@ const POS = {
       }
     }
 
+    // Customer Pending Dues Alert Banner & Toast
+    const dueAlert = document.getElementById('pos-customer-due-alert');
+    const dueAmountEl = document.getElementById('pos-customer-due-amount');
+    const pendingPaise = customer ? (customer.pending_balance || 0) : 0;
+    if (dueAlert && dueAmountEl) {
+      if (pendingPaise > 0) {
+        dueAlert.classList.remove('hidden');
+        dueAmountEl.textContent = API.formatINR(pendingPaise);
+        this.showToast(`⚠️ Warning: Customer has Pending Dues of ${API.formatINR(pendingPaise)}`, 'warning');
+      } else {
+        dueAlert.classList.add('hidden');
+      }
+    }
+
     this.updateTotals();
   },
 
@@ -477,8 +499,11 @@ const POS = {
   clearCart() {
     this.cart = [];
     this.extraDiscount = 0;
+    this.userCustomReceived = false;
     const discountInput = document.getElementById('pos-extra-discount');
     if (discountInput) discountInput.value = '0';
+    const receivedInput = document.getElementById('pos-amount-received');
+    if (receivedInput) receivedInput.value = '';
     this.renderCart();
   },
 
@@ -546,7 +571,7 @@ const POS = {
   },
 
   // =========================================================================
-  // TOTALS & MLM DIVIDEND CALCULATION (WITH EXTRA DISCOUNT)
+  // TOTALS & MLM DIVIDEND CALCULATION (WITH EXTRA DISCOUNT & PENDING DUES)
   // =========================================================================
 
   updateTotals() {
@@ -579,7 +604,7 @@ const POS = {
     const dividendPool = adjustedNetProfit > 0 ? Math.floor(adjustedNetProfit * 0.35) : 0;
     const customerCashback = Math.floor(dividendPool * 0.30);
 
-    // Update DOM
+    // Update DOM Elements
     const subtotalEl = document.getElementById('pos-summary-subtotal');
     const gstEl = document.getElementById('pos-summary-gst');
     const walletDedRow = document.getElementById('pos-wallet-deducted-row');
@@ -587,6 +612,9 @@ const POS = {
     const grandTotalEl = document.getElementById('pos-summary-grand-total');
     const poolEl = document.getElementById('pos-preview-pool');
     const cashbackEl = document.getElementById('pos-preview-cashback');
+    const receivedInput = document.getElementById('pos-amount-received');
+    const pendingAmountEl = document.getElementById('pos-pending-amount');
+    const statusBadgeEl = document.getElementById('pos-payment-status-badge');
 
     if (subtotalEl) subtotalEl.textContent = API.formatINR(subtotal);
     if (gstEl) gstEl.textContent = API.formatINR(gstTotal);
@@ -603,6 +631,37 @@ const POS = {
     if (grandTotalEl) grandTotalEl.textContent = API.formatINR(finalTotal);
     if (poolEl) poolEl.textContent = API.formatINR(dividendPool);
     if (cashbackEl) cashbackEl.textContent = API.formatINR(customerCashback);
+
+    // Handle Amount Received & Pending Balance
+    if (receivedInput) {
+      if (!this.userCustomReceived || receivedInput.value === '') {
+        receivedInput.value = (finalTotal / 100).toFixed(2);
+      }
+
+      const receivedRupees = parseFloat(receivedInput.value);
+      const receivedPaise = !isNaN(receivedRupees) ? Math.round(receivedRupees * 100) : finalTotal;
+      const pendingPaise = Math.max(0, finalTotal - receivedPaise);
+
+      if (pendingAmountEl) {
+        pendingAmountEl.textContent = API.formatINR(pendingPaise);
+        pendingAmountEl.className = pendingPaise > 0 
+          ? 'font-mono font-bold text-sm text-rose-400' 
+          : 'font-mono font-bold text-sm text-slate-400';
+      }
+
+      if (statusBadgeEl) {
+        if (pendingPaise === 0) {
+          statusBadgeEl.textContent = 'PAID';
+          statusBadgeEl.className = 'badge-offline text-[10px] py-0.5 px-2 bg-emerald-500/20 text-emerald-300 border-emerald-500/30 font-bold';
+        } else if (receivedPaise <= 0) {
+          statusBadgeEl.textContent = 'UNPAID';
+          statusBadgeEl.className = 'badge-offline text-[10px] py-0.5 px-2 bg-rose-500/20 text-rose-300 border-rose-500/30 font-bold';
+        } else {
+          statusBadgeEl.textContent = 'PARTIALLY PAID';
+          statusBadgeEl.className = 'badge-offline text-[10px] py-0.5 px-2 bg-amber-500/20 text-amber-300 border-amber-500/30 font-bold';
+        }
+      }
+    }
   },
 
   async processCheckout(shouldPrint = true) {
@@ -618,10 +677,14 @@ const POS = {
       return;
     }
 
+    const receivedInput = document.getElementById('pos-amount-received');
+    const amountPaidRupees = receivedInput && receivedInput.value !== '' ? parseFloat(receivedInput.value) : undefined;
+
     const payload = {
       user_id: this.customer.id,
       redeem_wallet: this.redeemWallet,
       discount_amount: this.extraDiscount,
+      amount_paid: amountPaidRupees,
       items: this.cart.map(i => ({
         product_id: i.product.id,
         quantity: i.quantity

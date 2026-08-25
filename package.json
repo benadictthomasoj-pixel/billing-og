@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test/commissionTest.js && node test/payoutTest.js && node test/discountTest.js && node test/inventoryTest.js"
+    "test": "node test/commissionTest.js && node test/payoutTest.js && node test/discountTest.js && node test/inventoryTest.js && node test/khataTest.js"
   },
   "keywords": [
     "pos",

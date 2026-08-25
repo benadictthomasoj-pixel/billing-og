@@ -107,6 +107,19 @@ router.post('/checkout', (req, res) => {
 
       const final_total = Math.max(0, gross_after_discount - wallet_deducted);
 
+      // Determine Amount Paid & Balance Due (Khata Pending Balance)
+      let amount_paid_paise = final_total;
+      if (req.body.amount_paid !== undefined && req.body.amount_paid !== null && req.body.amount_paid !== '') {
+        const parsedPaid = Math.round(Number(req.body.amount_paid) * 100);
+        amount_paid_paise = Math.min(final_total, Math.max(0, parsedPaid));
+      }
+      const balance_due_paise = final_total - amount_paid_paise;
+
+      let payment_status = 'PAID';
+      if (balance_due_paise > 0) {
+        payment_status = amount_paid_paise === 0 ? 'UNPAID' : 'PARTIAL';
+      }
+
       // 4. Calculate Net Profit & MLM Dividend Distributions (with Discount deducted from profit)
       const commissionResult = calculateCommissions(db, customer.id, preparedItems, discount_amount_paise);
       const { grossProfit, netProfit, dividendPool, distributions, companyRetained } = commissionResult;
@@ -119,11 +132,13 @@ router.post('/checkout', (req, res) => {
 
       // 6. Generate Invoice
       const invoice_no = generateInvoiceNo();
+      const commission_paid = payment_status === 'PAID' ? 1 : 0;
+
       const insertInvoiceStmt = db.prepare(`
         INSERT INTO invoices (
           invoice_no, user_id, subtotal, gst_total, discount_amount, final_total, 
-          wallet_deducted, net_profit, dividend_pool
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          wallet_deducted, net_profit, dividend_pool, payment_status, amount_paid, balance_due, commission_paid
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       const invoiceRes = insertInvoiceStmt.run(
@@ -135,7 +150,11 @@ router.post('/checkout', (req, res) => {
         final_total,
         wallet_deducted,
         netProfit,
-        dividendPool
+        dividendPool,
+        payment_status,
+        amount_paid_paise,
+        balance_due_paise,
+        commission_paid
       );
       const invoiceId = invoiceRes.lastInsertRowid;
 
@@ -163,31 +182,43 @@ router.post('/checkout', (req, res) => {
         );
       }
 
-      // 8. Distribute Commissions & Credit Wallets
-      const insertCommissionStmt = db.prepare(`
-        INSERT INTO commissions (
-          invoice_id, user_id, generation_level, percentage, amount
-        ) VALUES (?, ?, ?, ?, ?)
-      `);
-
-      const creditWalletStmt = db.prepare(`
-        UPDATE users 
-        SET wallet_balance = wallet_balance + ? 
-        WHERE id = ?
-      `);
-
-      for (const dist of distributions) {
-        insertCommissionStmt.run(
-          invoiceId,
-          dist.user_id,
-          dist.level,
-          dist.percentage,
-          dist.amount
-        );
-        creditWalletStmt.run(dist.amount, dist.user_id);
+      // 8. Record initial payment installment if any cash/payment was received
+      if (amount_paid_paise > 0) {
+        db.prepare(`
+          INSERT INTO invoice_payments (invoice_id, user_id, amount_received, payment_note)
+          VALUES (?, ?, ?, ?)
+        `).run(invoiceId, customer.id, amount_paid_paise, 'Initial Checkout Payment');
       }
 
-      // 9. Fetch updated customer wallet
+      // 9. CRITICAL MLM GUARD: Distribute Commissions & Credit Wallets ONLY IF INVOICE IS FULLY 'PAID'
+      let executedDistributions = [];
+      if (payment_status === 'PAID') {
+        const insertCommissionStmt = db.prepare(`
+          INSERT INTO commissions (
+            invoice_id, user_id, generation_level, percentage, amount
+          ) VALUES (?, ?, ?, ?, ?)
+        `);
+
+        const creditWalletStmt = db.prepare(`
+          UPDATE users 
+          SET wallet_balance = wallet_balance + ? 
+          WHERE id = ?
+        `);
+
+        for (const dist of distributions) {
+          insertCommissionStmt.run(
+            invoiceId,
+            dist.user_id,
+            dist.level,
+            dist.percentage,
+            dist.amount
+          );
+          creditWalletStmt.run(dist.amount, dist.user_id);
+        }
+        executedDistributions = distributions;
+      }
+
+      // 10. Fetch updated customer wallet
       const updatedCustomer = db.prepare('SELECT * FROM users WHERE id = ?').get(customer.id);
 
       return {
@@ -203,8 +234,12 @@ router.post('/checkout', (req, res) => {
         net_profit: netProfit,
         dividend_pool: dividendPool,
         company_retained: companyRetained,
+        payment_status,
+        amount_paid: amount_paid_paise,
+        balance_due: balance_due_paise,
+        commission_paid,
         items: preparedItems,
-        distributions
+        distributions: executedDistributions
       };
     });
 

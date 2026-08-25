@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { getSponsorLineage } = require('../commissionEngine');
+const { calculateCommissions, getSponsorLineage } = require('../commissionEngine');
 
 function maskMobile(mobile) {
   if (!mobile) return '+91 ******0000';
@@ -30,7 +30,8 @@ router.get('/search', (req, res) => {
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
         u.wallet_balance, 
-        u.created_at
+        u.created_at,
+        (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
       FROM users u
       LEFT JOIN users s ON u.sponsor_id = s.id
       WHERE u.name LIKE ? OR u.mobile LIKE ?
@@ -46,6 +47,8 @@ router.get('/search', (req, res) => {
       last4: u.mobile ? u.mobile.slice(-4) : '',
       wallet_balance: u.wallet_balance,
       wallet_balance_rupees: Number(((u.wallet_balance || 0) / 100).toFixed(2)),
+      pending_balance: u.pending_balance || 0,
+      pending_balance_rupees: Number(((u.pending_balance || 0) / 100).toFixed(2)),
       sponsor_id: u.sponsor_id,
       sponsor_name: u.sponsor_name || 'None',
       created_at: u.created_at
@@ -70,7 +73,8 @@ router.get('/', (req, res) => {
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
         u.wallet_balance, 
-        u.created_at
+        u.created_at,
+        (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
       FROM users u
       LEFT JOIN users s ON u.sponsor_id = s.id
     `;
@@ -104,7 +108,8 @@ router.get('/mobile/:mobile', (req, res) => {
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
         u.wallet_balance, 
-        u.created_at
+        u.created_at,
+        (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
       FROM users u
       LEFT JOIN users s ON u.sponsor_id = s.id
       WHERE u.mobile = ?
@@ -125,6 +130,169 @@ router.get('/mobile/:mobile', (req, res) => {
     res.json({ success: true, customer, lineage });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/customers/:id/unpaid-invoices - get unpaid and partially paid bills for customer
+router.get('/:id/unpaid-invoices', (req, res) => {
+  try {
+    const customerId = req.params.id;
+    const unpaidInvoices = db.prepare(`
+      SELECT 
+        id, invoice_no, final_total, amount_paid, balance_due, payment_status, created_at
+      FROM invoices
+      WHERE user_id = ? AND balance_due > 0
+      ORDER BY id ASC
+    `).all(customerId);
+
+    const totalDue = unpaidInvoices.reduce((acc, inv) => acc + inv.balance_due, 0);
+
+    res.json({
+      success: true,
+      invoices: unpaidInvoices,
+      total_pending_paise: totalDue,
+      total_pending_rupees: Number((totalDue / 100).toFixed(2))
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// POST /api/customers/:id/pay-dues or /api/v1/customers/:id/pay-dues - Collect pending dues (FIFO payment & MLM unlock)
+router.post('/:id/pay-dues', (req, res) => {
+  try {
+    const customerId = req.params.id;
+    const { amount_received, payment_note } = req.body;
+
+    if (!amount_received || isNaN(amount_received) || Number(amount_received) <= 0) {
+      return res.status(400).json({ success: false, message: 'Amount received must be greater than 0.' });
+    }
+
+    const paymentPaise = Math.round(Number(amount_received) * 100);
+
+    // Atomic transaction for FIFO dues deduction and MLM commission triggering
+    const executePayment = db.transaction(() => {
+      const customer = db.prepare('SELECT * FROM users WHERE id = ?').get(customerId);
+      if (!customer) {
+        throw new Error(`Customer with ID ${customerId} not found.`);
+      }
+
+      const unpaidInvoices = db.prepare(`
+        SELECT * FROM invoices 
+        WHERE user_id = ? AND balance_due > 0 
+        ORDER BY id ASC
+      `).all(customerId);
+
+      if (unpaidInvoices.length === 0) {
+        throw new Error('Customer does not have any pending unpaid bills.');
+      }
+
+      let remainingPayment = paymentPaise;
+      const settledInvoices = [];
+      const unlockedCommissions = [];
+
+      const updateInvoiceStmt = db.prepare(`
+        UPDATE invoices 
+        SET amount_paid = ?, balance_due = ?, payment_status = ?, commission_paid = ? 
+        WHERE id = ?
+      `);
+
+      const insertPaymentRecordStmt = db.prepare(`
+        INSERT INTO invoice_payments (invoice_id, user_id, amount_received, payment_note)
+        VALUES (?, ?, ?, ?)
+      `);
+
+      const insertCommissionStmt = db.prepare(`
+        INSERT INTO commissions (
+          invoice_id, user_id, generation_level, percentage, amount
+        ) VALUES (?, ?, ?, ?, ?)
+      `);
+
+      const creditWalletStmt = db.prepare(`
+        UPDATE users 
+        SET wallet_balance = wallet_balance + ? 
+        WHERE id = ?
+      `);
+
+      const getItemStmt = db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ?');
+
+      for (const inv of unpaidInvoices) {
+        if (remainingPayment <= 0) break;
+
+        const payForThisInvoice = Math.min(remainingPayment, inv.balance_due);
+        const newBalance = inv.balance_due - payForThisInvoice;
+        const newPaid = inv.amount_paid + payForThisInvoice;
+        const newStatus = newBalance === 0 ? 'PAID' : 'PARTIAL';
+        let commissionPaid = inv.commission_paid;
+
+        // Record payment installment
+        insertPaymentRecordStmt.run(
+          inv.id,
+          customer.id,
+          payForThisInvoice,
+          payment_note || 'Khata Dues Collection'
+        );
+
+        // MLM UNLOCK: When invoice becomes fully PAID, trigger delayed 5-generation commissions!
+        if (newStatus === 'PAID' && inv.commission_paid === 0) {
+          const items = getItemStmt.all(inv.id);
+          const commissionResult = calculateCommissions(db, customer.id, items, inv.discount_amount);
+          
+          for (const dist of commissionResult.distributions) {
+            insertCommissionStmt.run(
+              inv.id,
+              dist.user_id,
+              dist.level,
+              dist.percentage,
+              dist.amount
+            );
+            creditWalletStmt.run(dist.amount, dist.user_id);
+          }
+
+          commissionPaid = 1;
+          unlockedCommissions.push({
+            invoice_no: inv.invoice_no,
+            distributions: commissionResult.distributions
+          });
+        }
+
+        updateInvoiceStmt.run(newPaid, newBalance, newStatus, commissionPaid, inv.id);
+
+        settledInvoices.push({
+          invoice_id: inv.id,
+          invoice_no: inv.invoice_no,
+          amount_settled_paise: payForThisInvoice,
+          remaining_balance_paise: newBalance,
+          new_status: newStatus
+        });
+
+        remainingPayment -= payForThisInvoice;
+      }
+
+      // Calculate remaining total pending dues
+      const pendingTotalRow = db.prepare(`
+        SELECT COALESCE(SUM(balance_due), 0) as total_due 
+        FROM invoices 
+        WHERE user_id = ? AND balance_due > 0
+      `).get(customerId);
+
+      return {
+        customer_id: customer.id,
+        amount_collected_paise: paymentPaise - remainingPayment,
+        remaining_pending_paise: pendingTotalRow.total_due,
+        settled_invoices: settledInvoices,
+        unlocked_commissions: unlockedCommissions
+      };
+    });
+
+    const result = executePayment();
+    res.json({
+      success: true,
+      message: 'Pending payment recorded successfully.',
+      data: result
+    });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
   }
 });
 
