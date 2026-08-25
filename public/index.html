@@ -252,11 +252,22 @@
               </div>
             </div>
 
-            <!-- Big Checkout Button -->
-            <button id="pos-checkout-btn" class="btn btn-success btn-checkout">
-              <i class="fa-solid fa-receipt"></i> Checkout & Print Bill
-              <span class="text-xs font-mono bg-black/20 px-2 py-0.5 rounded ml-2">F9</span>
-            </button>
+            <!-- Checkout Action Buttons -->
+            <div class="flex flex-col gap-2.5">
+              <!-- Primary: Checkout & Print Bill (F9) -->
+              <button id="pos-checkout-btn" class="btn btn-success btn-checkout flex items-center justify-center gap-2">
+                <i class="fa-solid fa-receipt"></i>
+                <span>Checkout & Print Bill</span>
+                <span class="text-xs font-mono bg-black/25 px-2 py-0.5 rounded ml-auto">F9</span>
+              </button>
+
+              <!-- Secondary: Checkout Only (No Print) (F10) -->
+              <button id="pos-checkout-only-btn" class="btn bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 border border-blue-500/40 hover:border-blue-500/60 font-bold py-3 px-4 rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-blue-950/40">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span>Checkout Only (Save Bill)</span>
+                <span class="text-xs font-mono bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded ml-auto">F10</span>
+              </button>
+            </div>
           </div>
 
           <!-- Quick Actions / Shortcuts -->
@@ -264,7 +275,8 @@
             <div class="font-bold text-slate-300 uppercase tracking-wider mb-1">Keyboard Shortcuts:</div>
             <div class="flex justify-between"><span>Find Customer:</span> <span class="font-mono text-slate-200">F2</span></div>
             <div class="flex justify-between"><span>Barcode Scan:</span> <span class="font-mono text-slate-200">Auto / Any Screen</span></div>
-            <div class="flex justify-between"><span>Checkout & Print:</span> <span class="font-mono text-slate-200">F9</span></div>
+            <div class="flex justify-between"><span>Checkout & Print:</span> <span class="font-mono text-emerald-400 font-bold">F9</span></div>
+            <div class="flex justify-between"><span>Checkout Only:</span> <span class="font-mono text-blue-400 font-bold">F10</span></div>
           </div>
         </div>
       </div>

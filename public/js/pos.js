@@ -80,19 +80,30 @@ const POS = {
       });
     }
 
-    // 5. Checkout Button
+    // 5. Checkout & Print Button (F9)
     const checkoutBtn = document.getElementById('pos-checkout-btn');
     if (checkoutBtn) {
       checkoutBtn.addEventListener('click', () => {
-        this.executeCheckout();
+        this.processCheckout(true);
       });
     }
 
-    // 6. Global shortcuts: F9 for checkout, F2 for customer search
+    // 5b. Checkout Only / Save Button (F10)
+    const checkoutOnlyBtn = document.getElementById('pos-checkout-only-btn');
+    if (checkoutOnlyBtn) {
+      checkoutOnlyBtn.addEventListener('click', () => {
+        this.processCheckout(false);
+      });
+    }
+
+    // 6. Global shortcuts: F9 for checkout & print, F10 for checkout only, F2 for customer search
     window.addEventListener('keydown', (e) => {
       if (e.key === 'F9') {
         e.preventDefault();
-        this.executeCheckout();
+        this.processCheckout(true);
+      } else if (e.key === 'F10') {
+        e.preventDefault();
+        this.processCheckout(false);
       } else if (e.key === 'F2') {
         e.preventDefault();
         const ci = document.getElementById('pos-customer-search');
@@ -579,7 +590,7 @@ const POS = {
     if (cashbackEl) cashbackEl.textContent = API.formatINR(customerCashback);
   },
 
-  async executeCheckout() {
+  async processCheckout(shouldPrint = true) {
     if (!this.customer) {
       this.showToast('Please select or register a customer first!', 'warning');
       const ci = document.getElementById('pos-customer-search');
@@ -603,25 +614,50 @@ const POS = {
     };
 
     const checkoutBtn = document.getElementById('pos-checkout-btn');
+    const checkoutOnlyBtn = document.getElementById('pos-checkout-only-btn');
     if (checkoutBtn) {
       checkoutBtn.disabled = true;
-      checkoutBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing Checkout...';
+      checkoutBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+    }
+    if (checkoutOnlyBtn) {
+      checkoutOnlyBtn.disabled = true;
+      checkoutOnlyBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
     }
 
     try {
       const res = await API.checkout(payload);
-      this.showToast('Transaction Completed Successfully!', 'success');
 
-      // Update customer wallet in state
-      if (res.invoice && res.invoice.customer) {
-        this.setCustomer(res.invoice.customer);
+      if (shouldPrint) {
+        this.showToast('Transaction Completed Successfully!', 'success');
+
+        // Update customer wallet in state
+        if (res.invoice && res.invoice.customer) {
+          this.setCustomer(res.invoice.customer);
+        }
+
+        // Clear cart and discount
+        this.clearCart();
+
+        // Show Receipt Print Modal
+        ReceiptManager.showReceiptModal(res.invoice);
+      } else {
+        // Fast Checkout / Save Bill Only (No Print)
+        const invNo = res.invoice?.invoice_no ? ` #${res.invoice.invoice_no}` : '';
+        this.showToast(`Invoice${invNo} Saved Successfully!`, 'success');
+
+        // Reset cart to zero
+        this.clearCart();
+
+        // Clear active customer
+        this.clearCustomer();
+
+        // Focus back on barcode scanner
+        const pi = document.getElementById('pos-product-search');
+        if (pi) {
+          pi.value = '';
+          pi.focus();
+        }
       }
-
-      // Clear cart and discount
-      this.clearCart();
-
-      // Show Receipt Print Modal
-      ReceiptManager.showReceiptModal(res.invoice);
 
       // Refresh Dashboard & Inventory in background
       if (window.App) {
@@ -632,9 +668,18 @@ const POS = {
     } finally {
       if (checkoutBtn) {
         checkoutBtn.disabled = false;
-        checkoutBtn.innerHTML = '<i class="fa-solid fa-receipt"></i> Checkout & Print Bill <span class="badge-shortcut">F9</span>';
+        checkoutBtn.innerHTML = '<i class="fa-solid fa-receipt"></i> <span>Checkout & Print Bill</span> <span class="text-xs font-mono bg-black/25 px-2 py-0.5 rounded ml-auto">F9</span>';
+      }
+      if (checkoutOnlyBtn) {
+        checkoutOnlyBtn.disabled = false;
+        checkoutOnlyBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> <span>Checkout Only (Save Bill)</span> <span class="text-xs font-mono bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded ml-auto">F10</span>';
       }
     }
+  },
+
+  // Backward compatibility alias
+  executeCheckout(shouldPrint = true) {
+    return this.processCheckout(shouldPrint);
   },
 
   showToast(message, type = 'info') {
