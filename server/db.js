@@ -83,6 +83,32 @@ function initDatabase() {
     }
   }
 
+  // Populate standard sample HSN codes for seeded products
+  try {
+    const hsnMapping = [
+      { sku: '890103000101', hsn: '10063020', company: 'Daawat Foods', unit: 'KG' },
+      { sku: '890103000102', hsn: '15121110', company: 'Fortune', unit: 'Litre' },
+      { sku: '890103000103', hsn: '33061020', company: 'Colgate-Palmolive', unit: 'PCS' },
+      { sku: '890103000104', hsn: '34022010', company: 'Surf Excel', unit: 'KG' },
+      { sku: '890103000105', hsn: '09021020', company: 'Tata Tea', unit: 'Box' },
+      { sku: '890103000106', hsn: '18063200', company: 'Cadbury', unit: 'PCS' },
+      { sku: '890103000107', hsn: '11010000', company: 'ITC Limited', unit: 'Bag' },
+      { sku: '890103000108', hsn: '25010010', company: 'Tata Consumer', unit: 'KG' }
+    ];
+
+    for (const m of hsnMapping) {
+      db.prepare(`
+        UPDATE products 
+        SET hsn_code = COALESCE(NULLIF(hsn_code, ''), ?),
+            company_name = COALESCE(NULLIF(company_name, ''), ?),
+            measurement_unit = COALESCE(NULLIF(measurement_unit, ''), ?)
+        WHERE sku = ?
+      `).run(m.hsn, m.company, m.unit, m.sku);
+    }
+  } catch (e) {
+    // Ignore
+  }
+
   // 3. invoices table
   db.exec(`
     CREATE TABLE IF NOT EXISTS invoices (

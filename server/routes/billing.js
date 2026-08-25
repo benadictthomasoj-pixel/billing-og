@@ -81,6 +81,7 @@ router.post('/checkout', (req, res) => {
           product_id: product.id,
           product_name: product.name,
           sku: product.sku,
+          hsn_code: product.hsn_code || 'N/A',
           quantity: qty,
           purchase_price: product.purchase_price,
           selling_price: product.selling_price,

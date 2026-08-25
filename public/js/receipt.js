@@ -70,7 +70,7 @@ const ReceiptManager = {
                 <tr>
                   <td style="padding: 3px 0;">
                     <div>${item.product_name || item.name}</div>
-                    <small style="font-size: 9px; color: #555;">GST ${item.gst_rate}% (${API.formatINR(item.item_gst)})</small>
+                    <small style="font-size: 9px; color: #555;">HSN: ${item.hsn_code || 'N/A'} | GST ${item.gst_rate}% (${API.formatINR(item.item_gst)})</small>
                   </td>
                   <td style="text-align: center; vertical-align: top;">${item.quantity}</td>
                   <td style="text-align: right; vertical-align: top;">${API.toRupees(item.selling_price)}</td>
@@ -170,7 +170,7 @@ const ReceiptManager = {
               <tr style="background: #f1f5f9; color: #334155; text-align: left; font-size: 12px;">
                 <th style="padding: 10px; border: 1px solid #cbd5e1;">#</th>
                 <th style="padding: 10px; border: 1px solid #cbd5e1;">Item Description</th>
-                <th style="padding: 10px; border: 1px solid #cbd5e1;">SKU / Barcode</th>
+                <th style="padding: 10px; border: 1px solid #cbd5e1;">HSN / SAC</th>
                 <th style="padding: 10px; border: 1px solid #cbd5e1; text-align: center;">Qty</th>
                 <th style="padding: 10px; border: 1px solid #cbd5e1; text-align: right;">Unit Price</th>
                 <th style="padding: 10px; border: 1px solid #cbd5e1; text-align: right;">GST Rate</th>
@@ -183,7 +183,7 @@ const ReceiptManager = {
                 <tr style="border-bottom: 1px solid #e2e8f0;">
                   <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">${idx + 1}</td>
                   <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-weight: 600;">${item.product_name || item.name}</td>
-                  <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-family: monospace;">${item.sku}</td>
+                  <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-family: monospace;">${item.hsn_code || item.sku || 'N/A'}</td>
                   <td style="padding: 8px 10px; border: 1px solid #e2e8f0; text-align: center;">${item.quantity}</td>
                   <td style="padding: 8px 10px; border: 1px solid #e2e8f0; text-align: right;">${API.formatINR(item.selling_price)}</td>
                   <td style="padding: 8px 10px; border: 1px solid #e2e8f0; text-align: right;">${item.gst_rate}%</td>

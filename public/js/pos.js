@@ -346,12 +346,22 @@ const POS = {
         suggestionsEl.innerHTML = res.products.map(p => `
           <div class="suggestion-item" onclick="POS.selectSuggestedProduct(${p.id})">
             <div>
-              <strong style="color: #fff;">${p.name}</strong>
-              <div style="font-size: 11px; color: #94a3b8;">SKU: ${p.sku} | GST: ${p.gst_rate}%</div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <strong style="color: #fff; font-size: 13px;">${p.name}</strong>
+                <span class="badge-offline" style="background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3); font-family: monospace; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
+                  HSN: ${p.hsn_code || 'N/A'}
+                </span>
+              </div>
+              <div style="font-size: 11px; color: #94a3b8; margin-top: 3px;">
+                <span style="font-family: monospace; color: #94a3b8;"><i class="fa-solid fa-barcode mr-1"></i>${p.sku}</span>
+                <span style="margin: 0 6px; color: #475569;">•</span>
+                <span>GST: ${p.gst_rate}%</span>
+                ${p.company_name ? `<span style="margin: 0 6px; color: #475569;">•</span><span>${p.company_name}</span>` : ''}
+              </div>
             </div>
             <div style="text-align: right;">
-              <span style="color: #34d399; font-weight: 700;">${API.formatINR(p.selling_price)}</span>
-              <div style="font-size: 11px; color: ${p.stock > 0 ? '#60a5fa' : '#f87171'};">Stock: ${p.stock}</div>
+              <span style="color: #34d399; font-weight: 700; font-family: monospace; font-size: 14px;">${API.formatINR(p.selling_price)}</span>
+              <div style="font-size: 11px; color: ${p.stock > 0 ? '#60a5fa' : '#f87171'}; font-weight: 600;">Stock: ${p.stock}</div>
             </div>
           </div>
         `).join('');
@@ -495,8 +505,13 @@ const POS = {
         <tr>
           <td style="color: #64748b; font-size: 11px;">${idx + 1}</td>
           <td>
-            <div style="font-weight: 600; color: #fff;">${item.product.name}</div>
-            <small style="color: #94a3b8; font-size: 11px;">SKU: ${item.product.sku}</small>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <div style="font-weight: 700; color: #fff; font-size: 13px;">${item.product.name}</div>
+              <span class="badge-offline" style="background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); font-family: monospace; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;">
+                HSN: ${item.product.hsn_code || 'N/A'}
+              </span>
+            </div>
+            ${item.product.company_name ? `<div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">${item.product.company_name}</div>` : ''}
           </td>
           <td class="mono">${API.formatINR(item.product.selling_price)}</td>
           <td>
