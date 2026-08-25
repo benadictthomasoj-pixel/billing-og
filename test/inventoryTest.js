@@ -14,39 +14,35 @@ requiredCols.forEach(col => {
 });
 console.log('✓ All 15 product columns verified in SQLite schema.');
 
-// 2. Test Automated Financial Math Engine Formulae
-function calculateMath(rate, quantity, gstRate, sellingPrice) {
-  const amountWithoutGst = rate * quantity;
-  const gstAmount = amountWithoutGst * (gstRate / 100);
-  const totalAmount = amountWithoutGst + gstAmount;
-  const landedCostPerUnit = rate + (rate * (gstRate / 100));
-  const profitCash = sellingPrice - landedCostPerUnit;
-  const profitPct = landedCostPerUnit > 0 ? (profitCash / landedCostPerUnit) * 100 : 0;
+// 2. Test Automated Reverse GST Financial Math Engine Formulae
+function calculateReverseGstMath(rateInclusive, quantity, gstPct, sellingPrice) {
+  const totalAmountWithGst = rateInclusive * quantity;
+  const netBaseAmount = gstPct > 0 ? (totalAmountWithGst / (1 + (gstPct / 100))) : totalAmountWithGst;
+  const totalGstAmount = totalAmountWithGst - netBaseAmount;
+  const unitProfitCash = sellingPrice - rateInclusive;
+  const profitPct = rateInclusive > 0 ? (unitProfitCash / rateInclusive) * 100 : 0;
   return {
-    amountWithoutGst,
-    gstAmount,
-    totalAmount,
-    landedCostPerUnit,
-    profitCash,
+    totalAmountWithGst,
+    netBaseAmount,
+    totalGstAmount,
+    unitProfitCash,
     profitPct
   };
 }
 
-// Case A: Rate ₹100, Qty 20, GST 18%, Selling ₹150
-const mathA = calculateMath(100, 20, 18, 150);
-assert.strictEqual(mathA.amountWithoutGst, 2000, 'Amount without GST must be 2000');
-assert.strictEqual(mathA.gstAmount, 360, 'GST Amount must be 360');
-assert.strictEqual(mathA.totalAmount, 2360, 'Total batch amount must be 2360');
-assert.strictEqual(mathA.landedCostPerUnit, 118, 'Landed cost per unit must be 118');
-assert.strictEqual(mathA.profitCash, 32, 'Profit cash must be 32');
-assert.strictEqual(mathA.profitPct.toFixed(2), '27.12', 'Profit % must be 27.12%');
-console.log('✓ Automated financial math engine calculation verified (Positive Profit).');
+// Case A: Rate (Inc. GST) ₹100, Qty 10, GST 18%, Selling ₹150
+const mathA = calculateReverseGstMath(100, 10, 18, 150);
+assert.strictEqual(mathA.totalAmountWithGst.toFixed(2), '1000.00', 'Total Amount With GST must be 1000.00');
+assert.strictEqual(mathA.netBaseAmount.toFixed(2), '847.46', 'Net Base Amount must be 847.46');
+assert.strictEqual(mathA.totalGstAmount.toFixed(2), '152.54', 'Total GST Amount must be 152.54');
+assert.strictEqual(mathA.unitProfitCash.toFixed(2), '50.00', 'Unit profit cash must be 50.00');
+assert.strictEqual(mathA.profitPct.toFixed(2), '50.00', 'Profit % must be 50.00%');
+console.log('✓ Automated Reverse GST math engine calculation verified (Positive Profit).');
 
-// Case B: Selling below landed cost (Loss)
-const mathB = calculateMath(100, 10, 18, 100);
-assert.strictEqual(mathB.landedCostPerUnit, 118, 'Landed cost per unit must be 118');
-assert.strictEqual(mathB.profitCash, -18, 'Profit cash must be -18 (Loss)');
-assert.strictEqual(mathB.profitPct.toFixed(2), '-15.25', 'Loss % must be -15.25%');
-console.log('✓ Loss calculation verified.');
+// Case B: Selling below Inclusive Rate (Loss)
+const mathB = calculateReverseGstMath(100, 10, 18, 80);
+assert.strictEqual(mathB.unitProfitCash.toFixed(2), '-20.00', 'Unit profit cash must be -20.00 (Loss)');
+assert.strictEqual(mathB.profitPct.toFixed(2), '-20.00', 'Loss % must be -20.00%');
+console.log('✓ Reverse GST Loss calculation verified.');
 
-console.log('--- ALL INVENTORY & MATH ENGINE TESTS PASSED SUCCESSFULLY ---');
+console.log('--- ALL INVENTORY & REVERSE GST TESTS PASSED SUCCESSFULLY ---');

@@ -161,50 +161,45 @@ const Inventory = {
   },
 
   // =========================================================================
-  // AUTOMATED REAL-TIME FINANCIAL MATH ENGINE
+  // AUTOMATED REAL-TIME REVERSE GST FINANCIAL MATH ENGINE
   // =========================================================================
 
   calculateLiveMath() {
-    const rate = parseFloat(document.getElementById('prod-modal-purchase').value) || 0;
+    const rateInclusive = parseFloat(document.getElementById('prod-modal-purchase').value) || 0;
     const quantity = parseFloat(document.getElementById('prod-modal-stock').value) || 0;
-    const gstRate = parseFloat(document.getElementById('prod-modal-gst').value) || 0;
+    const gstPct = parseFloat(document.getElementById('prod-modal-gst').value) || 0;
     const sellingPrice = parseFloat(document.getElementById('prod-modal-selling').value) || 0;
 
-    // 1. Amount without GST (Total Base Amount) = Rate * Quantity
-    const amountWithoutGst = rate * quantity;
+    // 1. Total Amount With GST = Rate (Inclusive) * Quantity
+    const totalAmountWithGst = rateInclusive * quantity;
 
-    // 2. Total GST Amount = Amount without GST * (GST % / 100)
-    const gstAmount = amountWithoutGst * (gstRate / 100);
+    // 2. Net Base Amount (No GST) = Total Amount With GST / (1 + (GST % / 100))
+    const netBaseAmount = gstPct > 0 ? (totalAmountWithGst / (1 + (gstPct / 100))) : totalAmountWithGst;
 
-    // 3. Total Amount = Amount without GST + GST Amount
-    const totalAmount = amountWithoutGst + gstAmount;
+    // 3. Total GST Amount (Extracted backwards) = Total Amount With GST - Net Base Amount
+    const totalGstAmount = totalAmountWithGst - netBaseAmount;
 
-    // 4. Landed Cost Per Unit = Rate + (Rate * (GST % / 100))
-    const landedCostPerUnit = rate + (rate * (gstRate / 100));
-
-    // 5. Profit (Cash) = Selling Price - Landed Cost Per Unit
-    const profitCash = sellingPrice - landedCostPerUnit;
-
-    // 6. Profit (%) = (Profit (Cash) / Landed Cost Per Unit) * 100
-    const profitPct = landedCostPerUnit > 0 ? (profitCash / landedCostPerUnit) * 100 : 0;
+    // 4. Unit Profit Calculation (Since Rate already includes GST, shop owner's unit cost is Rate_Inclusive)
+    const unitProfitCash = sellingPrice - rateInclusive;
+    const profitPct = rateInclusive > 0 ? (unitProfitCash / rateInclusive) * 100 : 0;
 
     // Update DOM Calculation Boxes
-    const baseEl = document.getElementById('prod-calc-base-amount');
-    const gstEl = document.getElementById('prod-calc-gst-amount');
     const totalEl = document.getElementById('prod-calc-total-amount');
+    const gstEl = document.getElementById('prod-calc-gst-amount');
+    const baseEl = document.getElementById('prod-calc-base-amount');
     const profitEl = document.getElementById('prod-calc-profit');
     const landedEl = document.getElementById('prod-calc-landed-sub');
 
-    if (baseEl) baseEl.textContent = `₹${amountWithoutGst.toFixed(2)}`;
-    if (gstEl) gstEl.textContent = `₹${gstAmount.toFixed(2)}`;
-    if (totalEl) totalEl.textContent = `₹${totalAmount.toFixed(2)}`;
-    if (landedEl) landedEl.textContent = `Landed Cost: ₹${landedCostPerUnit.toFixed(2)}/unit`;
+    if (totalEl) totalEl.textContent = `₹${totalAmountWithGst.toFixed(2)}`;
+    if (gstEl) gstEl.textContent = `₹${totalGstAmount.toFixed(2)}`;
+    if (baseEl) baseEl.textContent = `₹${netBaseAmount.toFixed(2)}`;
+    if (landedEl) landedEl.textContent = `Cost: ₹${rateInclusive.toFixed(2)} (Inc. GST)`;
 
     if (profitEl) {
-      profitEl.textContent = `₹${profitCash.toFixed(2)} (${profitPct.toFixed(2)}%)`;
-      if (profitCash > 0) {
+      profitEl.textContent = `₹${unitProfitCash.toFixed(2)} (${profitPct.toFixed(2)}%)`;
+      if (unitProfitCash > 0) {
         profitEl.className = 'text-base font-bold text-emerald-400 font-mono mt-1';
-      } else if (profitCash < 0) {
+      } else if (unitProfitCash < 0) {
         profitEl.className = 'text-base font-bold text-rose-400 font-mono mt-1';
       } else {
         profitEl.className = 'text-base font-bold text-slate-400 font-mono mt-1';
