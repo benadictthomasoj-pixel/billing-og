@@ -14,13 +14,13 @@ const COMMISSION_RULES = [
 
 /**
  * Resolves the 5-generation upline lineage for a customer, protecting against circular references.
- * @param {import('better-sqlite3').Database} db 
+ * @param {object} db - PostgreSQL Pool or Client
  * @param {number} userId 
- * @returns {Array<{ level: number, user_id: number, name: string, mobile: string }>}
+ * @returns {Promise<Array<{ level: number, user_id: number, name: string, mobile: string }>>}
  */
-function getSponsorLineage(db, userId) {
-  const getUserStmt = db.prepare('SELECT id, name, mobile, sponsor_id FROM users WHERE id = ?');
-  const customer = getUserStmt.get(userId);
+async function getSponsorLineage(db, userId) {
+  const customerRes = await db.query('SELECT id, name, mobile, sponsor_id FROM users WHERE id = $1', [userId]);
+  const customer = customerRes.rows ? customerRes.rows[0] : null;
   if (!customer) {
     throw new Error(`Customer with ID ${userId} not found.`);
   }
@@ -44,7 +44,8 @@ function getSponsorLineage(db, userId) {
     }
     visited.add(currentSponsorId);
 
-    const sponsor = getUserStmt.get(currentSponsorId);
+    const sponsorRes = await db.query('SELECT id, name, mobile, sponsor_id FROM users WHERE id = $1', [currentSponsorId]);
+    const sponsor = sponsorRes.rows ? sponsorRes.rows[0] : null;
     if (!sponsor) {
       break; // Broken sponsor link
     }
@@ -69,11 +70,11 @@ function getSponsorLineage(db, userId) {
  * Adjusted Net Profit = max(0, sum((Selling Price - Purchase Price) * Qty) - Discount)
  * Dividend Pool = Adjusted Net Profit * 0.35
  * 
- * @param {import('better-sqlite3').Database} db
+ * @param {object} db - PostgreSQL Pool or Client
  * @param {number} userId
  * @param {Array<{ product_id: number, quantity: number, selling_price: number, purchase_price: number }>} items
  * @param {number} [discountAmount=0] Invoice-level discount in paise
- * @returns {{
+ * @returns {Promise<{
  *   grossProfit: number,
  *   netProfit: number,
  *   discountAmount: number,
@@ -81,9 +82,9 @@ function getSponsorLineage(db, userId) {
  *   totalDistributed: number,
  *   companyRetained: number,
  *   distributions: Array<{ level: number, user_id: number, name: string, mobile: string, percentage: number, amount: number }>
- * }}
+ * }>}
  */
-function calculateCommissions(db, userId, items, discountAmount = 0) {
+async function calculateCommissions(db, userId, items, discountAmount = 0) {
   // 1. Calculate Gross Profit across items
   let totalGrossProfit = 0;
   for (const item of items) {
@@ -99,7 +100,7 @@ function calculateCommissions(db, userId, items, discountAmount = 0) {
   const dividendPool = netProfit > 0 ? Math.floor(netProfit * 0.35) : 0;
 
   // 4. Resolve Lineage (Customer + up to 5 uplines)
-  const lineage = getSponsorLineage(db, userId);
+  const lineage = await getSponsorLineage(db, userId);
   const lineageMap = new Map(lineage.map(l => [l.level, l]));
 
   const distributions = [];

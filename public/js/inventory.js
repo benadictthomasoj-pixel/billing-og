@@ -62,7 +62,7 @@ const Inventory = {
   async loadProducts() {
     try {
       const res = await API.getProducts();
-      this.products = res.products || [];
+      this.products = Array.isArray(res) ? res : (res.products || []);
       this.renderTable(this.products);
     } catch (err) {
       POS.showToast('Failed to load inventory', 'error');
@@ -150,8 +150,8 @@ const Inventory = {
               <button class="btn btn-secondary" style="padding: 6px 10px; font-size: 11px;" onclick="Inventory.openProductModal(${p.id})" title="Edit Product">
                 <i class="fa-solid fa-pen-to-square"></i>
               </button>
-              <button class="btn btn-danger" style="padding: 6px 10px; font-size: 11px;" onclick="Inventory.deleteProduct(${p.id})" title="Delete Product">
-                <i class="fa-solid fa-trash"></i>
+              <button class="btn btn-danger" style="padding: 6px 10px; font-size: 11px;" onclick="Inventory.deleteProduct(${p.id}, event)" title="Delete Product">
+                <i class="fa-solid fa-trash pointer-events-none"></i>
               </button>
             </div>
           </td>
@@ -217,43 +217,95 @@ const Inventory = {
 
   openProductModal(productId = null) {
     this.selectedProductId = productId;
+    this.editProductId = productId;
     const modal = document.getElementById('product-modal');
     const title = document.getElementById('product-modal-title');
+    const nameInput = document.getElementById('product_name') || document.getElementById('prod-modal-name');
+    const skuInput = document.getElementById('barcode') || document.getElementById('prod-modal-sku');
+    const genSkuBtn = document.getElementById('prod-gen-sku-btn') || document.querySelector('button[title="Generate Barcode"]');
 
     if (productId) {
       const p = this.products.find(item => item.id === productId);
       if (!p) return;
       if (title) title.textContent = 'Edit Product';
 
-      document.getElementById('prod-modal-name').value = p.name || '';
-      document.getElementById('prod-modal-sku').value = p.sku || '';
-      document.getElementById('prod-modal-company').value = p.company_name || '';
-      document.getElementById('prod-modal-chemical').value = p.chemical_name || '';
-      document.getElementById('prod-modal-hsn').value = p.hsn_code || '';
-      document.getElementById('prod-modal-mfg').value = p.mfg_date || '';
-      document.getElementById('prod-modal-exp').value = p.exp_date || '';
-      document.getElementById('prod-modal-unit').value = p.measurement_unit || 'PCS';
-      document.getElementById('prod-modal-stock').value = p.stock !== undefined ? p.stock : '10';
-      document.getElementById('prod-modal-purchase').value = API.toRupees(p.purchase_price);
-      document.getElementById('prod-modal-mrp').value = API.toRupees(p.mrp);
-      document.getElementById('prod-modal-selling').value = API.toRupees(p.selling_price);
-      document.getElementById('prod-modal-gst').value = p.gst_rate !== undefined ? p.gst_rate : '5';
+      // UI UX Polish: When edit modal is triggered, apply readonly attribute to product_name and barcode
+      if (nameInput) {
+        nameInput.readOnly = true;
+        nameInput.setAttribute('readonly', 'true');
+        nameInput.classList.add('bg-slate-800/80', 'cursor-not-allowed', 'opacity-70');
+      }
+      if (skuInput) {
+        skuInput.readOnly = true;
+        skuInput.setAttribute('readonly', 'true');
+        skuInput.classList.add('bg-slate-800/80', 'cursor-not-allowed', 'opacity-70');
+      }
+      if (genSkuBtn) genSkuBtn.style.display = 'none';
+
+      if (nameInput) nameInput.value = p.name || '';
+      if (skuInput) skuInput.value = p.sku || '';
+      const compEl = document.getElementById('company_name') || document.getElementById('prod-modal-company');
+      if (compEl) compEl.value = p.company_name || '';
+      const chemEl = document.getElementById('chemical_name') || document.getElementById('prod-modal-chemical');
+      if (chemEl) chemEl.value = p.chemical_name || '';
+      const hsnEl = document.getElementById('hsn_code') || document.getElementById('prod-modal-hsn');
+      if (hsnEl) hsnEl.value = p.hsn_code || '';
+      const mfgEl = document.getElementById('mfg_date') || document.getElementById('prod-modal-mfg');
+      if (mfgEl) mfgEl.value = p.mfg_date || '';
+      const expEl = document.getElementById('exp_date') || document.getElementById('prod-modal-exp');
+      if (expEl) expEl.value = p.exp_date || '';
+      const unitEl = document.getElementById('measurement_unit') || document.getElementById('prod-modal-unit');
+      if (unitEl) unitEl.value = p.measurement_unit || 'PCS';
+      const stockEl = document.getElementById('stock') || document.getElementById('prod-modal-stock');
+      if (stockEl) stockEl.value = p.stock !== undefined ? p.stock : '10';
+      const purEl = document.getElementById('cost_price') || document.getElementById('purchase_price') || document.getElementById('prod-modal-purchase');
+      if (purEl) purEl.value = API.toRupees(p.purchase_price);
+      const mrpEl = document.getElementById('mrp') || document.getElementById('prod-modal-mrp');
+      if (mrpEl) mrpEl.value = API.toRupees(p.mrp);
+      const sellEl = document.getElementById('selling_price') || document.getElementById('prod-modal-selling');
+      if (sellEl) sellEl.value = API.toRupees(p.selling_price);
+      const gstEl = document.getElementById('gst_rate') || document.getElementById('prod-modal-gst');
+      if (gstEl) gstEl.value = p.gst_rate !== undefined ? p.gst_rate : '5';
     } else {
       if (title) title.textContent = 'Add New Product';
 
-      document.getElementById('prod-modal-name').value = '';
-      document.getElementById('prod-modal-sku').value = '';
-      document.getElementById('prod-modal-company').value = '';
-      document.getElementById('prod-modal-chemical').value = '';
-      document.getElementById('prod-modal-hsn').value = '';
-      document.getElementById('prod-modal-mfg').value = '';
-      document.getElementById('prod-modal-exp').value = '';
-      document.getElementById('prod-modal-unit').value = 'PCS';
-      document.getElementById('prod-modal-stock').value = '10';
-      document.getElementById('prod-modal-purchase').value = '';
-      document.getElementById('prod-modal-mrp').value = '';
-      document.getElementById('prod-modal-selling').value = '';
-      document.getElementById('prod-modal-gst').value = '5';
+      // Remove readonly for genuinely new product creation
+      if (nameInput) {
+        nameInput.readOnly = false;
+        nameInput.removeAttribute('readonly');
+        nameInput.classList.remove('bg-slate-800/80', 'cursor-not-allowed', 'opacity-70');
+        nameInput.value = '';
+      }
+      if (skuInput) {
+        skuInput.readOnly = false;
+        skuInput.removeAttribute('readonly');
+        skuInput.classList.remove('bg-slate-800/80', 'cursor-not-allowed', 'opacity-70');
+        skuInput.value = '';
+      }
+      if (genSkuBtn) genSkuBtn.style.display = '';
+
+      const compEl = document.getElementById('company_name') || document.getElementById('prod-modal-company');
+      if (compEl) compEl.value = '';
+      const chemEl = document.getElementById('chemical_name') || document.getElementById('prod-modal-chemical');
+      if (chemEl) chemEl.value = '';
+      const hsnEl = document.getElementById('hsn_code') || document.getElementById('prod-modal-hsn');
+      if (hsnEl) hsnEl.value = '';
+      const mfgEl = document.getElementById('mfg_date') || document.getElementById('prod-modal-mfg');
+      if (mfgEl) mfgEl.value = '';
+      const expEl = document.getElementById('exp_date') || document.getElementById('prod-modal-exp');
+      if (expEl) expEl.value = '';
+      const unitEl = document.getElementById('measurement_unit') || document.getElementById('prod-modal-unit');
+      if (unitEl) unitEl.value = 'PCS';
+      const stockEl = document.getElementById('stock') || document.getElementById('prod-modal-stock');
+      if (stockEl) stockEl.value = '10';
+      const purEl = document.getElementById('cost_price') || document.getElementById('purchase_price') || document.getElementById('prod-modal-purchase');
+      if (purEl) purEl.value = '';
+      const mrpEl = document.getElementById('mrp') || document.getElementById('prod-modal-mrp');
+      if (mrpEl) mrpEl.value = '';
+      const sellEl = document.getElementById('selling_price') || document.getElementById('prod-modal-selling');
+      if (sellEl) sellEl.value = '';
+      const gstEl = document.getElementById('gst_rate') || document.getElementById('prod-modal-gst');
+      if (gstEl) gstEl.value = '5';
 
       this.generateSku();
     }
@@ -263,8 +315,7 @@ const Inventory = {
 
     if (modal) modal.classList.add('show');
     setTimeout(() => {
-      const nameInput = document.getElementById('prod-modal-name');
-      if (nameInput) nameInput.focus();
+      if (nameInput && !nameInput.readOnly) nameInput.focus();
     }, 100);
   },
 
@@ -274,20 +325,36 @@ const Inventory = {
   },
 
   async saveProduct() {
-    const name = document.getElementById('prod-modal-name').value.trim();
-    const sku = document.getElementById('prod-modal-sku').value.trim();
-    const company_name = document.getElementById('prod-modal-company').value.trim();
-    const chemical_name = document.getElementById('prod-modal-chemical').value.trim();
-    const hsn_code = document.getElementById('prod-modal-hsn').value.trim();
-    const mfg_date = document.getElementById('prod-modal-mfg').value.trim();
-    const exp_date = document.getElementById('prod-modal-exp').value.trim();
-    const measurement_unit = document.getElementById('prod-modal-unit').value.trim();
+    // Strictly grab values from correct HTML input IDs
+    const nameEl = document.getElementById('product_name') || document.getElementById('prod-modal-name');
+    const skuEl = document.getElementById('barcode') || document.getElementById('prod-modal-sku');
+    const companyEl = document.getElementById('company_name') || document.getElementById('prod-modal-company');
+    const chemicalEl = document.getElementById('chemical_name') || document.getElementById('prod-modal-chemical');
+    const hsnEl = document.getElementById('hsn_code') || document.getElementById('prod-modal-hsn');
+    const mfgEl = document.getElementById('mfg_date') || document.getElementById('prod-modal-mfg');
+    const expEl = document.getElementById('exp_date') || document.getElementById('prod-modal-exp');
+    const unitEl = document.getElementById('measurement_unit') || document.getElementById('prod-modal-unit');
 
-    const stock = parseInt(document.getElementById('prod-modal-stock').value, 10) || 0;
-    const purchase = API.toPaise(document.getElementById('prod-modal-purchase').value);
-    const mrp = API.toPaise(document.getElementById('prod-modal-mrp').value);
-    const selling = API.toPaise(document.getElementById('prod-modal-selling').value);
-    const gst_rate = parseInt(document.getElementById('prod-modal-gst').value, 10) || 0;
+    const stockEl = document.getElementById('stock') || document.getElementById('prod-modal-stock');
+    const purchaseEl = document.getElementById('cost_price') || document.getElementById('purchase_price') || document.getElementById('prod-modal-purchase');
+    const mrpEl = document.getElementById('mrp') || document.getElementById('prod-modal-mrp');
+    const sellingEl = document.getElementById('selling_price') || document.getElementById('prod-modal-selling');
+    const gstEl = document.getElementById('gst_rate') || document.getElementById('prod-modal-gst');
+
+    const name = nameEl ? nameEl.value.trim() : '';
+    const sku = skuEl ? skuEl.value.trim() : '';
+    const company_name = companyEl ? companyEl.value.trim() : '';
+    const chemical_name = chemicalEl ? chemicalEl.value.trim() : '';
+    const hsn_code = hsnEl ? hsnEl.value.trim() : '';
+    const mfg_date = mfgEl ? mfgEl.value.trim() : '';
+    const exp_date = expEl ? expEl.value.trim() : '';
+    const measurement_unit = unitEl ? unitEl.value.trim() : 'PCS';
+
+    const stock = stockEl ? (parseInt(stockEl.value, 10) || 0) : 0;
+    const purchase = purchaseEl ? API.toPaise(purchaseEl.value) : 0;
+    const mrp = mrpEl ? API.toPaise(mrpEl.value) : 0;
+    const selling = sellingEl ? API.toPaise(sellingEl.value) : 0;
+    const gst_rate = gstEl ? (parseInt(gstEl.value, 10) || 0) : 0;
 
     if (!name || !sku) {
       POS.showToast('Product Name and Barcode/SKU are required', 'error');
@@ -310,6 +377,7 @@ const Inventory = {
       measurement_unit,
       stock,
       purchase_price: purchase,
+      cost_price: purchase,
       mrp: mrp || selling,
       selling_price: selling,
       gst_rate
@@ -322,13 +390,25 @@ const Inventory = {
     }
 
     try {
-      if (this.selectedProductId) {
-        await API.updateProduct(this.selectedProductId, payload);
-        POS.showToast('Product updated successfully!', 'success');
-      } else {
-        await API.createProduct(payload);
-        POS.showToast('Product created successfully!', 'success');
+      // Conditional check: if an editProductId exists, MUST use method: 'PUT' targeting /api/v1/products/${editProductId}
+      const editProductId = this.editProductId || this.selectedProductId;
+      const targetUrl = editProductId ? `/api/v1/products/${editProductId}` : '/api/v1/products';
+      const targetMethod = editProductId ? 'PUT' : 'POST';
+
+      const res = await fetch(targetUrl, {
+        method: targetMethod,
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.success === false) {
+        throw new Error(data.error || data.message || `Request failed with status ${res.status}`);
       }
+
+      POS.showToast(editProductId ? 'Product updated successfully!' : 'Product created successfully!', 'success');
       this.closeProductModal();
       this.loadProducts();
 
@@ -377,13 +457,38 @@ const Inventory = {
     }
   },
 
-  async deleteProduct(productId) {
-    if (!confirm('Are you sure you want to delete this product?')) return;
+  async deleteProduct(productId, event) {
+    if (event) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+
+    const prod = this.products.find(p => Number(p.id) === Number(productId));
+    const prodName = prod ? prod.name : 'this product';
+    if (!confirm(`Are you sure you want to delete "${prodName}"?`)) {
+      return;
+    }
+
+    // Optimistically remove from local array immediately so UI updates instantly
+    const prevProducts = [...this.products];
+    this.products = this.products.filter(p => Number(p.id) !== Number(productId));
+    this.renderTable(this.products);
+
     try {
       await API.deleteProduct(productId);
-      POS.showToast('Product deleted', 'info');
-      this.loadProducts();
+      POS.showToast('Product deleted successfully', 'success');
+
+      // Reload fresh list from server
+      await this.loadProducts();
+
+      // Refresh Dashboard and POS in background
+      if (window.App && window.App.refreshAllData) {
+        window.App.refreshAllData();
+      }
     } catch (err) {
+      // Revert if failed
+      this.products = prevProducts;
+      this.renderTable(this.products);
       POS.showToast(err.message || 'Failed to delete product', 'error');
     }
   }

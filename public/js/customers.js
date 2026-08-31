@@ -41,26 +41,45 @@ const Customers = {
       });
     }
 
-    // Sponsor input auto-lookup
+    // Sponsor input live-typing auto-lookup & verification
     const sponsorInput = document.getElementById('cust-modal-sponsor');
+    const hint = document.getElementById('cust-modal-sponsor-hint');
+    let sponsorLookupTimeout = null;
+
+    const verifySponsor = async () => {
+      if (!sponsorInput || !hint) return;
+      const val = sponsorInput.value.trim();
+
+      if (!val) {
+        hint.innerHTML = '';
+        return;
+      }
+
+      try {
+        const response = await fetch(`/api/customers/mobile/${encodeURIComponent(val)}`);
+        const data = await response.json().catch(() => ({}));
+        const customer = Array.isArray(data) ? data[0] : (data.customer || data);
+
+        if (response.ok && customer && customer.name) {
+          hint.innerHTML = `<span class="text-emerald"><i class="fa-solid fa-circle-check"></i> Sponsor: ${customer.name}</span>`;
+        } else {
+          // Suppress global red error toast on 400, 404, or 500 error, show inline red text
+          hint.innerHTML = `<span class="text-rose"><i class="fa-solid fa-circle-xmark"></i> Sponsor not found</span>`;
+        }
+      } catch (e) {
+        // Suppress global red error toast on network or server error
+        hint.innerHTML = `<span class="text-rose"><i class="fa-solid fa-circle-xmark"></i> Sponsor not found</span>`;
+      }
+    };
+
     if (sponsorInput) {
-      sponsorInput.addEventListener('blur', async () => {
-        const val = sponsorInput.value.trim();
-        const hint = document.getElementById('cust-modal-sponsor-hint');
-        if (!val) {
-          if (hint) hint.textContent = '';
-          return;
-        }
-        try {
-          const res = await API.getCustomerByMobile(val);
-          if (hint) {
-            hint.innerHTML = `<span class="text-emerald"><i class="fa-solid fa-circle-check"></i> Sponsor: ${res.customer.name}</span>`;
-          }
-        } catch (e) {
-          if (hint) {
-            hint.innerHTML = `<span class="text-rose"><i class="fa-solid fa-circle-xmark"></i> Sponsor not found</span>`;
-          }
-        }
+      sponsorInput.addEventListener('input', () => {
+        clearTimeout(sponsorLookupTimeout);
+        sponsorLookupTimeout = setTimeout(verifySponsor, 300);
+      });
+      sponsorInput.addEventListener('blur', () => {
+        clearTimeout(sponsorLookupTimeout);
+        verifySponsor();
       });
     }
   },
@@ -68,7 +87,7 @@ const Customers = {
   async loadCustomers() {
     try {
       const res = await API.getCustomers();
-      this.customers = res.customers || [];
+      this.customers = Array.isArray(res) ? res : (res.customers || []);
       this.applyFilters();
     } catch (err) {
       POS.showToast('Failed to load customers', 'error');
@@ -102,9 +121,13 @@ const Customers = {
     }
     if (this.searchQuery) {
       const q = this.searchQuery.toLowerCase();
-      filtered = filtered.filter(c => 
-        c.name.toLowerCase().includes(q) || c.mobile.includes(q)
-      );
+      const qDigits = q.replace(/\D/g, '').replace(/^0+/, '');
+      filtered = filtered.filter(c => {
+        const nameMatch = c.name && c.name.toLowerCase().includes(q);
+        const mobileMatch = c.mobile && c.mobile.includes(q);
+        const digitsMatch = qDigits && c.mobile && c.mobile.includes(qDigits);
+        return nameMatch || mobileMatch || digitsMatch;
+      });
     }
     this.renderTable(filtered);
   },

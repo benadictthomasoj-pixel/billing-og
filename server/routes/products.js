@@ -2,43 +2,103 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 
-// GET /api/products - list all products or filter
-router.get('/', (req, res) => {
+// GET /api/products/search or /api/v1/products/search - live product search
+router.get('/search', async (req, res) => {
   try {
     const { q } = req.query;
-    let products;
-    if (q && q.trim()) {
-      const searchTerm = `%${q.trim()}%`;
-      products = db.prepare(`
-        SELECT * FROM products 
-        WHERE name LIKE ? OR sku LIKE ?
-        ORDER BY name ASC
-      `).all(searchTerm, searchTerm);
-    } else {
-      products = db.prepare('SELECT * FROM products ORDER BY id DESC').all();
+    if (!q || !q.trim()) {
+      return res.json([]);
     }
-    res.json({ success: true, products });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    const clean = q.trim();
+    const containsTerm = `%${clean}%`;
+    const prefixTerm = `${clean}%`;
+
+    const result = await db.query(`
+      SELECT * FROM products 
+      WHERE name ILIKE $1 OR sku ILIKE $2 OR chemical_name ILIKE $3
+      ORDER BY 
+        CASE 
+          WHEN name ILIKE $4 THEN 1 
+          WHEN sku ILIKE $5 THEN 2
+          WHEN name ILIKE $6 THEN 3
+          ELSE 4 
+        END,
+        name ASC
+      LIMIT 25
+    `, [containsTerm, containsTerm, containsTerm, prefixTerm, prefixTerm, containsTerm]);
+
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
+  }
+});
+
+// GET /api/products - list all products or filter
+router.get('/', async (req, res) => {
+  try {
+    const { q } = req.query;
+    let result;
+    if (q && q.trim()) {
+      const clean = q.trim();
+      const containsTerm = `%${clean}%`;
+      const prefixTerm = `${clean}%`;
+      result = await db.query(`
+        SELECT * FROM products 
+        WHERE name ILIKE $1 OR sku ILIKE $2 OR chemical_name ILIKE $3
+        ORDER BY 
+          CASE 
+            WHEN name ILIKE $4 THEN 1 
+            WHEN sku ILIKE $5 THEN 2
+            WHEN name ILIKE $6 THEN 3
+            ELSE 4 
+          END,
+          name ASC
+      `, [containsTerm, containsTerm, containsTerm, prefixTerm, prefixTerm, containsTerm]);
+    } else {
+      result = await db.query('SELECT * FROM products ORDER BY id DESC');
+    }
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 
 // GET /api/products/sku/:sku - lookup by exact barcode/SKU
-router.get('/sku/:sku', (req, res) => {
+router.get('/sku/:sku', async (req, res) => {
   try {
     const sku = req.params.sku.trim();
-    const product = db.prepare('SELECT * FROM products WHERE sku = ?').get(sku);
+    const result = await db.query('SELECT * FROM products WHERE sku = $1', [sku]);
+    const product = result.rows[0];
     if (!product) {
-      return res.status(404).json({ success: false, message: 'Product with this SKU/Barcode not found' });
+      return res.status(404).json({ success: false, error: 'Product with this SKU/Barcode not found', message: 'Product with this SKU/Barcode not found' });
     }
-    res.json({ success: true, product });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
+  }
+});
+
+// GET /api/products/:id - lookup single product by ID
+router.get('/:id', async (req, res) => {
+  try {
+    const productId = req.params.id;
+    const result = await db.query('SELECT * FROM products WHERE id = $1', [productId]);
+    const product = result.rows[0];
+    if (!product) {
+      return res.status(404).json({ success: false, error: 'Product not found', message: 'Product not found' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 
 // POST /api/products - add a new product
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   try {
     const { 
       name, 
@@ -61,20 +121,19 @@ router.post('/', (req, res) => {
     }
 
     const cleanSku = sku.trim();
-    const existing = db.prepare('SELECT id FROM products WHERE sku = ?').get(cleanSku);
-    if (existing) {
+    const existing = await db.query('SELECT id FROM products WHERE sku = $1', [cleanSku]);
+    if (existing.rows.length > 0) {
       return res.status(400).json({ success: false, message: `SKU/Barcode '${cleanSku}' already exists.` });
     }
 
-    const insertStmt = db.prepare(`
+    const insertRes = await db.query(`
       INSERT INTO products (
         name, sku, company_name, chemical_name, hsn_code, mfg_date, exp_date, measurement_unit,
         stock, purchase_price, mrp, selling_price, gst_rate
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    const result = insertStmt.run(
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      RETURNING *
+    `, [
       name.trim(),
       cleanSku,
       (company_name || '').trim(),
@@ -88,17 +147,17 @@ router.post('/', (req, res) => {
       parseInt(mrp) || 0,
       parseInt(selling_price) || 0,
       parseInt(gst_rate) || 0
-    );
+    ]);
 
-    const newProduct = db.prepare('SELECT * FROM products WHERE id = ?').get(result.lastInsertRowid);
-    res.status(201).json({ success: true, product: newProduct, message: 'Product added successfully' });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.json(insertRes.rows[0]);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 
 // PUT /api/products/:id - update product
-router.put('/:id', (req, res) => {
+router.put('/:id', async (req, res) => {
   try {
     const productId = req.params.id;
     const { 
@@ -112,32 +171,39 @@ router.put('/:id', (req, res) => {
       measurement_unit, 
       stock, 
       purchase_price, 
+      cost_price,
       mrp, 
       selling_price, 
       gst_rate 
     } = req.body;
 
-    const existing = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
+    const existingRes = await db.query('SELECT * FROM products WHERE id = $1', [productId]);
+    const existing = existingRes.rows[0];
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
 
     if (sku && sku.trim() !== existing.sku) {
-      const duplicateSku = db.prepare('SELECT id FROM products WHERE sku = ? AND id != ?').get(sku.trim(), productId);
-      if (duplicateSku) {
+      const duplicateSku = await db.query('SELECT id FROM products WHERE sku = $1 AND id != $2', [sku.trim(), productId]);
+      if (duplicateSku.rows.length > 0) {
         return res.status(400).json({ success: false, message: `SKU/Barcode '${sku.trim()}' is already used by another product.` });
       }
     }
 
-    const updateStmt = db.prepare(`
-      UPDATE products 
-      SET name = ?, sku = ?, company_name = ?, chemical_name = ?, hsn_code = ?, 
-          mfg_date = ?, exp_date = ?, measurement_unit = ?,
-          stock = ?, purchase_price = ?, mrp = ?, selling_price = ?, gst_rate = ?
-      WHERE id = ?
-    `);
+    const finalPurchasePrice = cost_price !== undefined ? cost_price : (purchase_price !== undefined ? purchase_price : existing.purchase_price);
 
-    updateStmt.run(
+    const updateRes = await db.query(`
+      UPDATE products 
+      SET stock = $1, purchase_price = $2, mrp = $3, selling_price = $4,
+          name = $5, sku = $6, company_name = $7, chemical_name = $8, hsn_code = $9, 
+          mfg_date = $10, exp_date = $11, measurement_unit = $12, gst_rate = $13
+      WHERE id = $14
+      RETURNING *
+    `, [
+      stock !== undefined ? parseInt(stock) : existing.stock,
+      finalPurchasePrice !== undefined ? parseInt(finalPurchasePrice) : existing.purchase_price,
+      mrp !== undefined ? parseInt(mrp) : existing.mrp,
+      selling_price !== undefined ? parseInt(selling_price) : existing.selling_price,
       (name || existing.name).trim(),
       (sku || existing.sku).trim(),
       company_name !== undefined ? company_name.trim() : existing.company_name,
@@ -146,32 +212,29 @@ router.put('/:id', (req, res) => {
       mfg_date !== undefined ? mfg_date.trim() : existing.mfg_date,
       exp_date !== undefined ? exp_date.trim() : existing.exp_date,
       measurement_unit !== undefined ? measurement_unit.trim() : existing.measurement_unit,
-      stock !== undefined ? parseInt(stock) : existing.stock,
-      purchase_price !== undefined ? parseInt(purchase_price) : existing.purchase_price,
-      mrp !== undefined ? parseInt(mrp) : existing.mrp,
-      selling_price !== undefined ? parseInt(selling_price) : existing.selling_price,
       gst_rate !== undefined ? parseInt(gst_rate) : existing.gst_rate,
       productId
-    );
+    ]);
 
-    const updatedProduct = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
-    res.json({ success: true, product: updatedProduct, message: 'Product updated successfully' });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.json(updateRes.rows[0]);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 
 // POST /api/products/:id/adjust-stock - quick stock update
-router.post('/:id/adjust-stock', (req, res) => {
+router.post('/:id/adjust-stock', async (req, res) => {
   try {
     const productId = req.params.id;
-    const { adjustment } = req.body; // e.g. +10 or -5
+    const { adjustment } = req.body;
     const delta = parseInt(adjustment);
     if (isNaN(delta)) {
       return res.status(400).json({ success: false, message: 'Valid adjustment number required' });
     }
 
-    const product = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
+    const productRes = await db.query('SELECT * FROM products WHERE id = $1', [productId]);
+    const product = productRes.rows[0];
     if (!product) {
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
@@ -181,21 +244,27 @@ router.post('/:id/adjust-stock', (req, res) => {
       return res.status(400).json({ success: false, message: `Cannot reduce stock below 0. Current stock: ${product.stock}` });
     }
 
-    db.prepare('UPDATE products SET stock = ? WHERE id = ?').run(newStock, productId);
-    res.json({ success: true, stock: newStock, message: 'Stock updated' });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    const updateRes = await db.query('UPDATE products SET stock = $1 WHERE id = $2 RETURNING *', [newStock, productId]);
+    res.json(updateRes.rows[0]);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 
 // DELETE /api/products/:id
-router.delete('/:id', (req, res) => {
+router.delete('/:id', async (req, res) => {
   try {
-    const productId = req.params.id;
-    db.prepare('DELETE FROM products WHERE id = ?').run(productId);
-    res.json({ success: true, message: 'Product deleted successfully' });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    const productId = parseInt(req.params.id, 10);
+    if (!productId || isNaN(productId)) {
+      return res.status(400).json({ success: false, message: 'Valid product ID is required' });
+    }
+
+    const result = await db.query('DELETE FROM products WHERE id = $1 RETURNING *', [productId]);
+    res.json({ success: true, message: 'Product deleted successfully', data: result.rows });
+  } catch (err) {
+    console.error("Route Error in delete product:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 

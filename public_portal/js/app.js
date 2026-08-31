@@ -12,11 +12,53 @@ const Portal = {
   init() {
     this.bindEvents();
 
-    if (this.token) {
-      this.showMainApp();
-      this.loadDashboard();
+    const splashScreen = document.getElementById('splash-screen');
+    const authView = document.getElementById('auth-view');
+    const mainAppView = document.getElementById('main-app-view');
+
+    // Strict view separation: Ensure auth-view and main-app-view are both hidden while splash screen is active
+    if (authView) authView.classList.add('hidden');
+    if (mainAppView) mainAppView.classList.add('hidden');
+
+    // 1. Splash Screen Timer: initiate a setTimeout for exactly 3000 milliseconds (3 seconds)
+    setTimeout(() => {
+      if (splashScreen) {
+        // 2. Routing Logic: apply .opacity-0 to #splash-screen
+        splashScreen.classList.add('opacity-0');
+
+        // Wait for CSS transition (duration-500 => 500ms)
+        setTimeout(() => {
+          // Add .hidden to completely remove it from the DOM
+          splashScreen.classList.add('hidden');
+
+          // 3. Authentication Check: immediately after hiding the splash screen
+          this.checkAuthAndRoute();
+        }, 500);
+      } else {
+        this.checkAuthAndRoute();
+      }
+    }, 3000);
+  },
+
+  checkAuthAndRoute() {
+    // Check localStorage for a valid user token
+    const token = localStorage.getItem('portal_token');
+    const authView = document.getElementById('auth-view');
+    const mainAppView = document.getElementById('main-app-view');
+
+    if (token) {
+      this.token = token;
+      // If a token exists, remove .hidden from #main-app-view and load the user's data
+      if (authView) authView.classList.add('hidden');
+      if (mainAppView) mainAppView.classList.remove('hidden');
+      this.switchTab(this.currentTab || 'home');
     } else {
-      this.showAuthView();
+      this.token = null;
+      // If no token exists (or if it's expired), strictly remove .hidden from #auth-view ONLY
+      // Ensure #main-app-view remains completely hidden so the login page stands alone
+      if (mainAppView) mainAppView.classList.add('hidden');
+      if (authView) authView.classList.remove('hidden');
+      this.handleBackToMobile();
     }
   },
 
@@ -25,6 +67,12 @@ const Portal = {
     const btnSendOtp = document.getElementById('btn-send-otp');
     if (btnSendOtp) {
       btnSendOtp.addEventListener('click', () => this.handleSendOtp());
+    }
+
+    // Quick Demo Login Button (Benadict)
+    const btnQuickDemo = document.getElementById('btn-quick-demo-login');
+    if (btnQuickDemo) {
+      btnQuickDemo.addEventListener('click', () => this.handleQuickDemoLogin());
     }
 
     // 2. Mobile Input Enter Key
@@ -80,9 +128,28 @@ const Portal = {
       });
     }
 
-    // 8. Bottom Navigation Bar Tabs
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+    // 8. Bottom Navigation Bar Tabs (#nav-home, #nav-rewards, #nav-network, #nav-profile)
+    const navItems = [
+      { id: 'nav-home', tab: 'home' },
+      { id: 'nav-rewards', tab: 'rewards' },
+      { id: 'nav-network', tab: 'network' },
+      { id: 'nav-profile', tab: 'profile' }
+    ];
+
+    navItems.forEach(({ id, tab }) => {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          this.switchTab(tab);
+        });
+      }
+    });
+
+    // Also support any element with .nav-btn[data-tab]
+    document.querySelectorAll('.nav-btn[data-tab]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
         const tab = btn.dataset.tab;
         if (tab) this.switchTab(tab);
       });
@@ -145,6 +212,33 @@ const Portal = {
     this.showToast(`OTP sent to +91 ${mobile}`, 'success');
   },
 
+  handleQuickDemoLogin() {
+    const mobileInput = document.getElementById('login-mobile');
+    if (mobileInput) {
+      mobileInput.value = '6374236700';
+    }
+
+    const displayEl = document.getElementById('otp-phone-display');
+    if (displayEl) {
+      displayEl.textContent = '+91 6374236700';
+    }
+
+    // Instantly transition to OTP step
+    const stepMobile = document.getElementById('auth-step-mobile');
+    const stepOtp = document.getElementById('auth-step-otp');
+
+    if (stepMobile) stepMobile.classList.add('hidden');
+    if (stepOtp) stepOtp.classList.remove('hidden');
+
+    const otpInput = document.getElementById('login-otp');
+    if (otpInput) {
+      otpInput.value = '1234';
+    }
+
+    // Automatically trigger POST /api/v1/portal/login
+    this.submitLogin();
+  },
+
   handleBackToMobile() {
     const stepMobile = document.getElementById('auth-step-mobile');
     const stepOtp = document.getElementById('auth-step-otp');
@@ -159,17 +253,50 @@ const Portal = {
   switchTab(tabName) {
     this.currentTab = tabName;
 
-    // Update tab bar buttons
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    // 1. Hide all elements with the class .view-section by adding Tailwind's .hidden class
+    document.querySelectorAll('.view-section').forEach(el => {
+      el.classList.add('hidden');
     });
 
-    // Update content screens
-    document.querySelectorAll('.portal-content').forEach(s => s.classList.remove('active'));
-    const targetScreen = document.getElementById(`screen-${tabName}`);
-    if (targetScreen) targetScreen.classList.add('active');
+    // 2. Remove the .hidden class from the target view
+    const targetView = document.getElementById(`view-${tabName}`);
+    if (targetView) {
+      targetView.classList.remove('hidden');
+    }
 
-    // Load tab-specific data
+    // 3. Active State Styling: Update bottom navigation buttons (#nav-home, #nav-rewards, #nav-network, #nav-profile)
+    const navButtons = [
+      { id: 'nav-home', tab: 'home' },
+      { id: 'nav-rewards', tab: 'rewards' },
+      { id: 'nav-network', tab: 'network' },
+      { id: 'nav-profile', tab: 'profile' }
+    ];
+
+    navButtons.forEach(({ id, tab }) => {
+      const btn = document.getElementById(id);
+      if (btn) {
+        if (tab === tabName) {
+          btn.classList.add('active', 'text-green-500', 'text-emerald-400');
+          btn.classList.remove('text-slate-400');
+        } else {
+          btn.classList.remove('active', 'text-green-500', 'text-emerald-400');
+          btn.classList.add('text-slate-400');
+        }
+      }
+    });
+
+    // Support any elements with data-tab
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      if (btn.dataset.tab === tabName) {
+        btn.classList.add('active', 'text-green-500', 'text-emerald-400');
+        btn.classList.remove('text-slate-400');
+      } else if (btn.dataset.tab) {
+        btn.classList.remove('active', 'text-green-500', 'text-emerald-400');
+        btn.classList.add('text-slate-400');
+      }
+    });
+
+    // 4. Load tab-specific data
     if (tabName === 'home') {
       this.loadDashboard();
     } else if (tabName === 'rewards') {
@@ -302,7 +429,8 @@ const Portal = {
       // Load Recent Transactions on Home
       this.loadRecentHomeTransactions();
     } catch (err) {
-      console.error(err);
+      console.error('Failed to load dashboard:', err);
+      this.logout();
     }
   },
 
@@ -591,6 +719,10 @@ const Portal = {
     }, 3000);
   }
 };
+
+// Expose globally for inline onclick handlers or external scripts
+window.Portal = Portal;
+window.switchTab = (tab) => Portal.switchTab(tab);
 
 document.addEventListener('DOMContentLoaded', () => {
   Portal.init();

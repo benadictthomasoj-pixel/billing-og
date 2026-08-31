@@ -1,9 +1,10 @@
+require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const cors = require('cors');
 
-// Ensure db initializes
-require('./server/db');
+// Ensure db initializes & import connection tester
+const { testDatabaseConnection } = require('./server/db');
 
 const productsRouter = require('./server/routes/products');
 const customersRouter = require('./server/routes/customers');
@@ -32,11 +33,24 @@ app.use('/api/customers', customersRouter);
 app.use('/api/v1/customers', customersRouter);
 app.use('/api/billing', billingRouter);
 app.use('/api/reports', reportsRouter);
+app.use('/api/v1/reports', reportsRouter);
 app.use('/api/v1/export', exportRouter);
 app.use('/api/v1/backups', exportRouter);
 app.use('/api/v1/portal', require('./server/routes/portalAPI'));
 app.use('/api/v1/payouts', require('./server/routes/payouts'));
 app.use('/api/payouts', require('./server/routes/payouts'));
+
+// Emergency DB Reconnection Admin Route
+app.get('/api/v1/reconnect-db', async (req, res) => {
+  try {
+    const { reconnectDatabase } = require('./server/db');
+    await reconnectDatabase();
+    res.json({ success: true, message: "Supabase connection forcefully reset." });
+  } catch (err) {
+    console.error("Error resetting Supabase pool:", err);
+    res.status(500).json({ success: false, error: err.message, message: "Failed to reset Supabase pool." });
+  }
+});
 
 // Initialize daily automated backup cron job (11:59 PM)
 initAutomatedBackups();
@@ -49,12 +63,18 @@ app.use((req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.listen(PORT, () => {
-  console.log(`====================================================`);
-  console.log(` Retail POS & Inventory Management System Running `);
-  console.log(` Local URL: http://localhost:${PORT}                 `);
-  console.log(` SQLite DB: pos_store.db (Zero-latency offline)     `);
-  console.log(` MLM Engine: 5-Generation Dividend Active (35% Pool)`);
-  console.log(` Backup Engine: Local /backups & Auto 11:59PM Active`);
-  console.log(`====================================================`);
-});
+async function startServer() {
+  await testDatabaseConnection();
+
+  app.listen(PORT, () => {
+    console.log(`====================================================`);
+    console.log(` Retail POS & Inventory Management System Running `);
+    console.log(` Local URL: http://localhost:${PORT}                 `);
+    console.log(` Database: PostgreSQL (Supabase Cloud)              `);
+    console.log(` MLM Engine: 5-Generation Dividend Active (35% Pool)`);
+    console.log(` Backup Engine: Local /backups & Auto 11:59PM Active`);
+    console.log(`====================================================`);
+  });
+}
+
+startServer();

@@ -20,7 +20,7 @@ function createToken(userId, mobile) {
 }
 
 // Verify token middleware
-function authenticatePortalUser(req, res, next) {
+async function authenticatePortalUser(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.startsWith('Bearer ') 
     ? authHeader.split(' ')[1] 
@@ -42,7 +42,8 @@ function authenticatePortalUser(req, res, next) {
     }
 
     const payload = JSON.parse(Buffer.from(b64Payload, 'base64url').toString('utf-8'));
-    const user = db.prepare('SELECT id, name, mobile, sponsor_id, wallet_balance, created_at FROM users WHERE id = ?').get(payload.userId);
+    const result = await db.query('SELECT id, name, mobile, sponsor_id, wallet_balance, created_at FROM users WHERE id = $1', [payload.userId]);
+    const user = result.rows[0];
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'Customer record no longer exists.' });
@@ -58,7 +59,7 @@ function authenticatePortalUser(req, res, next) {
 // ============================================================================
 // 1. AUTH: POST /api/v1/portal/login (Mobile + Mock OTP '1234')
 // ============================================================================
-router.post('/login', (req, res) => {
+router.post('/login', async (req, res) => {
   try {
     const { mobile, otp, name } = req.body;
 
@@ -73,31 +74,36 @@ router.post('/login', (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid OTP. For test portal, enter 1234.' });
     }
 
-    let user = db.prepare(`
+    const result = await db.query(`
       SELECT 
         u.id, u.name, u.mobile, u.sponsor_id, 
         s.name AS sponsor_name, s.mobile AS sponsor_mobile,
         u.wallet_balance, u.created_at
       FROM users u
       LEFT JOIN users s ON u.sponsor_id = s.id
-      WHERE u.mobile = ?
-    `).get(cleanMobile);
+      WHERE u.mobile = $1
+    `, [cleanMobile]);
+
+    let user = result.rows[0];
 
     // If new user entering portal for the first time, auto-register them
     if (!user) {
       const defaultName = (name && name.trim()) || `Shopper ${cleanMobile.slice(-4)}`;
-      const result = db.prepare(`
+      const insertRes = await db.query(`
         INSERT INTO users (name, mobile, sponsor_id, wallet_balance)
-        VALUES (?, ?, NULL, 0)
-      `).run(defaultName, cleanMobile);
+        VALUES ($1, $2, NULL, 0)
+        RETURNING id
+      `, [defaultName, cleanMobile]);
 
-      user = db.prepare(`
+      const newUserId = insertRes.rows[0].id;
+      const newUserRes = await db.query(`
         SELECT 
           u.id, u.name, u.mobile, u.sponsor_id, 
           NULL AS sponsor_name, NULL AS sponsor_mobile,
           u.wallet_balance, u.created_at
-        FROM users u WHERE u.id = ?
-      `).get(Number(result.lastInsertRowid));
+        FROM users u WHERE u.id = $1
+      `, [newUserId]);
+      user = newUserRes.rows[0];
     }
 
     const token = createToken(user.id, user.mobile);
@@ -124,44 +130,48 @@ router.post('/login', (req, res) => {
 // ============================================================================
 // 2. DASHBOARD: GET /api/v1/portal/me
 // ============================================================================
-router.get('/me', authenticatePortalUser, (req, res) => {
+router.get('/me', authenticatePortalUser, async (req, res) => {
   try {
     const userId = req.user.id;
 
     // Fetch latest user details with sponsor
-    const user = db.prepare(`
+    const userRes = await db.query(`
       SELECT 
         u.id, u.name, u.mobile, u.sponsor_id, 
         s.name AS sponsor_name, s.mobile AS sponsor_mobile,
         u.wallet_balance, u.created_at
       FROM users u
       LEFT JOIN users s ON u.sponsor_id = s.id
-      WHERE u.id = ?
-    `).get(userId);
+      WHERE u.id = $1
+    `, [userId]);
+    const user = userRes.rows[0];
 
     // 1. Total Dividend Earnings
-    const earningsStats = db.prepare(`
+    const earningsRes = await db.query(`
       SELECT 
-        COALESCE(SUM(amount), 0) AS total_earned_paise,
-        COALESCE(SUM(CASE WHEN generation_level = 0 THEN amount ELSE 0 END), 0) AS self_cashback_paise,
-        COALESCE(SUM(CASE WHEN generation_level > 0 THEN amount ELSE 0 END), 0) AS upline_bonus_paise,
-        COUNT(*) AS total_rewards_count
+        COALESCE(SUM(amount), 0)::bigint AS total_earned_paise,
+        COALESCE(SUM(CASE WHEN generation_level = 0 THEN amount ELSE 0 END), 0)::bigint AS self_cashback_paise,
+        COALESCE(SUM(CASE WHEN generation_level > 0 THEN amount ELSE 0 END), 0)::bigint AS upline_bonus_paise,
+        COUNT(*)::int AS total_rewards_count
       FROM commissions
-      WHERE user_id = ?
-    `).get(userId);
+      WHERE user_id = $1
+    `, [userId]);
+    const earningsStats = earningsRes.rows[0];
 
     // 2. Total Invoices & Points Redeemed
-    const spendingStats = db.prepare(`
+    const spendingRes = await db.query(`
       SELECT 
-        COUNT(*) AS total_invoices_count,
-        COALESCE(SUM(final_total), 0) AS total_spent_paise,
-        COALESCE(SUM(wallet_deducted), 0) AS total_redeemed_paise
+        COUNT(*)::int AS total_invoices_count,
+        COALESCE(SUM(final_total), 0)::bigint AS total_spent_paise,
+        COALESCE(SUM(wallet_deducted), 0)::bigint AS total_redeemed_paise
       FROM invoices
-      WHERE user_id = ?
-    `).get(userId);
+      WHERE user_id = $1
+    `, [userId]);
+    const spendingStats = spendingRes.rows[0];
 
     // 3. Direct Downline Team Count
-    const teamCount = db.prepare('SELECT COUNT(*) AS count FROM users WHERE sponsor_id = ?').get(userId).count;
+    const teamCountRes = await db.query('SELECT COUNT(*)::int AS count FROM users WHERE sponsor_id = $1', [userId]);
+    const teamCount = teamCountRes.rows[0].count;
 
     res.json({
       success: true,
@@ -194,12 +204,12 @@ router.get('/me', authenticatePortalUser, (req, res) => {
 // ============================================================================
 // 3. LEDGER: GET /api/v1/portal/transactions
 // ============================================================================
-router.get('/transactions', authenticatePortalUser, (req, res) => {
+router.get('/transactions', authenticatePortalUser, async (req, res) => {
   try {
     const userId = req.user.id;
 
     // 1. Dividend Commissions Earned
-    const commissions = db.prepare(`
+    const commRes = await db.query(`
       SELECT 
         c.id,
         c.invoice_id,
@@ -213,13 +223,14 @@ router.get('/transactions', authenticatePortalUser, (req, res) => {
       FROM commissions c
       JOIN invoices i ON c.invoice_id = i.id
       JOIN users cu ON i.user_id = cu.id
-      WHERE c.user_id = ?
+      WHERE c.user_id = $1
       ORDER BY c.id DESC
       LIMIT 100
-    `).all(userId);
+    `, [userId]);
+    const commissions = commRes.rows;
 
     // 2. Invoices where customer made purchases / redeemed wallet
-    const invoices = db.prepare(`
+    const invRes = await db.query(`
       SELECT 
         id,
         invoice_no,
@@ -229,10 +240,11 @@ router.get('/transactions', authenticatePortalUser, (req, res) => {
         wallet_deducted,
         created_at
       FROM invoices
-      WHERE user_id = ?
+      WHERE user_id = $1
       ORDER BY id DESC
       LIMIT 100
-    `).all(userId);
+    `, [userId]);
+    const invoices = invRes.rows;
 
     // Combine into unified chronological ledger
     const ledger = [];
@@ -247,7 +259,7 @@ router.get('/transactions', authenticatePortalUser, (req, res) => {
         title: isSelf ? 'Shopping Dividend Cashback' : `MLM Commission from ${c.source_customer_name}`,
         subtitle: `Invoice #${c.invoice_no} (${c.percentage}% share)`,
         amount: paiseToRupees(c.amount),
-        raw_amount_paise: c.amount,
+        raw_amount_paise: parseInt(c.amount, 10),
         is_credit: true,
         invoice_no: c.invoice_no,
         created_at: c.created_at
@@ -256,15 +268,16 @@ router.get('/transactions', authenticatePortalUser, (req, res) => {
 
     // Add Wallet Points Redeemed / Store Purchases
     invoices.forEach(inv => {
-      if (inv.wallet_deducted > 0) {
+      const walletDeducted = parseInt(inv.wallet_deducted, 10);
+      if (walletDeducted > 0) {
         ledger.push({
           id: `redeem_${inv.id}`,
           type: 'debit',
           category: 'Wallet Redemption',
           title: 'Points Redeemed at POS Checkout',
           subtitle: `Used on Invoice #${inv.invoice_no}`,
-          amount: paiseToRupees(inv.wallet_deducted),
-          raw_amount_paise: inv.wallet_deducted,
+          amount: paiseToRupees(walletDeducted),
+          raw_amount_paise: walletDeducted,
           is_credit: false,
           invoice_no: inv.invoice_no,
           created_at: inv.created_at
@@ -273,7 +286,7 @@ router.get('/transactions', authenticatePortalUser, (req, res) => {
     });
 
     // 3. Payouts / Bank Withdrawals
-    const payouts = db.prepare(`
+    const payoutRes = await db.query(`
       SELECT 
         id,
         requested_amount,
@@ -285,10 +298,11 @@ router.get('/transactions', authenticatePortalUser, (req, res) => {
         created_at,
         processed_at
       FROM payouts
-      WHERE user_id = ?
+      WHERE user_id = $1
       ORDER BY id DESC
       LIMIT 100
-    `).all(userId);
+    `, [userId]);
+    const payouts = payoutRes.rows;
 
     payouts.forEach(p => {
       ledger.push({
@@ -296,9 +310,9 @@ router.get('/transactions', authenticatePortalUser, (req, res) => {
         type: 'debit',
         category: 'Bank / UPI Withdrawal',
         title: `Bank Withdrawal (${p.payout_method})`,
-        subtitle: `To: ${p.payout_address} | Fee: ₹${(p.service_fee / 100).toFixed(2)} | Net: ₹${(p.net_transfer_amount / 100).toFixed(2)} [Status: ${p.status}]`,
+        subtitle: `To: ${p.payout_address} | Fee: ₹${(parseInt(p.service_fee, 10) / 100).toFixed(2)} | Net: ₹${(parseInt(p.net_transfer_amount, 10) / 100).toFixed(2)} [Status: ${p.status}]`,
         amount: paiseToRupees(p.requested_amount),
-        raw_amount_paise: p.requested_amount,
+        raw_amount_paise: parseInt(p.requested_amount, 10),
         service_fee: paiseToRupees(p.service_fee),
         net_transfer: paiseToRupees(p.net_transfer_amount),
         status: p.status,
@@ -311,7 +325,8 @@ router.get('/transactions', authenticatePortalUser, (req, res) => {
     ledger.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
     // Get live wallet balance
-    const liveUser = db.prepare('SELECT wallet_balance FROM users WHERE id = ?').get(userId);
+    const liveUserRes = await db.query('SELECT wallet_balance FROM users WHERE id = $1', [userId]);
+    const liveUser = liveUserRes.rows[0];
 
     res.json({
       success: true,
@@ -327,7 +342,8 @@ router.get('/transactions', authenticatePortalUser, (req, res) => {
 // ============================================================================
 // 4. BANK WITHDRAWAL: POST /api/v1/portal/withdraw (Atomic Transaction)
 // ============================================================================
-router.post('/withdraw', authenticatePortalUser, (req, res) => {
+router.post('/withdraw', authenticatePortalUser, async (req, res) => {
+  const client = await db.getClient();
   try {
     const userId = req.user.id;
     const { amount, upi_id } = req.body;
@@ -351,81 +367,85 @@ router.post('/withdraw', authenticatePortalUser, (req, res) => {
       });
     }
 
-    // Atomic transaction for wallet deduction and payout record creation
-    const executeWithdrawal = db.transaction(() => {
-      // 1. Fetch live user record
-      const currentUser = db.prepare('SELECT id, name, mobile, wallet_balance FROM users WHERE id = ?').get(userId);
-      if (!currentUser) {
-        throw new Error('User not found.');
-      }
+    await client.query('BEGIN');
 
-      if (currentUser.wallet_balance < requestedPaise) {
-        throw new Error(`Insufficient wallet balance. You have ₹${(currentUser.wallet_balance / 100).toFixed(2)}, but requested ₹${(requestedPaise / 100).toFixed(2)}.`);
-      }
+    // 1. Fetch live user record
+    const userRes = await client.query('SELECT id, name, mobile, wallet_balance FROM users WHERE id = $1', [userId]);
+    const currentUser = userRes.rows[0];
+    if (!currentUser) {
+      throw new Error('User not found.');
+    }
 
-      const netTransferPaise = requestedPaise - serviceFeePaise;
-      const newWalletBalance = currentUser.wallet_balance - requestedPaise;
+    const userWallet = parseInt(currentUser.wallet_balance, 10);
+    if (userWallet < requestedPaise) {
+      throw new Error(`Insufficient wallet balance. You have ₹${(userWallet / 100).toFixed(2)}, but requested ₹${(requestedPaise / 100).toFixed(2)}.`);
+    }
 
-      // 2. Deduct full requested amount from user wallet
-      db.prepare('UPDATE users SET wallet_balance = ? WHERE id = ?').run(newWalletBalance, userId);
+    const netTransferPaise = requestedPaise - serviceFeePaise;
+    const newWalletBalance = userWallet - requestedPaise;
 
-      // 3. Insert into payouts table with PENDING status
-      const insertPayout = db.prepare(`
-        INSERT INTO payouts (
-          user_id, requested_amount, service_fee, net_transfer_amount,
-          payout_method, payout_address, status
-        ) VALUES (?, ?, ?, ?, 'UPI', ?, 'PENDING')
-      `);
+    // 2. Deduct full requested amount from user wallet
+    await client.query('UPDATE users SET wallet_balance = $1 WHERE id = $2', [newWalletBalance, userId]);
 
-      const result = insertPayout.run(
-        userId,
-        requestedPaise,
-        serviceFeePaise,
-        netTransferPaise,
-        upi_id.trim()
-      );
+    // 3. Insert into payouts table with PENDING status
+    const payoutRes = await client.query(`
+      INSERT INTO payouts (
+        user_id, requested_amount, service_fee, net_transfer_amount,
+        payout_method, payout_address, status
+      ) VALUES ($1, $2, $3, $4, 'UPI', $5, 'PENDING')
+      RETURNING id
+    `, [
+      userId,
+      requestedPaise,
+      serviceFeePaise,
+      netTransferPaise,
+      upi_id.trim()
+    ]);
 
-      const payoutId = Number(result.lastInsertRowid);
+    const payoutId = payoutRes.rows[0].id;
 
-      return {
-        payoutId,
-        user_id: userId,
-        customer_name: currentUser.name,
-        mobile: currentUser.mobile,
-        requested_amount: paiseToRupees(requestedPaise),
-        service_fee: paiseToRupees(serviceFeePaise),
-        net_transfer_amount: paiseToRupees(netTransferPaise),
-        payout_method: 'UPI',
-        payout_address: upi_id.trim(),
-        status: 'PENDING',
-        new_wallet_balance: paiseToRupees(newWalletBalance),
-        created_at: new Date().toISOString()
-      };
-    });
+    await client.query('COMMIT');
 
-    const withdrawalReceipt = executeWithdrawal();
+    const receipt = {
+      payoutId,
+      user_id: userId,
+      customer_name: currentUser.name,
+      mobile: currentUser.mobile,
+      requested_amount: paiseToRupees(requestedPaise),
+      service_fee: paiseToRupees(serviceFeePaise),
+      net_transfer_amount: paiseToRupees(netTransferPaise),
+      payout_method: 'UPI',
+      payout_address: upi_id.trim(),
+      status: 'PENDING',
+      new_wallet_balance: paiseToRupees(newWalletBalance),
+      created_at: new Date().toISOString()
+    };
 
     res.status(201).json({
       success: true,
-      message: `Withdrawal request of ₹${withdrawalReceipt.requested_amount.toFixed(2)} placed successfully! Net ₹${withdrawalReceipt.net_transfer_amount.toFixed(2)} will be transferred to ${upi_id.trim()} after admin verification.`,
-      payout: withdrawalReceipt
+      message: `Withdrawal request of ₹${receipt.requested_amount.toFixed(2)} placed successfully! Net ₹${receipt.net_transfer_amount.toFixed(2)} will be transferred to ${upi_id.trim()} after admin verification.`,
+      payout: receipt
     });
   } catch (error) {
+    await client.query('ROLLBACK');
     res.status(400).json({ success: false, message: error.message });
+  } finally {
+    client.release();
   }
 });
 
 // ============================================================================
 // 4. NETWORK: GET /api/v1/portal/network
 // ============================================================================
-router.get('/network', authenticatePortalUser, (req, res) => {
+router.get('/network', authenticatePortalUser, async (req, res) => {
   try {
     const userId = req.user.id;
 
     // 1. 5-Generation Uplines Hierarchy
     let uplines = [];
     try {
-      uplines = getSponsorLineage(db, userId).map(node => {
+      const lineage = await getSponsorLineage(db, userId);
+      uplines = lineage.map(node => {
         const rule = COMMISSION_RULES.find(r => r.level === node.level);
         return {
           level: node.level,
@@ -442,7 +462,7 @@ router.get('/network', authenticatePortalUser, (req, res) => {
     }
 
     // 2. Direct Downline Team (Users sponsored by this customer)
-    const directReferrals = db.prepare(`
+    const directRes = await db.query(`
       SELECT 
         u.id,
         u.name,
@@ -450,22 +470,26 @@ router.get('/network', authenticatePortalUser, (req, res) => {
         u.wallet_balance,
         u.created_at
       FROM users u
-      WHERE u.sponsor_id = ?
+      WHERE u.sponsor_id = $1
       ORDER BY u.id DESC
-    `).all(userId);
+    `, [userId]);
+    const directReferrals = directRes.rows;
 
     // For each direct referral, calculate team stats & commissions generated for logged-in user
-    const downlineTeam = directReferrals.map(ref => {
-      const subTeamCount = db.prepare('SELECT COUNT(*) AS count FROM users WHERE sponsor_id = ?').get(ref.id).count;
-      
-      const commEarned = db.prepare(`
-        SELECT COALESCE(SUM(c.amount), 0) AS total
+    const downlineTeam = [];
+    for (const ref of directReferrals) {
+      const subTeamRes = await db.query('SELECT COUNT(*)::int AS count FROM users WHERE sponsor_id = $1', [ref.id]);
+      const subTeamCount = subTeamRes.rows[0].count;
+
+      const commEarnedRes = await db.query(`
+        SELECT COALESCE(SUM(c.amount), 0)::bigint AS total
         FROM commissions c
         JOIN invoices i ON c.invoice_id = i.id
-        WHERE c.user_id = ? AND i.user_id = ?
-      `).get(userId, ref.id).total;
+        WHERE c.user_id = $1 AND i.user_id = $2
+      `, [userId, ref.id]);
+      const commEarned = commEarnedRes.rows[0].total;
 
-      return {
+      downlineTeam.push({
         id: ref.id,
         name: ref.name,
         mobile: ref.mobile,
@@ -473,8 +497,8 @@ router.get('/network', authenticatePortalUser, (req, res) => {
         wallet_balance: paiseToRupees(ref.wallet_balance),
         sub_referrals_count: subTeamCount,
         commission_generated_for_you: paiseToRupees(commEarned)
-      };
-    });
+      });
+    }
 
     // 3. Commission Rule Summary
     const rules = [

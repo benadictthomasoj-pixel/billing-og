@@ -30,7 +30,7 @@ const API = {
       });
       const data = await res.json();
       if (!res.ok || data.success === false) {
-        throw new Error(data.message || `Request failed with status ${res.status}`);
+        throw new Error(data.error || data.message || `Request failed with status ${res.status}`);
       }
       return data;
     } catch (err) {
@@ -43,6 +43,10 @@ const API = {
   getProducts(query = '') {
     const q = query ? `?q=${encodeURIComponent(query)}` : '';
     return this.request(`/api/products${q}`);
+  },
+
+  searchProducts(query) {
+    return this.request(`/api/v1/products/search?q=${encodeURIComponent(query)}`);
   },
 
   getProductBySku(sku) {
@@ -71,7 +75,7 @@ const API = {
   },
 
   deleteProduct(id) {
-    return this.request(`/api/products/${id}`, { method: 'DELETE' });
+    return this.request(`/api/v1/products/${id}`, { method: 'DELETE' });
   },
 
   // Customers

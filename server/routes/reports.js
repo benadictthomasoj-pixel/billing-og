@@ -2,60 +2,81 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 
-// GET /api/reports/dashboard - KPI overview
-router.get('/dashboard', (req, res) => {
+// GET /api/reports/dashboard or /api/v1/reports - KPI overview
+router.get(['/dashboard', '/'], async (req, res) => {
   try {
-    const today = new Date().toISOString().split('T')[0];
-
     // Today's summary
-    const todayStats = db.prepare(`
+    const todayStatsRes = await db.query(`
       SELECT 
-        COUNT(*) AS total_orders,
-        COALESCE(SUM(final_total), 0) AS today_sales,
-        COALESCE(SUM(net_profit), 0) AS today_profit,
-        COALESCE(SUM(dividend_pool), 0) AS today_dividend_pool,
-        COALESCE(SUM(wallet_deducted), 0) AS today_wallet_deducted
+        COUNT(*)::int AS total_orders,
+        COALESCE(SUM(final_total), 0)::bigint AS today_sales,
+        COALESCE(SUM(net_profit), 0)::bigint AS today_profit,
+        COALESCE(SUM(dividend_pool), 0)::bigint AS today_dividend_pool,
+        COALESCE(SUM(wallet_deducted), 0)::bigint AS today_wallet_deducted
       FROM invoices 
-      WHERE DATE(created_at) = DATE('now', 'localtime')
-    `).get();
+      WHERE DATE(created_at) = CURRENT_DATE
+    `);
+    const todayStats = todayStatsRes.rows[0] || {
+      total_orders: 0,
+      today_sales: 0,
+      today_profit: 0,
+      today_dividend_pool: 0,
+      today_wallet_deducted: 0
+    };
 
     // Lifetime summary
-    const totalStats = db.prepare(`
+    const totalStatsRes = await db.query(`
       SELECT 
-        COUNT(*) AS total_invoices,
-        COALESCE(SUM(final_total), 0) AS total_revenue,
-        COALESCE(SUM(net_profit), 0) AS total_profit,
-        COALESCE(SUM(dividend_pool), 0) AS total_dividend_distributed
+        COUNT(*)::int AS total_invoices,
+        COALESCE(SUM(final_total), 0)::bigint AS total_revenue,
+        COALESCE(SUM(net_profit), 0)::bigint AS total_profit,
+        COALESCE(SUM(dividend_pool), 0)::bigint AS total_dividend_distributed
       FROM invoices
-    `).get();
+    `);
+    const totalStats = totalStatsRes.rows[0] || {
+      total_invoices: 0,
+      total_revenue: 0,
+      total_profit: 0,
+      total_dividend_distributed: 0
+    };
 
     // Total active customers and aggregate wallet balance
-    const userStats = db.prepare(`
+    const userStatsRes = await db.query(`
       SELECT 
-        COUNT(*) AS customer_count,
-        COALESCE(SUM(wallet_balance), 0) AS total_wallet_liability
+        COUNT(*)::int AS customer_count,
+        COALESCE(SUM(wallet_balance), 0)::bigint AS total_wallet_liability
       FROM users
-    `).get();
+    `);
+    const userStats = userStatsRes.rows[0] || {
+      customer_count: 0,
+      total_wallet_liability: 0
+    };
 
     // Low stock products (< 10)
-    const lowStockProducts = db.prepare(`
+    const lowStockRes = await db.query(`
       SELECT id, name, sku, stock, selling_price 
       FROM products 
       WHERE stock <= 10 
       ORDER BY stock ASC
-    `).all();
+    `);
+    const lowStockProducts = lowStockRes.rows;
 
     // Total products count & total inventory value
-    const inventoryStats = db.prepare(`
+    const inventoryStatsRes = await db.query(`
       SELECT 
-        COUNT(*) AS total_products,
-        COALESCE(SUM(stock * purchase_price), 0) AS total_cost_value,
-        COALESCE(SUM(stock * selling_price), 0) AS total_retail_value
+        COUNT(*)::int AS total_products,
+        COALESCE(SUM(stock * purchase_price), 0)::bigint AS total_cost_value,
+        COALESCE(SUM(stock * selling_price), 0)::bigint AS total_retail_value
       FROM products
-    `).get();
+    `);
+    const inventoryStats = inventoryStatsRes.rows[0] || {
+      total_products: 0,
+      total_cost_value: 0,
+      total_retail_value: 0
+    };
 
     // Recent 10 invoices
-    const recentInvoices = db.prepare(`
+    const recentInvoicesRes = await db.query(`
       SELECT 
         i.id, i.invoice_no, i.final_total, i.net_profit, i.created_at,
         u.name AS customer_name, u.mobile AS customer_mobile
@@ -63,10 +84,17 @@ router.get('/dashboard', (req, res) => {
       JOIN users u ON i.user_id = u.id
       ORDER BY i.id DESC
       LIMIT 10
-    `).all();
+    `);
+    const recentInvoices = recentInvoicesRes.rows;
 
     res.json({
       success: true,
+      today: todayStats,
+      lifetime: totalStats,
+      users: userStats,
+      inventory: inventoryStats,
+      lowStock: lowStockProducts,
+      recentInvoices,
       data: {
         today: todayStats,
         lifetime: totalStats,
@@ -76,13 +104,14 @@ router.get('/dashboard', (req, res) => {
         recentInvoices
       }
     });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 
 // GET /api/reports/sales - sales report with date filter
-router.get('/sales', (req, res) => {
+router.get('/sales', async (req, res) => {
   try {
     const { from, to } = req.query;
     let query = `
@@ -96,47 +125,30 @@ router.get('/sales', (req, res) => {
     const params = [];
 
     if (from && to) {
-      query += ` WHERE DATE(i.created_at) BETWEEN DATE(?) AND DATE(?)`;
+      query += ` WHERE DATE(i.created_at) BETWEEN $1::date AND $2::date`;
       params.push(from, to);
     } else if (from) {
-      query += ` WHERE DATE(i.created_at) >= DATE(?)`;
+      query += ` WHERE DATE(i.created_at) >= $1::date`;
       params.push(from);
     } else if (to) {
-      query += ` WHERE DATE(i.created_at) <= DATE(?)`;
+      query += ` WHERE DATE(i.created_at) <= $1::date`;
       params.push(to);
     }
 
     query += ` ORDER BY i.id DESC`;
 
-    const invoices = db.prepare(query).all(...params);
-
-    const aggregates = invoices.reduce((acc, inv) => {
-      acc.subtotal += inv.subtotal;
-      acc.gst_total += inv.gst_total;
-      acc.final_total += inv.final_total;
-      acc.wallet_deducted += inv.wallet_deducted;
-      acc.net_profit += inv.net_profit;
-      acc.dividend_pool += inv.dividend_pool;
-      return acc;
-    }, {
-      subtotal: 0,
-      gst_total: 0,
-      final_total: 0,
-      wallet_deducted: 0,
-      net_profit: 0,
-      dividend_pool: 0
-    });
-
-    res.json({ success: true, count: invoices.length, aggregates, invoices });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    const result = await db.query(query, params);
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 
 // GET /api/reports/commissions - commission logs
-router.get('/commissions', (req, res) => {
+router.get('/commissions', async (req, res) => {
   try {
-    const commissions = db.prepare(`
+    const result = await db.query(`
       SELECT 
         c.id,
         c.invoice_id,
@@ -156,39 +168,48 @@ router.get('/commissions', (req, res) => {
       JOIN users cu ON i.user_id = cu.id
       ORDER BY c.id DESC
       LIMIT 200
-    `).all();
+    `);
 
-    const totalCommissions = commissions.reduce((sum, c) => sum + c.amount, 0);
-
-    res.json({ success: true, totalCommissions, count: commissions.length, commissions });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 
 // GET /api/reports/gst - GST slab breakdown
-router.get('/gst', (req, res) => {
+router.get('/gst', async (req, res) => {
   try {
-    const slabs = db.prepare(`
+    const result = await db.query(`
       SELECT 
         ii.gst_rate,
-        COUNT(ii.id) AS item_count,
-        SUM(ii.item_subtotal) AS taxable_amount,
-        SUM(ii.item_gst) AS total_gst_amount,
-        SUM(ii.item_gst) / 2 AS cgst_amount,
-        SUM(ii.item_gst) / 2 AS sgst_amount,
-        SUM(ii.item_total) AS total_with_gst
+        COUNT(ii.id)::int AS item_count,
+        SUM(ii.item_subtotal)::bigint AS taxable_amount,
+        SUM(ii.item_gst)::bigint AS total_gst_amount,
+        (SUM(ii.item_gst) / 2)::bigint AS cgst_amount,
+        (SUM(ii.item_gst) / 2)::bigint AS sgst_amount,
+        SUM(ii.item_total)::bigint AS total_with_gst
       FROM invoice_items ii
       GROUP BY ii.gst_rate
       ORDER BY ii.gst_rate ASC
-    `).all();
+    `);
 
-    const totalGst = slabs.reduce((sum, s) => sum + s.total_gst_amount, 0);
-    const totalTaxable = slabs.reduce((sum, s) => sum + s.taxable_amount, 0);
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
+  }
+});
 
-    res.json({ success: true, totalGst, totalTaxable, slabs });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+// GET /api/v1/reports/settings/storage - Live database storage metrics
+router.get('/settings/storage', async (req, res) => {
+  try {
+    const pool = db;
+    const result = await pool.query("SELECT pg_database_size(current_database()) AS used_bytes");
+    res.json({ used_bytes: parseInt(result.rows[0].used_bytes), limit_bytes: 524288000 });
+  } catch (err) {
+    console.error("Storage Query Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 

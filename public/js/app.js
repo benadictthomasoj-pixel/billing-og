@@ -38,6 +38,11 @@ window.App = {
   },
 
   switchTab(tabName) {
+    if (tabName === 'settings') {
+      this.openSettings();
+      return;
+    }
+
     this.currentTab = tabName;
 
     // Update sidebar navigation active state
@@ -79,6 +84,17 @@ window.App = {
     }
   },
 
+  openSettings() {
+    this.switchTab('reports');
+    // Switch to settings sub-tab in Reports
+    const settingsSubTab = document.querySelector('.report-subtab[data-tab="settings"]');
+    if (settingsSubTab) {
+      settingsSubTab.click();
+    } else if (window.Reports && Reports.openSettingsModal) {
+      Reports.openSettingsModal();
+    }
+  },
+
   refreshAllData() {
     Dashboard.loadStats();
     Inventory.loadProducts();
@@ -104,7 +120,38 @@ window.App = {
   }
 };
 
+// Theme Preferences Initialization on DOMContentLoaded
+function initTheme() {
+  const savedTheme = localStorage.getItem('theme') || 'dark';
+  if (savedTheme === 'light') {
+    document.body.classList.add('light-theme');
+  } else {
+    document.body.classList.remove('light-theme');
+  }
+
+  ['theme-select', 'theme-select-panel'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.value = savedTheme;
+      el.addEventListener('change', (e) => {
+        const choice = e.target.value;
+        if (choice === 'light') {
+          document.body.classList.add('light-theme');
+        } else {
+          document.body.classList.remove('light-theme');
+        }
+        localStorage.setItem('theme', choice);
+        ['theme-select', 'theme-select-panel'].forEach(otherId => {
+          const otherEl = document.getElementById(otherId);
+          if (otherEl) otherEl.value = choice;
+        });
+      });
+    }
+  });
+}
+
 // Initialize when DOM is ready
 document.addEventListener('DOMContentLoaded', () => {
+  initTheme();
   window.App.init();
 });

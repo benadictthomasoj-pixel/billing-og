@@ -10,8 +10,8 @@ const Dashboard = {
   async loadStats() {
     try {
       const res = await API.getDashboardStats();
-      const data = res.data;
-      if (!data) return;
+      const data = res.data || res;
+      if (!data || !data.today) return;
 
       // Today stats
       document.getElementById('dash-today-sales').textContent = API.formatINR(data.today.today_sales);

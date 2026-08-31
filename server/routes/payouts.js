@@ -7,7 +7,7 @@ function paiseToRupees(paise) {
 }
 
 // GET /api/v1/payouts - list all payout requests
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   try {
     const { status } = req.query;
     let query = `
@@ -22,55 +22,53 @@ router.get('/', (req, res) => {
     const params = [];
 
     if (status && status.trim()) {
-      query += ` WHERE p.status = ?`;
+      query += ` WHERE p.status = $1`;
       params.push(status.trim().toUpperCase());
     }
 
     query += ` ORDER BY p.id DESC`;
 
-    const rawPayouts = db.prepare(query).all(...params);
+    const result = await db.query(query, params);
+    res.json(result.rows);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
+  }
+});
 
-    const payouts = rawPayouts.map(p => ({
-      id: p.id,
-      user_id: p.user_id,
-      customer_name: p.customer_name,
-      customer_mobile: p.customer_mobile,
-      requested_amount: paiseToRupees(p.requested_amount),
-      service_fee: paiseToRupees(p.service_fee),
-      net_transfer_amount: paiseToRupees(p.net_transfer_amount),
-      payout_method: p.payout_method,
-      payout_address: p.payout_address,
-      status: p.status,
-      transaction_ref: p.transaction_ref,
-      created_at: p.created_at,
-      processed_at: p.processed_at,
-      customer_current_wallet: paiseToRupees(p.current_wallet_balance)
-    }));
-
-    const pendingCount = payouts.filter(p => p.status === 'PENDING').length;
-    const totalPendingAmount = payouts
-      .filter(p => p.status === 'PENDING')
-      .reduce((sum, p) => sum + p.net_transfer_amount, 0);
-
-    res.json({
-      success: true,
-      count: payouts.length,
-      pending_count: pendingCount,
-      total_pending_transfer: Number(totalPendingAmount.toFixed(2)),
-      payouts
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+// GET /api/v1/payouts/:id - lookup single payout request
+router.get('/:id', async (req, res) => {
+  try {
+    const payoutId = req.params.id;
+    const result = await db.query(`
+      SELECT 
+        p.*,
+        u.name AS customer_name,
+        u.mobile AS customer_mobile,
+        u.wallet_balance AS current_wallet_balance
+      FROM payouts p
+      JOIN users u ON p.user_id = u.id
+      WHERE p.id = $1
+    `, [payoutId]);
+    const payout = result.rows[0];
+    if (!payout) {
+      return res.status(404).json({ success: false, error: 'Payout request not found.', message: 'Payout request not found.' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });
 
 // POST /api/v1/payouts/:id/complete - Mark payout as PAID / COMPLETED
-router.post('/:id/complete', (req, res) => {
+router.post('/:id/complete', async (req, res) => {
   try {
     const payoutId = req.params.id;
     const { transaction_ref } = req.body;
 
-    const payout = db.prepare('SELECT * FROM payouts WHERE id = ?').get(payoutId);
+    const payoutRes = await db.query('SELECT * FROM payouts WHERE id = $1', [payoutId]);
+    const payout = payoutRes.rows[0];
     if (!payout) {
       return res.status(404).json({ success: false, message: 'Payout request not found.' });
     }
@@ -84,16 +82,17 @@ router.post('/:id/complete', (req, res) => {
 
     const ref = transaction_ref ? transaction_ref.trim() : `UPI-MANUAL-${Date.now().toString().slice(-6)}`;
 
-    db.prepare(`
+    await db.query(`
       UPDATE payouts 
-      SET status = 'COMPLETED', transaction_ref = ?, processed_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(ref, payoutId);
+      SET status = 'COMPLETED', transaction_ref = $1, processed_at = CURRENT_TIMESTAMP
+      WHERE id = $2
+    `, [ref, payoutId]);
 
-    const updated = db.prepare(`
+    const updatedRes = await db.query(`
       SELECT p.*, u.name as customer_name, u.mobile as customer_mobile
-      FROM payouts p JOIN users u ON p.user_id = u.id WHERE p.id = ?
-    `).get(payoutId);
+      FROM payouts p JOIN users u ON p.user_id = u.id WHERE p.id = $1
+    `, [payoutId]);
+    const updated = updatedRes.rows[0];
 
     res.json({
       success: true,
@@ -106,58 +105,67 @@ router.post('/:id/complete', (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error("Route Error:", error);
+    res.status(500).json({ success: false, error: error.message, message: error.message });
   }
 });
 
 // POST /api/v1/payouts/:id/reject - Reject & Refund wallet balance
-router.post('/:id/reject', (req, res) => {
+router.post('/:id/reject', async (req, res) => {
+  const client = await db.getClient();
   try {
     const payoutId = req.params.id;
     const { reason } = req.body;
 
-    const executeReject = db.transaction(() => {
-      const payout = db.prepare('SELECT * FROM payouts WHERE id = ?').get(payoutId);
-      if (!payout) {
-        throw new Error('Payout request not found.');
-      }
+    await client.query('BEGIN');
 
-      if (payout.status !== 'PENDING') {
-        throw new Error(`Payout is already marked as ${payout.status}.`);
-      }
+    const payoutRes = await client.query('SELECT * FROM payouts WHERE id = $1', [payoutId]);
+    const payout = payoutRes.rows[0];
+    if (!payout) {
+      throw new Error('Payout request not found.');
+    }
 
-      // 1. Update payout status
-      db.prepare(`
-        UPDATE payouts 
-        SET status = 'REJECTED', transaction_ref = ?, processed_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(reason ? `REJECTED: ${reason.trim()}` : 'REJECTED_BY_ADMIN', payoutId);
+    if (payout.status !== 'PENDING') {
+      throw new Error(`Payout is already marked as ${payout.status}.`);
+    }
 
-      // 2. Refund requested_amount to user wallet
-      db.prepare(`
-        UPDATE users 
-        SET wallet_balance = wallet_balance + ?
-        WHERE id = ?
-      `).run(payout.requested_amount, payout.user_id);
+    // 1. Update payout status
+    await client.query(`
+      UPDATE payouts 
+      SET status = 'REJECTED', transaction_ref = $1, processed_at = CURRENT_TIMESTAMP
+      WHERE id = $2
+    `, [reason ? `REJECTED: ${reason.trim()}` : 'REJECTED_BY_ADMIN', payoutId]);
 
-      const updatedUser = db.prepare('SELECT wallet_balance FROM users WHERE id = ?').get(payout.user_id);
+    // 2. Refund requested_amount to user wallet
+    await client.query(`
+      UPDATE users 
+      SET wallet_balance = wallet_balance + $1
+      WHERE id = $2
+    `, [payout.requested_amount, payout.user_id]);
 
-      return {
-        payoutId,
-        refunded_amount: paiseToRupees(payout.requested_amount),
-        user_new_wallet: paiseToRupees(updatedUser.wallet_balance)
-      };
-    });
+    const updatedUserRes = await client.query('SELECT wallet_balance FROM users WHERE id = $1', [payout.user_id]);
+    const updatedUser = updatedUserRes.rows[0];
 
-    const result = executeReject();
+    await client.query('COMMIT');
+
+    const refunded_amount = paiseToRupees(payout.requested_amount);
+    const user_new_wallet = paiseToRupees(updatedUser.wallet_balance);
 
     res.json({
       success: true,
-      message: `Payout #${payoutId} rejected and ₹${result.refunded_amount.toFixed(2)} refunded to customer wallet.`,
-      result
+      message: `Payout #${payoutId} rejected and ₹${refunded_amount.toFixed(2)} refunded to customer wallet.`,
+      result: {
+        payoutId,
+        refunded_amount,
+        user_new_wallet
+      }
     });
   } catch (error) {
-    res.status(400).json({ success: false, message: error.message });
+    console.error("Route Error:", error);
+    await client.query('ROLLBACK');
+    res.status(400).json({ success: false, error: error.message, message: error.message });
+  } finally {
+    client.release();
   }
 });
 

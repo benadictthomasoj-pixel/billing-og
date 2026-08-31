@@ -29,7 +29,7 @@ function getTimestamp() {
 }
 
 /**
- * Generates full JSON dump of all SQLite database tables for cloud migrations.
+ * Generates full JSON dump of all database tables for cloud backups / migrations.
  * @returns {Promise<{ filename: string, filepath: string, sizeBytes: number, counts: object }>}
  */
 async function generateJsonDump() {
@@ -37,16 +37,16 @@ async function generateJsonDump() {
   const filename = `database_dump_${timestamp}.json`;
   const filepath = path.join(BACKUP_DIR, filename);
 
-  const users = db.prepare('SELECT * FROM users ORDER BY id ASC').all();
-  const products = db.prepare('SELECT * FROM products ORDER BY id ASC').all();
-  const invoices = db.prepare('SELECT * FROM invoices ORDER BY id ASC').all();
-  const invoice_items = db.prepare('SELECT * FROM invoice_items ORDER BY id ASC').all();
-  const commissions = db.prepare('SELECT * FROM commissions ORDER BY id ASC').all();
+  const users = (await db.query('SELECT * FROM users ORDER BY id ASC')).rows;
+  const products = (await db.query('SELECT * FROM products ORDER BY id ASC')).rows;
+  const invoices = (await db.query('SELECT * FROM invoices ORDER BY id ASC')).rows;
+  const invoice_items = (await db.query('SELECT * FROM invoice_items ORDER BY id ASC')).rows;
+  const commissions = (await db.query('SELECT * FROM commissions ORDER BY id ASC')).rows;
 
   const dumpPayload = {
     metadata: {
       app_name: 'Retail POS & 5-Gen MLM Engine',
-      database_name: 'pos_store.db',
+      database_type: 'PostgreSQL',
       export_timestamp: new Date().toISOString(),
       currency_storage_unit: 'paise_integer',
       total_tables: 5,
@@ -127,7 +127,7 @@ async function generateExcelReport() {
     { header: '35% Dividend Pool (₹)', key: 'dividend_pool', width: 22, style: { numFmt: currencyFormat } }
   ];
 
-  const invoices = db.prepare(`
+  const invRes = await db.query(`
     SELECT 
       i.*,
       u.name AS customer_name,
@@ -135,7 +135,8 @@ async function generateExcelReport() {
     FROM invoices i
     JOIN users u ON i.user_id = u.id
     ORDER BY i.id DESC
-  `).all();
+  `);
+  const invoices = invRes.rows;
 
   invoices.forEach(inv => {
     invoiceSheet.addRow({
@@ -171,7 +172,9 @@ async function generateExcelReport() {
     { header: 'Unit Margin (₹)', key: 'unit_margin', width: 16, style: { numFmt: currencyFormat } }
   ];
 
-  const products = db.prepare('SELECT * FROM products ORDER BY name ASC').all();
+  const prodRes = await db.query('SELECT * FROM products ORDER BY name ASC');
+  const products = prodRes.rows;
+
   products.forEach(p => {
     const margin = p.selling_price - p.purchase_price;
     inventorySheet.addRow({
@@ -207,7 +210,7 @@ async function generateExcelReport() {
     { header: 'Timestamp', key: 'created_at', width: 22 }
   ];
 
-  const commissions = db.prepare(`
+  const commRes = await db.query(`
     SELECT 
       c.*,
       i.invoice_no,
@@ -220,7 +223,8 @@ async function generateExcelReport() {
     JOIN users u ON c.user_id = u.id
     JOIN users cu ON i.user_id = cu.id
     ORDER BY c.id DESC
-  `).all();
+  `);
+  const commissions = commRes.rows;
 
   commissions.forEach(c => {
     const tier = c.generation_level === 0 ? 'Customer Cashback (30%)' : `Gen ${c.generation_level} Upline (${c.percentage}%)`;
@@ -255,7 +259,7 @@ async function generateExcelReport() {
     { header: 'Registration Date', key: 'created_at', width: 22 }
   ];
 
-  const customers = db.prepare(`
+  const custRes = await db.query(`
     SELECT 
       u.*,
       s.name AS sponsor_name,
@@ -263,7 +267,8 @@ async function generateExcelReport() {
     FROM users u
     LEFT JOIN users s ON u.sponsor_id = s.id
     ORDER BY u.id ASC
-  `).all();
+  `);
+  const customers = custRes.rows;
 
   customers.forEach(cust => {
     customerSheet.addRow({
@@ -338,7 +343,7 @@ function initAutomatedBackups() {
       const excelRes = await generateExcelReport();
       console.log(`[Auto-Backup] Success: Created ${jsonRes.filename} and ${excelRes.filename}`);
     } catch (err) {
-      console.error('[Auto-Backup] Error during automated backup:', err);
+      console.error('[Auto-Backup] Error during automated backup:', err.message);
     }
   });
 

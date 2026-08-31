@@ -9,10 +9,46 @@ const POS = {
   redeemWallet: false,
   extraDiscount: 0, // In Rupees
   customerSearchTimeout: null,
+  customerActiveIndex: -1,
+  productActiveIndex: -1,
 
   init() {
     this.bindEvents();
     this.renderCart();
+  },
+
+  highlightDropdownItem(items, activeIndex) {
+    if (!items || items.length === 0) return;
+    items.forEach((item, idx) => {
+      if (idx === activeIndex) {
+        item.classList.add('active', 'bg-gray-700');
+        if (typeof item.scrollIntoView === 'function') {
+          item.scrollIntoView({ block: 'nearest' });
+        }
+      } else {
+        item.classList.remove('active', 'bg-gray-700');
+      }
+    });
+  },
+
+  focusProductSearch() {
+    setTimeout(() => {
+      const pi = document.getElementById('pos-product-search');
+      if (pi) {
+        pi.focus();
+        pi.select();
+      }
+    }, 50);
+  },
+
+  focusCartQuantity(productId) {
+    setTimeout(() => {
+      const qtyInput = document.querySelector(`.pos-cart-qty-input[data-product-id="${productId}"]`);
+      if (qtyInput) {
+        qtyInput.focus();
+        qtyInput.select();
+      }
+    }, 50);
   },
 
   bindEvents() {
@@ -31,12 +67,33 @@ const POS = {
         clearTimeout(this.customerSearchTimeout);
         this.customerSearchTimeout = setTimeout(() => {
           this.handleCustomerSearchInput(val);
-        }, 200);
+        }, 150);
       });
+
       customerInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+        const dropdown = document.getElementById('pos-customer-suggestions');
+        const isDropdownOpen = dropdown && !dropdown.classList.contains('hidden') && dropdown.style.display !== 'none';
+        const items = dropdown ? Array.from(dropdown.querySelectorAll('.autocomplete-item')) : [];
+
+        if (e.key === 'ArrowDown') {
+          if (isDropdownOpen && items.length > 0) {
+            e.preventDefault();
+            this.customerActiveIndex = (this.customerActiveIndex + 1) % items.length;
+            this.highlightDropdownItem(items, this.customerActiveIndex);
+          }
+        } else if (e.key === 'ArrowUp') {
+          if (isDropdownOpen && items.length > 0) {
+            e.preventDefault();
+            this.customerActiveIndex = this.customerActiveIndex <= 0 ? items.length - 1 : this.customerActiveIndex - 1;
+            this.highlightDropdownItem(items, this.customerActiveIndex);
+          }
+        } else if (e.key === 'Enter') {
           e.preventDefault();
-          this.handleCustomerSearchEnter(customerInput.value.trim());
+          if (isDropdownOpen && items.length > 0 && this.customerActiveIndex >= 0 && this.customerActiveIndex < items.length) {
+            items[this.customerActiveIndex].click();
+          } else {
+            this.handleCustomerSearchEnter(customerInput.value.trim());
+          }
         } else if (e.key === 'Escape') {
           this.hideCustomerSuggestions();
         }
@@ -70,9 +127,29 @@ const POS = {
       });
 
       productInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+        const dropdown = document.getElementById('pos-product-suggestions');
+        const isDropdownOpen = dropdown && dropdown.style.display !== 'none' && !dropdown.classList.contains('hidden');
+        const items = dropdown ? Array.from(dropdown.querySelectorAll('.suggestion-item')) : [];
+
+        if (e.key === 'ArrowDown') {
+          if (isDropdownOpen && items.length > 0) {
+            e.preventDefault();
+            this.productActiveIndex = (this.productActiveIndex + 1) % items.length;
+            this.highlightDropdownItem(items, this.productActiveIndex);
+          }
+        } else if (e.key === 'ArrowUp') {
+          if (isDropdownOpen && items.length > 0) {
+            e.preventDefault();
+            this.productActiveIndex = this.productActiveIndex <= 0 ? items.length - 1 : this.productActiveIndex - 1;
+            this.highlightDropdownItem(items, this.productActiveIndex);
+          }
+        } else if (e.key === 'Enter') {
           e.preventDefault();
-          this.handleProductSearchEnter(productInput.value.trim());
+          if (isDropdownOpen && items.length > 0 && this.productActiveIndex >= 0 && this.productActiveIndex < items.length) {
+            items[this.productActiveIndex].click();
+          } else {
+            this.handleProductSearchEnter(productInput.value.trim());
+          }
         } else if (e.key === 'Escape') {
           this.hideProductSuggestions();
         }
@@ -148,7 +225,8 @@ const POS = {
 
     try {
       const res = await API.searchCustomers(val);
-      const list = res.customers || [];
+      const list = Array.isArray(res) ? res : (res.customers || []);
+      this.customerActiveIndex = -1;
 
       if (list.length === 0) {
         suggestionsEl.innerHTML = `
@@ -160,11 +238,12 @@ const POS = {
           </div>
         `;
         suggestionsEl.classList.remove('hidden');
+        suggestionsEl.style.display = 'block';
         return;
       }
 
-      suggestionsEl.innerHTML = list.map(c => `
-        <div class="autocomplete-item" onclick="POS.selectCustomerById(${c.id})">
+      suggestionsEl.innerHTML = list.map((c, idx) => `
+        <div class="autocomplete-item" data-index="${idx}" onclick="POS.selectCustomerById(${c.id})">
           <div class="flex items-center gap-3">
             <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs flex-shrink-0">
               <i class="fa-solid fa-user"></i>
@@ -172,20 +251,21 @@ const POS = {
             <div>
               <div class="font-bold text-white text-xs">${c.name}</div>
               <div class="text-[11px] font-mono text-slate-400 mt-0.5">
-                <i class="fa-solid fa-phone text-[10px] mr-1 text-slate-500"></i>${c.masked_mobile}
+                <i class="fa-solid fa-phone text-[10px] mr-1 text-slate-500"></i>${c.masked_mobile || c.mobile}
               </div>
             </div>
           </div>
           <div class="text-right flex-shrink-0">
             <span class="badge-offline" style="background: rgba(16, 185, 129, 0.18); color: #34d399; font-family: monospace; font-size: 11px; font-weight: 700; border-color: rgba(16, 185, 129, 0.4);">
-              Wallet: ₹${c.wallet_balance_rupees.toFixed(2)}
+              Wallet: ₹${((c.wallet_balance || 0) / 100).toFixed(2)}
             </span>
-            <div class="text-[10px] text-slate-400 mt-0.5">Sponsor: ${c.sponsor_name}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Sponsor: ${c.sponsor_name || 'None'}</div>
           </div>
         </div>
       `).join('');
 
       suggestionsEl.classList.remove('hidden');
+      suggestionsEl.style.display = 'block';
     } catch (err) {
       console.error('Customer search failed:', err);
     }
@@ -193,15 +273,20 @@ const POS = {
 
   hideCustomerSuggestions() {
     const el = document.getElementById('pos-customer-suggestions');
-    if (el) el.classList.add('hidden');
+    if (el) {
+      el.classList.add('hidden');
+      el.style.display = 'none';
+    }
+    this.customerActiveIndex = -1;
   },
 
   async handleCustomerSearchEnter(val) {
     if (!val) return;
     try {
       const res = await API.searchCustomers(val);
-      if (res.customers && res.customers.length > 0) {
-        this.selectCustomerById(res.customers[0].id);
+      const list = Array.isArray(res) ? res : (res.customers || []);
+      if (list.length > 0) {
+        this.selectCustomerById(list[0].id);
       } else {
         this.promptCustomerRegistration(val);
       }
@@ -213,7 +298,8 @@ const POS = {
   async selectCustomerById(id) {
     try {
       const res = await API.getCustomers();
-      const c = (res.customers || []).find(item => item.id === id);
+      const customers = Array.isArray(res) ? res : (res.customers || []);
+      const c = customers.find(item => item.id === id);
       if (c) {
         this.setCustomer(c);
         const searchInput = document.getElementById('pos-customer-search');
@@ -224,9 +310,8 @@ const POS = {
         this.hideCustomerSuggestions();
         this.showToast(`Customer "${c.name}" loaded!`, 'success');
 
-        // Focus product search box
-        const pi = document.getElementById('pos-product-search');
-        if (pi) pi.focus();
+        // Immediately set focus back to Product Search input
+        this.focusProductSearch();
       }
     } catch (e) {
       console.error(e);
@@ -327,8 +412,9 @@ const POS = {
     if (!val) return;
     try {
       const res = await API.getProductBySku(val);
-      if (res.product) {
-        this.addToCart(res.product);
+      const product = Array.isArray(res) ? res[0] : (res.product || res);
+      if (product) {
+        this.addToCart(product, true);
         const pi = document.getElementById('pos-product-search');
         if (pi) pi.value = '';
         this.hideProductSuggestions();
@@ -339,9 +425,10 @@ const POS = {
     }
 
     try {
-      const res = await API.getProducts(val);
-      if (res.products && res.products.length > 0) {
-        this.addToCart(res.products[0]);
+      const res = await API.searchProducts(val);
+      const list = Array.isArray(res) ? res : (res.products || []);
+      if (list.length > 0) {
+        this.addToCart(list[0], true);
         const pi = document.getElementById('pos-product-search');
         if (pi) pi.value = '';
         this.hideProductSuggestions();
@@ -357,16 +444,18 @@ const POS = {
     const suggestionsEl = document.getElementById('pos-product-suggestions');
     if (!suggestionsEl) return;
 
-    if (!val || val.length < 2) {
+    if (!val || val.length < 1) {
       this.hideProductSuggestions();
       return;
     }
 
     try {
-      const res = await API.getProducts(val);
-      if (res.products && res.products.length > 0) {
-        suggestionsEl.innerHTML = res.products.map(p => `
-          <div class="suggestion-item" onclick="POS.selectSuggestedProduct(${p.id})">
+      const res = await API.searchProducts(val);
+      const list = Array.isArray(res) ? res : (res.products || []);
+      if (list.length > 0) {
+        this.productActiveIndex = -1;
+        suggestionsEl.innerHTML = list.map((p, idx) => `
+          <div class="suggestion-item" data-index="${idx}" onclick="POS.selectSuggestedProduct(${p.id})">
             <div>
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <strong style="color: #fff; font-size: 13px;">${p.name}</strong>
@@ -387,6 +476,7 @@ const POS = {
             </div>
           </div>
         `).join('');
+        suggestionsEl.classList.remove('hidden');
         suggestionsEl.style.display = 'block';
       } else {
         this.hideProductSuggestions();
@@ -398,15 +488,19 @@ const POS = {
 
   hideProductSuggestions() {
     const suggestionsEl = document.getElementById('pos-product-suggestions');
-    if (suggestionsEl) suggestionsEl.style.display = 'none';
+    if (suggestionsEl) {
+      suggestionsEl.style.display = 'none';
+      suggestionsEl.classList.add('hidden');
+    }
+    this.productActiveIndex = -1;
   },
 
   async selectSuggestedProduct(id) {
     try {
       const res = await API.getProducts();
-      const p = res.products.find(item => item.id === id);
+      const p = (res.products || []).find(item => item.id === id);
       if (p) {
-        this.addToCart(p);
+        this.addToCart(p, true);
         const pi = document.getElementById('pos-product-search');
         if (pi) pi.value = '';
         this.hideProductSuggestions();
@@ -420,7 +514,7 @@ const POS = {
     try {
       const res = await API.getProductBySku(code);
       if (res.product) {
-        this.addToCart(res.product);
+        this.addToCart(res.product, true);
         this.showToast(`Scanned: ${res.product.name}`, 'success');
       }
     } catch (err) {
@@ -432,7 +526,7 @@ const POS = {
   // CART OPERATIONS
   // =========================================================================
 
-  addToCart(product) {
+  addToCart(product, shouldFocus = true) {
     if (product.stock <= 0) {
       this.showToast(`"${product.name}" is OUT OF STOCK!`, 'error');
       return;
@@ -453,6 +547,9 @@ const POS = {
     }
 
     this.renderCart();
+    if (shouldFocus) {
+      this.focusCartQuantity(product.id);
+    }
   },
 
   updateQuantity(productId, delta) {
@@ -549,9 +646,10 @@ const POS = {
               <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="POS.updateQuantity(${item.product.id}, -1)">
                 <i class="fa-solid fa-minus"></i>
               </button>
-              <input type="number" class="form-input mono" style="width: 55px; text-align: center; padding: 4px;" 
+              <input type="number" class="form-input mono pos-cart-qty-input" data-product-id="${item.product.id}" style="width: 55px; text-align: center; padding: 4px;" 
                 value="${item.quantity}" min="1" max="${item.product.stock}" 
-                onchange="POS.setQuantity(${item.product.id}, this.value)">
+                onchange="POS.setQuantity(${item.product.id}, this.value)"
+                onkeydown="if(event.key==='Enter'){ event.preventDefault(); POS.focusProductSearch(); }">
               <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="POS.updateQuantity(${item.product.id}, 1)">
                 <i class="fa-solid fa-plus"></i>
               </button>

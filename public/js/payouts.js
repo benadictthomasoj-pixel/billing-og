@@ -31,16 +31,24 @@ const Payouts = {
   async loadPayouts() {
     try {
       const res = await API.getPayouts(this.currentFilter === 'ALL' ? '' : this.currentFilter);
-      this.payouts = res.payouts || [];
+      this.payouts = Array.isArray(res) ? res : (res.payouts || []);
 
       // Update KPI Badges
       const pendingCountEl = document.getElementById('payouts-pending-count');
       const pendingAmtEl = document.getElementById('payouts-pending-amount');
       const totalCountEl = document.getElementById('payouts-total-count');
 
-      if (pendingCountEl) pendingCountEl.textContent = res.pending_count;
-      if (pendingAmtEl) pendingAmtEl.textContent = `₹${res.total_pending_transfer.toFixed(2)}`;
-      if (totalCountEl) totalCountEl.textContent = `${res.count} Requests`;
+      const pending = this.payouts.filter(p => p.status === 'PENDING');
+      const pendingCount = res.pending_count !== undefined ? res.pending_count : pending.length;
+      const totalPendingAmount = res.total_pending_transfer !== undefined ? res.total_pending_transfer : pending.reduce((sum, p) => {
+        const amt = Number(p.net_transfer_amount) || 0;
+        return sum + (amt > 100 && Number.isInteger(amt) ? amt / 100 : amt);
+      }, 0);
+      const totalCount = res.count !== undefined ? res.count : this.payouts.length;
+
+      if (pendingCountEl) pendingCountEl.textContent = pendingCount;
+      if (pendingAmtEl) pendingAmtEl.textContent = `₹${totalPendingAmount.toFixed(2)}`;
+      if (totalCountEl) totalCountEl.textContent = `${totalCount} Requests`;
 
       this.renderTable(this.payouts);
     } catch (err) {
@@ -68,6 +76,10 @@ const Payouts = {
       const isPending = p.status === 'PENDING';
       const isCompleted = p.status === 'COMPLETED';
 
+      const reqAmt = Number(p.requested_amount) > 100 && Number.isInteger(p.requested_amount) ? p.requested_amount / 100 : Number(p.requested_amount || 0);
+      const feeAmt = Number(p.service_fee) > 100 && Number.isInteger(p.service_fee) ? p.service_fee / 100 : Number(p.service_fee || 0);
+      const netAmt = Number(p.net_transfer_amount) > 100 && Number.isInteger(p.net_transfer_amount) ? p.net_transfer_amount / 100 : Number(p.net_transfer_amount || 0);
+
       let statusBadge = '';
       if (isPending) {
         statusBadge = `<span class="badge-offline" style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border-color: rgba(245, 158, 11, 0.4);"><i class="fa-solid fa-clock mr-1"></i> PENDING</span>`;
@@ -94,9 +106,9 @@ const Payouts = {
               </button>
             </div>
           </td>
-          <td class="mono font-semibold" style="color: #94a3b8;">₹${p.requested_amount.toFixed(2)}</td>
-          <td class="mono" style="color: #fbbf24;">₹${p.service_fee.toFixed(2)}</td>
-          <td class="mono font-extrabold text-base" style="color: #34d399;">₹${p.net_transfer_amount.toFixed(2)}</td>
+          <td class="mono font-semibold" style="color: #94a3b8;">₹${reqAmt.toFixed(2)}</td>
+          <td class="mono" style="color: #fbbf24;">₹${feeAmt.toFixed(2)}</td>
+          <td class="mono font-extrabold text-base" style="color: #34d399;">₹${netAmt.toFixed(2)}</td>
           <td>${statusBadge}</td>
           <td style="color: #64748b; font-size: 11px;">${new Date(p.created_at).toLocaleString('en-IN')}</td>
           <td>

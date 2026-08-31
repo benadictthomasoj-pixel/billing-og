@@ -50,14 +50,18 @@
         <i class="fa-solid fa-file-invoice-dollar"></i>
         <span>Reports</span>
       </li>
+      <li class="nav-item" data-tab="settings" id="sidebar-nav-settings" onclick="App.openSettings()">
+        <i class="fa-solid fa-gear text-blue-400"></i>
+        <span>Settings</span>
+      </li>
     </ul>
 
     <div class="sidebar-footer">
       <div class="flex items-center justify-between mb-2">
         <span class="text-xs text-slate-400">Database Engine</span>
-        <span class="text-xs font-bold text-emerald-400 font-mono">SQLite (WAL)</span>
+        <span class="text-xs font-bold text-emerald-400 font-mono">Supabase PG</span>
       </div>
-      <div class="text-[11px] text-slate-500">Zero Latency Offline POS v1.0</div>
+      <div class="text-[11px] text-slate-500">Live Cloud Database</div>
     </div>
   </aside>
 
@@ -65,15 +69,7 @@
   <main id="main-container">
     <!-- Top Bar -->
     <header class="topbar">
-      <div class="flex items-center gap-3">
-        <div class="badge-offline">
-          <span class="pulse-dot"></span>
-          <span>OFFLINE-FIRST ACTIVE</span>
-        </div>
-        <div id="scanner-indicator" class="scanner-status">
-          <i class="fa-solid fa-barcode text-emerald-400"></i> Scanner Ready
-        </div>
-      </div>
+      <div class="flex items-center gap-3"></div>
 
       <div class="flex items-center gap-4 text-sm">
         <div class="text-slate-400 font-mono text-xs flex items-center gap-2">
@@ -87,6 +83,11 @@
           </div>
           <span class="font-medium text-slate-300 text-xs">Terminal #1</span>
         </div>
+        <div class="h-4 w-[1px] bg-slate-700"></div>
+        <button id="topbar-settings-btn" class="btn btn-secondary text-xs flex items-center gap-1.5 py-1 px-3 rounded-lg" onclick="App.openSettings()" title="Settings">
+          <i class="fa-solid fa-gear text-blue-400"></i>
+          <span>Settings</span>
+        </button>
       </div>
     </header>
 
@@ -96,16 +97,16 @@
         <!-- Left Section: Search & Cart -->
         <div class="pos-left">
           <!-- Customer Selection Bar -->
-          <div class="glass-panel p-3 rounded-xl flex items-center justify-between gap-3 relative z-30">
+          <div class="glass-panel p-3 rounded-xl flex items-center justify-between gap-3 relative z-40">
             <div class="flex items-center gap-3 flex-1 min-w-0">
-              <div class="relative flex-1 min-w-[260px] max-w-md">
+              <div class="relative flex-1 min-w-[260px] max-w-md" style="position: relative;">
                 <i class="fa-solid fa-user-tag absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs z-10 pointer-events-none"></i>
                 <input type="text" id="pos-customer-search" class="form-input pl-9 pr-8 text-sm w-full font-medium" placeholder="Search Customer Name / Mobile (F2)..." autocomplete="off">
                 <button type="button" id="pos-customer-clear-btn" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs hidden transition" onclick="POS.clearCustomer()" title="Reset to Walk-in">
                   <i class="fa-solid fa-circle-xmark"></i>
                 </button>
                 <!-- Live Customer Suggestions Dropdown -->
-                <div id="pos-customer-suggestions" class="autocomplete-dropdown hidden"></div>
+                <div id="pos-customer-suggestions" class="autocomplete-dropdown absolute left-0 right-0 top-full mt-1 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-50 max-h-72 overflow-y-auto hidden" style="position: absolute; z-index: 50; background-color: #0f172a; box-shadow: 0 20px 45px rgba(0, 0, 0, 0.85);"></div>
               </div>
               <button class="btn btn-secondary text-xs flex-shrink-0" onclick="POS.promptCustomerRegistration()">
                 <i class="fa-solid fa-user-plus"></i> + New Customer
@@ -147,7 +148,7 @@
                 <i class="fa-solid fa-barcode text-lg"></i>
               </div>
               <div class="flex-1 relative">
-                <input type="text" id="pos-product-search" class="form-input text-base pl-4 pr-12 font-medium" placeholder="Scan Barcode or Type Product Name / SKU...">
+                <input type="text" id="pos-product-search" class="form-input text-base pl-4 pr-12 font-medium" placeholder="Enter the name of the product">
                 <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono bg-slate-800 text-slate-400 border border-slate-700 px-1.5 py-0.5 rounded">
                   AUTO-SCAN
                 </span>
@@ -492,6 +493,9 @@
         <button class="btn btn-secondary report-subtab" data-tab="export">
           <i class="fa-solid fa-file-arrow-down text-emerald-400"></i> Data Export & Backups
         </button>
+        <button class="btn btn-secondary report-subtab" data-tab="settings" id="reports-settings-tab">
+          <i class="fa-solid fa-gear text-blue-400"></i> ⚙️ Settings & Storage
+        </button>
       </div>
 
       <!-- Panel 1: Sales Invoices -->
@@ -504,6 +508,9 @@
             <input type="date" id="report-sales-to" class="form-input text-xs w-36">
             <button id="report-sales-filter-btn" class="btn btn-secondary text-xs">
               <i class="fa-solid fa-filter"></i> Filter
+            </button>
+            <button id="reports-settings-btn" class="btn btn-secondary text-xs flex items-center gap-1">
+              ⚙️ Settings
             </button>
           </div>
 
@@ -668,6 +675,106 @@
           </table>
         </div>
       </div>
+
+      <!-- Panel 5: Settings & Storage Sub-View -->
+      <div id="report-panel-settings" class="report-content-panel flex-1 flex flex-col gap-6" style="display: none;">
+        <div class="glass-card p-6 max-w-2xl flex flex-col gap-6 rounded-2xl border border-slate-800">
+          <div class="border-b border-slate-800 pb-4">
+            <h3 class="font-bold text-lg text-white flex items-center gap-2">
+              <i class="fa-solid fa-gear text-blue-400"></i> System Settings & Storage Quota
+            </h3>
+            <p class="text-xs text-slate-400 mt-1">Configure UI appearance and monitor live Supabase cloud database storage</p>
+          </div>
+
+          <!-- Section 1: Theme Preferences -->
+          <div class="flex flex-col gap-2">
+            <label for="theme-select-panel" class="form-label text-xs font-semibold text-slate-300 flex items-center gap-2">
+              <i class="fa-solid fa-circle-half-stroke text-blue-400"></i> Theme Preferences
+            </label>
+            <select id="theme-select-panel" class="form-input text-sm max-w-xs">
+              <option value="dark">Dark Mode</option>
+              <option value="light">Light Mode</option>
+            </select>
+            <p class="text-[11px] text-slate-500">Toggle between Sleek Dark glassmorphism and Clean Light mode.</p>
+          </div>
+
+          <!-- Section 2: Database Storage -->
+          <div class="flex flex-col gap-3 pt-4 border-t border-slate-800/80">
+            <div class="flex items-center justify-between">
+              <label class="form-label text-xs font-semibold text-slate-300 mb-0 flex items-center gap-2">
+                <i class="fa-solid fa-database text-cyan-400"></i> Database Storage (Supabase PostgreSQL)
+              </label>
+              <span id="storage-text-label-panel" class="text-xs font-mono text-cyan-400 font-bold">0.00 MB / 500 MB Used</span>
+            </div>
+            <div class="w-full bg-slate-900 rounded-lg p-2 border border-slate-800">
+              <progress id="storage-progress-panel" max="100" value="0" class="w-full h-4 rounded overflow-hidden"></progress>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span>Free Tier Quota</span>
+              <span>500 MB Allocated Limit</span>
+            </div>
+            <div class="flex justify-end mt-2">
+              <button class="btn btn-secondary text-xs flex items-center gap-1.5" onclick="Reports.fetchStorageUsage()">
+                <i class="fa-solid fa-arrows-rotate"></i> Refresh Storage
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Reports Settings Modal -->
+      <div id="reports-settings-modal" class="modal hidden modal-backdrop">
+        <div class="modal-card max-w-md w-full">
+          <div class="modal-header flex items-center justify-between pb-3 border-b border-slate-800">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center font-bold">
+                ⚙️
+              </div>
+              <div>
+                <h3 class="font-bold text-base text-white">Reports Settings</h3>
+                <p class="text-xs text-slate-400">Configure theme and inspect live Supabase database storage</p>
+              </div>
+            </div>
+            <button id="reports-settings-close" class="text-slate-400 hover:text-white text-lg p-1" onclick="Reports.closeSettingsModal()">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <div class="modal-body flex flex-col gap-5 py-4">
+            <!-- Section 1: Theme Preferences -->
+            <div class="flex flex-col gap-2">
+              <label for="theme-select" class="form-label text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-circle-half-stroke text-blue-400"></i> Theme Preferences
+              </label>
+              <select id="theme-select" class="form-input text-sm">
+                <option value="dark">Dark Mode</option>
+                <option value="light">Light Mode</option>
+              </select>
+            </div>
+
+            <!-- Section 2: Database Storage -->
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <label class="form-label text-xs font-semibold text-slate-300 mb-0 flex items-center gap-1.5">
+                  <i class="fa-solid fa-database text-cyan-400"></i> Database Storage
+                </label>
+                <span id="storage-text-label" class="text-xs font-mono text-cyan-400 font-bold">0.00 MB / 500 MB Used</span>
+              </div>
+              <div class="w-full bg-slate-800/80 rounded-lg p-1.5 border border-slate-700/80">
+                <progress id="storage-progress" max="100" value="0" class="w-full h-3 rounded overflow-hidden"></progress>
+              </div>
+              <div class="text-[11px] text-slate-400 flex justify-between">
+                <span>Free Tier Limit</span>
+                <span>500 MB Quota</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-footer flex justify-end pt-3 border-t border-slate-800">
+            <button class="btn btn-primary text-xs px-5" onclick="Reports.closeSettingsModal()">Done</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- TAB 5: DASHBOARD SCREEN -->
@@ -795,15 +902,15 @@
           <!-- 1. Product Name -->
           <div class="md:col-span-2">
             <label class="form-label text-xs font-semibold text-slate-300">Product Name *</label>
-            <input type="text" id="prod-modal-name" class="form-input" placeholder="e.g. Basmati Rice Premium 1kg" required>
+            <input type="text" id="prod-modal-name" name="product_name" class="form-input" placeholder="e.g. Basmati Rice Premium 1kg" required>
           </div>
 
           <!-- 2. Barcode / SKU -->
           <div>
             <label class="form-label text-xs font-semibold text-slate-300">Barcode / SKU *</label>
             <div class="relative">
-              <input type="text" id="prod-modal-sku" class="form-input mono pr-8" placeholder="e.g. 890103000101" required>
-              <button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-400 text-xs" title="Generate Barcode" onclick="Inventory.generateSku()">
+              <input type="text" id="prod-modal-sku" name="barcode" class="form-input mono pr-8" placeholder="e.g. 890103000101" required>
+              <button type="button" id="prod-gen-sku-btn" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-400 text-xs" title="Generate Barcode" onclick="Inventory.generateSku()">
                 <i class="fa-solid fa-wand-magic-sparkles"></i>
               </button>
             </div>
@@ -990,8 +1097,8 @@
           <input type="text" id="cust-modal-name" class="form-input" placeholder="e.g. Rajesh Sharma">
         </div>
         <div>
-          <label class="form-label">Sponsor's Mobile Number (Upline)</label>
-          <input type="tel" id="cust-modal-sponsor" class="form-input mono" placeholder="Leave empty if root customer">
+          <label class="form-label">Sponsor's Name or Mobile</label>
+          <input type="text" id="cust-modal-sponsor" class="form-input" placeholder="Name or mobile (leave empty if root)">
           <div id="cust-modal-sponsor-hint" class="text-xs mt-1"></div>
         </div>
       </div>
@@ -1165,8 +1272,13 @@
       cursor: pointer;
       transition: background 0.15s ease;
     }
-    .suggestion-item:hover {
-      background: rgba(59, 130, 246, 0.2);
+    .suggestion-item:hover, .suggestion-item.active, .suggestion-item.bg-gray-700 {
+      background: rgba(59, 130, 246, 0.28) !important;
+      outline: 1px solid rgba(96, 165, 250, 0.45);
+    }
+    .autocomplete-item.active, .autocomplete-item.bg-gray-700 {
+      background-color: #1e293b !important;
+      outline: 1px solid rgba(96, 165, 250, 0.45);
     }
   </style>
 

@@ -71,3 +71,5 @@ npm test
 | `F2` | Focus Customer Mobile Search |
 | `F9` | Trigger Checkout & Print Bill |
 | `Enter` | Scan Barcode / Add to Cart |
+
+# billing-.s

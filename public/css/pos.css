@@ -536,3 +536,65 @@ body {
   font-size: 0.85rem;
 }
 
+/* Light Theme Override */
+body.light-theme {
+  --bg-main: #f8fafc;
+  --bg-card: rgba(255, 255, 255, 0.95);
+  --bg-card-hover: #f1f5f9;
+  --bg-sidebar: #ffffff;
+  --border-color: rgba(0, 0, 0, 0.1);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  background-color: var(--bg-main) !important;
+  color: var(--text-primary) !important;
+}
+
+body.light-theme .glass-panel,
+body.light-theme .glass-card,
+body.light-theme .modal-card,
+body.light-theme #sidebar {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #e2e8f0 !important;
+}
+
+body.light-theme .form-input,
+body.light-theme select {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+body.light-theme table,
+body.light-theme th,
+body.light-theme td {
+  color: #1e293b !important;
+  border-color: #e2e8f0 !important;
+}
+
+body.light-theme .table-container {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+/* Modal utility support */
+.modal.hidden {
+  display: none !important;
+}
+
+progress {
+  width: 100%;
+  accent-color: #06b6d4;
+  height: 10px;
+  border-radius: 6px;
+}
+progress::-webkit-progress-bar {
+  background-color: #1e293b;
+  border-radius: 6px;
+}
+progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #3b82f6, #06b6d4);
+  border-radius: 6px;
+}
+
