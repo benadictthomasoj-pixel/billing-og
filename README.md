@@ -1,75 +1,94 @@
-# Retail POS & Inventory Management System (Offline-First SQLite)
+# Retail POS & Inventory Management (5-GEN MLM Engine)
 
-An offline-first Desktop Point of Sale (POS) and Inventory Management Application engineered for zero-latency retail store checkout counters with integrated Hardware Barcode Scanner support and an automated 5-Generation MLM Dividend Commission Engine.
-
----
-
-## Key Features
-
-1. **Offline-First Zero-Latency Architecture**:
-   - Backed by local `better-sqlite3` database in WAL mode with ACID transaction guarantees.
-   - 100% functional without an internet connection.
-
-2. **Accurate Integer Arithmetic (Paise)**:
-   - All prices, subtotals, GST amounts, discounts, net profits, and wallet balances are stored and calculated as **INTEGER (paise)** (1 INR = 100 paise) to eliminate floating-point rounding errors.
-
-3. **5-Generation MLM Dividend Commission Engine**:
-   - **Net Profit**: $\sum (\text{Selling Price} - \text{Purchase Price}) \times \text{Quantity}$
-   - **Dividend Pool**: $\text{Net Profit} \times 0.35$ (35% of invoice net profit)
-   - **Distribution Hierarchy**:
-     - **Purchasing Customer (Self)**: 30% of pool
-     - **Gen 1 (Direct Sponsor)**: 20% of pool
-     - **Gen 2 Upline**: 20% of pool
-     - **Gen 3 Upline**: 10% of pool
-     - **Gen 4 Upline**: 10% of pool
-     - **Gen 5 Upline**: 10% of pool
-     - *Broken chain retention: If the sponsor chain stops before 5 levels, the company retains the undistributed percentage.*
-   - Built-in circular sponsor loop prevention.
-
-4. **Hardware Barcode Scanner Integration**:
-   - Global keyboard wedge listener automatically captures high-speed barcode gun scans without requiring input focus and adds products directly to the POS cart.
-
-5. **Thermal & A4 Invoice Printing**:
-   - 80mm POS Thermal Receipt preview + Full A4 Tax Invoice layout with instant `window.print()` trigger.
+This system modernizes small retail shops by transforming their customer base into an active marketing network via a 35% dividend pool. Engineered specifically for the **C29 Design Thinking for AI-Powered Problem Solving** assessment, it targets the critical revenue leaks small shopkeepers face from manual Khata (credit) ledgers and an inability to compete with large supermarket advertising.
 
 ---
 
-## Quick Start Guide
+## Core Architecture & AI Integration
 
-### 1. Install Dependencies & Start Application
-```bash
-npm install
-npm start
-```
+* **AI Khata Risk Detection:** A Random Forest classification model that analyzes historical customer repayment data.
+  * **Input:** Fetches unpaid balances, repayment duration timelines, and spending history from Supabase / database.
+  * **Processing:** Evaluates a 5-tree decision ensemble calculating default risk probability $P(\text{Default}) \in [0.0, 1.0]$.
+  * **Output:** Triggers an instant UI alert / hard-stop modal (`BLOCK_CREDIT`) preventing the cashier from issuing new partial credit to high-risk customers.
 
-Open your browser and navigate to:
-```
-http://localhost:3000
-```
+* **5-Generation MLM Engine:** Distributes a 35% profit cap across a dynamic generation split (Self: 30%, Gen 1: 20%, Gen 2: 20%, Gen 3: 10%, Gen 4: 10%, Gen 5: 10%) to incentivize organic customer referrals.
 
-### 2. Run Test Suite
-```bash
-npm test
-```
+* **Khata Commission Freezing:** Acts as a strict financial guard by locking all MLM commissions until a customer's Khata invoice is 100% settled, eliminating profit leaks from premature payouts on unpaid credit.
 
----
+* **Strict Integer Pre-processing:** Converts all financial data into integer paise (1 INR = 100 paise) to prevent IEEE-754 floating-point rounding errors during atomic database transactions.
 
-## Database Architecture (`pos_store.db`)
+* **Reverse GST & Fast Checkout:** Features an automated inclusive-tax math engine and an `F10` "Save Without Print" keyboard bypass to accelerate checkout queues and eliminate wasted thermal receipt paper.
 
-- **`users`**: Customer & sponsor network directory (`id`, `name`, `mobile`, `sponsor_id`, `wallet_balance`).
-- **`products`**: Inventory catalog (`id`, `name`, `sku`, `stock`, `purchase_price`, `mrp`, `selling_price`, `gst_rate`).
-- **`invoices`**: Sales headers (`id`, `invoice_no`, `user_id`, `subtotal`, `gst_total`, `final_total`, `wallet_deducted`, `net_profit`, `dividend_pool`).
-- **`invoice_items`**: Line items with individual GST and profit margins.
-- **`commissions`**: Full audit log of MLM dividend credits per generation tier.
+* **Privacy-Masked Search:** Automatically masks customer mobile numbers (e.g., `+91 ******3215`) on the POS dashboard to ensure data privacy at the physical billing counter.
 
 ---
 
-## POS Keyboard Shortcuts
+## Tech Stack
+
+* **Backend:** Node.js (Express)
+* **Database:** Supabase (PostgreSQL) Cloud Sync / Local Cache with Dual-Mode Pooler & REST Gateway
+* **Frontend:** HTML5, Vanilla CSS, Tailwind CSS (Glassmorphism & SaaS Themes)
+* **AI/ML:** Random Forest / Ensemble Decision Tree Classification Engine (`server/aiKhataRiskEngine.js`)
+
+---
+
+## Installation & Setup
+
+1. **Clone the repository and navigate to the project directory:**
+   ```bash
+   git clone <repository_url>
+   cd "billing logic"
+   ```
+
+2. **Install required dependencies:**
+   ```bash
+   npm install
+   ```
+
+3. **Configure Environment Variables:**
+   Create a `.env` file at the root and inject your Supabase PostgreSQL cloud credentials:
+   ```env
+   PORT=3000
+   DATABASE_URL=postgresql://postgres.xxx:yyy@aws-0-ap-south-1.pooler.supabase.com:6543/postgres
+   SUPABASE_URL=https://xxx.supabase.co
+   SUPABASE_KEY=eyJhbGciOi...
+   ```
+
+4. **Run the Full Test Suite:**
+   ```bash
+   npm test
+   ```
+   *(Executes Commission, Payout, Discount, Inventory, Khata Dues, and AI Khata Risk unit tests)*
+
+5. **Start the Backend Server:**
+   ```bash
+   npm start
+   ```
+
+6. **Access the Interfaces:**
+   * **POS Terminal:** `http://localhost:3000`
+   * **Customer & Referral Portal:** `http://localhost:3000/portal`
+
+*(Note: For offline field deployment, ensure a 4G USB cellular dongle is available as a backup pipeline to maintain cloud sync if local internet drops).*
+
+---
+
+## Keyboard Shortcuts
 
 | Shortcut | Action |
-|---|---|
-| `F2` | Focus Customer Mobile Search |
-| `F9` | Trigger Checkout & Print Bill |
-| `Enter` | Scan Barcode / Add to Cart |
+| :--- | :--- |
+| `F2` | Focus Customer Search / Mobile Lookup |
+| `F10` | Fast Checkout (Save Without Print) |
+| `F9` | Checkout & Print Thermal / A4 Bill |
+| `Enter` | Barcode Scan / Add Product to Cart |
 
-# billing-.s
+---
+
+## C29 Assessment Deliverables
+
+This repository serves as the working prototype supporting the mandated C29 deliverables:
+* **The A3 Awareness Poster**
+* **The 6–10 Slide Presentation Deck**
+* **The 8–12 Minute OBS Studio Field Observation Video**
+
+The complete AI feedback loop, stakeholder persona validation, and root-cause analyses are fully documented within the project architecture and presentation deck.

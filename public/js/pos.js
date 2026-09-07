@@ -67,7 +67,7 @@ const POS = {
         clearTimeout(this.customerSearchTimeout);
         this.customerSearchTimeout = setTimeout(() => {
           this.handleCustomerSearchInput(val);
-        }, 150);
+        }, 300);
       });
 
       customerInput.addEventListener('keydown', (e) => {
@@ -230,7 +230,7 @@ const POS = {
 
       if (list.length === 0) {
         suggestionsEl.innerHTML = `
-          <div class="p-3 text-xs text-slate-400 text-center flex flex-col gap-2">
+          <div class="p-3 text-xs text-slate-600 dark:text-slate-400 text-center flex flex-col gap-2">
             <span>No customer found matching "<strong>${val}</strong>"</span>
             <button class="btn btn-secondary text-xs mx-auto" onclick="POS.promptCustomerRegistration('${val}')">
               <i class="fa-solid fa-user-plus mr-1"></i> Register "${val}"
@@ -243,23 +243,23 @@ const POS = {
       }
 
       suggestionsEl.innerHTML = list.map((c, idx) => `
-        <div class="autocomplete-item" data-index="${idx}" onclick="POS.selectCustomerById(${c.id})">
+        <div class="autocomplete-item hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors cursor-pointer" data-index="${idx}" onclick="POS.selectCustomerById(${c.id})">
           <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs flex-shrink-0">
+            <div class="w-8 h-8 rounded-lg bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-slate-700 flex items-center justify-center font-bold text-xs flex-shrink-0">
               <i class="fa-solid fa-user"></i>
             </div>
             <div>
-              <div class="font-bold text-white text-xs">${c.name}</div>
-              <div class="text-[11px] font-mono text-slate-400 mt-0.5">
-                <i class="fa-solid fa-phone text-[10px] mr-1 text-slate-500"></i>${c.masked_mobile || c.mobile}
+              <div class="font-bold text-slate-800 dark:text-white text-xs">${c.name}</div>
+              <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                <i class="fa-solid fa-phone text-[10px] mr-1 text-slate-400"></i>${c.masked_mobile || c.mobile}
               </div>
             </div>
           </div>
           <div class="text-right flex-shrink-0">
-            <span class="badge-offline" style="background: rgba(16, 185, 129, 0.18); color: #34d399; font-family: monospace; font-size: 11px; font-weight: 700; border-color: rgba(16, 185, 129, 0.4);">
+            <span class="badge-offline bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-mono text-[11px] font-bold">
               Wallet: ₹${((c.wallet_balance || 0) / 100).toFixed(2)}
             </span>
-            <div class="text-[10px] text-slate-400 mt-0.5">Sponsor: ${c.sponsor_name || 'None'}</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Sponsor: ${c.sponsor_name || 'None'}</div>
           </div>
         </div>
       `).join('');
@@ -267,7 +267,8 @@ const POS = {
       suggestionsEl.classList.remove('hidden');
       suggestionsEl.style.display = 'block';
     } catch (err) {
-      console.error('Customer search failed:', err);
+      console.error('Customer search failed or timed out:', err);
+      this.hideCustomerSuggestions();
     }
   },
 
@@ -452,13 +453,15 @@ const POS = {
     try {
       const res = await API.searchProducts(val);
       const list = Array.isArray(res) ? res : (res.products || []);
+      this.lastProductSearchResults = list;
+
       if (list.length > 0) {
         this.productActiveIndex = -1;
         suggestionsEl.innerHTML = list.map((p, idx) => `
-          <div class="suggestion-item" data-index="${idx}" onclick="POS.selectSuggestedProduct(${p.id})">
+          <div class="suggestion-item cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors p-2.5 border-b border-slate-100 dark:border-slate-800" data-index="${idx}" onclick="POS.selectSuggestedProduct(${p.id})">
             <div>
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <strong style="color: #fff; font-size: 13px;">${p.name}</strong>
+                <strong class="text-slate-800 dark:text-slate-100" style="font-size: 13px;">${p.name}</strong>
                 <span class="badge-offline" style="background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3); font-family: monospace; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
                   HSN: ${p.hsn_code || 'N/A'}
                 </span>
@@ -496,17 +499,25 @@ const POS = {
   },
 
   async selectSuggestedProduct(id) {
-    try {
-      const res = await API.getProducts();
-      const p = (res.products || []).find(item => item.id === id);
-      if (p) {
-        this.addToCart(p, true);
-        const pi = document.getElementById('pos-product-search');
-        if (pi) pi.value = '';
-        this.hideProductSuggestions();
+    const targetId = Number(id);
+    let p = (this.lastProductSearchResults || []).find(item => Number(item.id) === targetId);
+    if (!p) {
+      try {
+        const res = await API.getProducts();
+        const list = Array.isArray(res) ? res : (res.products || []);
+        p = list.find(item => Number(item.id) === targetId);
+      } catch (e) {
+        console.error(e);
       }
-    } catch (e) {
-      console.error(e);
+    }
+
+    if (p) {
+      this.addToCart(p, true);
+      const pi = document.getElementById('pos-product-search');
+      if (pi) pi.value = '';
+      this.hideProductSuggestions();
+    } else {
+      this.showToast('Product not found', 'error');
     }
   },
 
@@ -527,15 +538,19 @@ const POS = {
   // =========================================================================
 
   addToCart(product, shouldFocus = true) {
-    if (product.stock <= 0) {
+    if (!product) return;
+
+    const pStock = Number(product.stock || 0);
+    if (pStock <= 0) {
       this.showToast(`"${product.name}" is OUT OF STOCK!`, 'error');
       return;
     }
 
-    const existingIndex = this.cart.findIndex(i => i.product.id === product.id);
+    const pId = Number(product.id);
+    const existingIndex = this.cart.findIndex(i => Number(i.product.id) === pId);
     if (existingIndex > -1) {
-      if (this.cart[existingIndex].quantity + 1 > product.stock) {
-        this.showToast(`Cannot add more. Only ${product.stock} in stock!`, 'warning');
+      if (this.cart[existingIndex].quantity + 1 > pStock) {
+        this.showToast(`Insufficient Stock! Cannot add more. Only ${pStock} in stock.`, 'warning');
         return;
       }
       this.cart[existingIndex].quantity += 1;
@@ -553,7 +568,8 @@ const POS = {
   },
 
   updateQuantity(productId, delta) {
-    const item = this.cart.find(i => i.product.id === productId);
+    const pId = Number(productId);
+    const item = this.cart.find(i => Number(i.product.id) === pId);
     if (!item) return;
 
     const newQty = item.quantity + delta;
@@ -562,29 +578,37 @@ const POS = {
       return;
     }
 
-    if (newQty > item.product.stock) {
-      this.showToast(`Stock limit reached (${item.product.stock} max)`, 'warning');
-      return;
+    const pStock = Number(item.product.stock || 0);
+    if (newQty > pStock) {
+      this.showToast(`Insufficient Stock! Only ${pStock} available.`, 'warning');
+      item.quantity = pStock;
+    } else {
+      item.quantity = newQty;
     }
 
-    item.quantity = newQty;
     this.renderCart();
   },
 
   setQuantity(productId, qty) {
-    const item = this.cart.find(i => i.product.id === productId);
+    const pId = Number(productId);
+    const item = this.cart.find(i => Number(i.product.id) === pId);
     if (!item) return;
+
     const parsed = parseInt(qty, 10);
+    const pStock = Number(item.product.stock || 0);
+
     if (isNaN(parsed) || parsed <= 0) {
       this.removeFromCart(productId);
       return;
     }
-    if (parsed > item.product.stock) {
-      this.showToast(`Only ${item.product.stock} available in stock`, 'warning');
-      item.quantity = item.product.stock;
+
+    if (parsed > pStock) {
+      this.showToast(`Insufficient Stock! Only ${pStock} available.`, 'warning');
+      item.quantity = pStock;
     } else {
       item.quantity = parsed;
     }
+
     this.renderCart();
   },
 
@@ -628,7 +652,7 @@ const POS = {
           <td style="color: #64748b; font-size: 11px;">${idx + 1}</td>
           <td>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <div style="font-weight: 700; color: #fff; font-size: 13px;">${item.product.name}</div>
+              <div class="text-slate-800 dark:text-slate-100" style="font-weight: 700; font-size: 13px;">${item.product.name}</div>
               <span class="badge-offline" style="background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); font-family: monospace; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;">
                 HSN: ${item.product.hsn_code || 'N/A'}
               </span>
@@ -646,7 +670,7 @@ const POS = {
               <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="POS.updateQuantity(${item.product.id}, -1)">
                 <i class="fa-solid fa-minus"></i>
               </button>
-              <input type="number" class="form-input mono pos-cart-qty-input" data-product-id="${item.product.id}" style="width: 55px; text-align: center; padding: 4px;" 
+              <input type="number" class="form-input mono pos-cart-qty-input text-slate-800 dark:text-slate-100" data-product-id="${item.product.id}" style="width: 55px; text-align: center; padding: 4px;" 
                 value="${item.quantity}" min="1" max="${item.product.stock}" 
                 onchange="POS.setQuantity(${item.product.id}, this.value)"
                 onkeydown="if(event.key==='Enter'){ event.preventDefault(); POS.focusProductSearch(); }">
@@ -814,8 +838,8 @@ const POS = {
         // Clear cart and discount
         this.clearCart();
 
-        // Show Receipt Print Modal
-        ReceiptManager.showReceiptModal(res.invoice);
+        // Show Receipt Print Modal with instant auto-print trigger
+        ReceiptManager.showReceiptModal(res.invoice, 'thermal', true);
       } else {
         // Fast Checkout / Save Bill Only (No Print)
         const invNo = res.invoice?.invoice_no ? ` #${res.invoice.invoice_no}` : '';
@@ -835,10 +859,12 @@ const POS = {
         }
       }
 
-      // Refresh Dashboard & Inventory in background
-      if (window.App) {
-        window.App.refreshAllData();
-      }
+      // Non-blocking asynchronous refresh of stats & inventory in background
+      setTimeout(() => {
+        if (window.App && window.App.refreshAllData) {
+          window.App.refreshAllData();
+        }
+      }, 50);
     } catch (err) {
       this.showToast(err.message || 'Checkout failed', 'error');
     } finally {
@@ -866,5 +892,46 @@ const POS = {
     setTimeout(() => {
       toast.className = 'toast';
     }, 3200);
+  },
+
+  showUndoToast(message, durationSeconds = 5, onUndo = null) {
+    const toast = document.getElementById('pos-toast');
+    if (!toast) return;
+
+    let secondsLeft = durationSeconds;
+    toast.innerHTML = `
+      <div class="flex items-center justify-between gap-4 w-full">
+        <span><i class="fa-solid fa-trash-can text-amber-400 mr-1.5"></i> ${message} (Deleting in <strong id="undo-timer-sec" class="font-mono text-amber-300 font-bold">${secondsLeft}s</strong>)</span>
+        <button id="pos-toast-undo-btn" class="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold rounded-md text-xs transition shadow-sm flex items-center gap-1 active:scale-95 cursor-pointer">
+          <i class="fa-solid fa-rotate-left text-[11px]"></i> Undo
+        </button>
+      </div>
+    `;
+    toast.className = 'toast show toast-warning flex items-center justify-between p-3 border-l-4 border-amber-500 shadow-xl';
+
+    const countdownInterval = setInterval(() => {
+      secondsLeft -= 1;
+      const secEl = document.getElementById('undo-timer-sec');
+      if (secEl) secEl.textContent = `${secondsLeft}s`;
+      if (secondsLeft <= 0) {
+        clearInterval(countdownInterval);
+      }
+    }, 1000);
+
+    const undoBtn = document.getElementById('pos-toast-undo-btn');
+    if (undoBtn && onUndo) {
+      undoBtn.addEventListener('click', () => {
+        clearInterval(countdownInterval);
+        toast.className = 'toast';
+        onUndo();
+      });
+    }
+
+    setTimeout(() => {
+      clearInterval(countdownInterval);
+      if (toast.className.includes('toast-warning')) {
+        toast.className = 'toast';
+      }
+    }, durationSeconds * 1000);
   }
 };

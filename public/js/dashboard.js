@@ -1,5 +1,5 @@
 /**
- * Dashboard & KPI Overview Logic
+ * Dashboard Real-Time KPI Cards & Recent Activity Logic
  */
 
 const Dashboard = {
@@ -9,14 +9,13 @@ const Dashboard = {
 
   async loadStats() {
     try {
-      const res = await API.getDashboardStats();
-      const data = res.data || res;
-      if (!data || !data.today) return;
+      const data = await API.getDashboardStats();
+      if (!data) return;
 
-      // Today stats
-      document.getElementById('dash-today-sales').textContent = API.formatINR(data.today.today_sales);
-      document.getElementById('dash-today-profit').textContent = API.formatINR(data.today.today_profit);
-      document.getElementById('dash-today-pool').textContent = API.formatINR(data.today.today_dividend_pool);
+      // Update Today's Metrics
+      document.getElementById('dash-today-sales').textContent = API.formatINR(data.today.total_sales);
+      document.getElementById('dash-today-profit').textContent = API.formatINR(data.today.total_profit);
+      document.getElementById('dash-today-pool').textContent = API.formatINR(data.today.mlm_pool_35);
       document.getElementById('dash-today-orders').textContent = `${data.today.total_orders} Orders`;
 
       // Customer stats
@@ -27,20 +26,20 @@ const Dashboard = {
       const lowStockTbody = document.getElementById('dash-low-stock-tbody');
       if (lowStockTbody) {
         if (!data.lowStock || data.lowStock.length === 0) {
-          lowStockTbody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 20px; color: #34d399;"><i class="fa-solid fa-circle-check"></i> All stock levels are healthy</td></tr>`;
+          lowStockTbody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 20px; color: #059669;"><i class="fa-solid fa-circle-check"></i> All stock levels are healthy</td></tr>`;
         } else {
           lowStockTbody.innerHTML = data.lowStock.map(p => `
-            <tr>
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
               <td>
-                <div style="font-weight: 600; color: #fff;">${p.name}</div>
-                <small class="mono" style="color: #94a3b8; font-size: 11px;">SKU: ${p.sku}</small>
+                <div class="font-semibold text-slate-800 dark:text-slate-100">${p.name}</div>
+                <small class="mono text-slate-400 dark:text-slate-500 text-[11px]">SKU: ${p.sku}</small>
               </td>
               <td>
-                <span class="mono font-bold" style="color: #f87171;">${p.stock} left</span>
+                <span class="mono font-bold text-rose-600 dark:text-rose-400">${p.stock} left</span>
               </td>
-              <td class="mono">${API.formatINR(p.selling_price)}</td>
+              <td class="mono text-slate-700 dark:text-slate-300">${API.formatINR(p.selling_price)}</td>
               <td>
-                <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="Inventory.openStockModal(${p.id}, '${p.name.replace(/'/g, "\\'")}', ${p.stock})">
+                <button class="btn btn-secondary py-1 px-2 text-xs" onclick="Inventory.openStockModal(${p.id}, '${p.name.replace(/'/g, "\\'")}', ${p.stock})">
                   <i class="fa-solid fa-plus"></i> Restock
                 </button>
               </td>
@@ -56,16 +55,16 @@ const Dashboard = {
           recentTbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 20px; color: #64748b;">No recent transactions</td></tr>`;
         } else {
           recentTbody.innerHTML = data.recentInvoices.map(inv => `
-            <tr>
-              <td class="mono" style="color: #60a5fa; font-weight: 600;">${inv.invoice_no}</td>
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+              <td class="mono font-semibold text-blue-600 dark:text-blue-400">${inv.invoice_no}</td>
               <td>
-                <div>${inv.customer_name}</div>
-                <small class="mono" style="color: #64748b; font-size: 11px;">${inv.customer_mobile}</small>
+                <div class="font-semibold text-slate-800 dark:text-slate-100">${inv.customer_name}</div>
+                <small class="mono text-slate-500 dark:text-slate-400 text-[11px]">${inv.customer_mobile}</small>
               </td>
-              <td class="mono font-bold" style="color: #34d399;">${API.formatINR(inv.final_total)}</td>
-              <td class="mono text-cyan">${API.formatINR(inv.net_profit)}</td>
+              <td class="mono font-bold text-emerald-600 dark:text-emerald-400">${API.formatINR(inv.final_total)}</td>
+              <td class="mono text-blue-600 dark:text-blue-400 font-semibold">${API.formatINR(inv.net_profit)}</td>
               <td>
-                <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="Reports.viewInvoiceDetail(${inv.id})">
+                <button class="btn btn-secondary py-1 px-2 text-xs" onclick="Reports.viewInvoiceDetail(${inv.id})">
                   <i class="fa-solid fa-eye"></i>
                 </button>
               </td>

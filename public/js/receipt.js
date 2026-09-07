@@ -6,12 +6,17 @@ const ReceiptManager = {
   currentInvoice: null,
   currentFormat: 'thermal', // 'thermal' or 'a4'
 
-  showReceiptModal(invoiceData, format = 'thermal') {
+  showReceiptModal(invoiceData, format = 'thermal', autoPrint = false) {
     this.currentInvoice = invoiceData;
     this.currentFormat = format;
     this.render();
     const modal = document.getElementById('receipt-modal');
     if (modal) modal.classList.add('show');
+    if (autoPrint) {
+      setTimeout(() => {
+        this.print();
+      }, 100);
+    }
   },
 
   closeModal() {

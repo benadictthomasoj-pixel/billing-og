@@ -90,39 +90,39 @@ const Payouts = {
       }
 
       return `
-        <tr>
-          <td style="color: #64748b; font-size: 11px;">#${p.id}</td>
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+          <td class="text-slate-500 dark:text-slate-400 text-xs">#${p.id}</td>
           <td>
-            <div style="font-weight: 600; color: #fff;">${p.customer_name}</div>
-            <small class="mono" style="color: #94a3b8; font-size: 11px;">${p.customer_mobile}</small>
+            <div class="font-semibold text-slate-800 dark:text-slate-100">${p.customer_name}</div>
+            <small class="mono text-slate-500 dark:text-slate-400 text-xs">${p.customer_mobile}</small>
           </td>
           <td>
-            <div style="display: flex; align-items: center; gap: 6px;">
-              <span class="badge-offline" style="background: rgba(59, 130, 246, 0.12); color: #60a5fa; border-color: rgba(59, 130, 246, 0.3); font-family: monospace; font-weight: 700;">
+            <div class="flex items-center gap-1.5">
+              <span class="badge-offline bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-700 font-mono font-bold text-xs">
                 <i class="fa-solid fa-mobile-screen"></i> ${p.payout_address}
               </span>
-              <button class="btn btn-secondary" style="padding: 2px 6px; font-size: 10px;" onclick="navigator.clipboard.writeText('${p.payout_address}'); POS.showToast('UPI ID copied!', 'success');" title="Copy UPI ID">
+              <button class="btn btn-secondary py-0.5 px-1.5 text-[10px]" onclick="navigator.clipboard.writeText('${p.payout_address}'); POS.showToast('UPI ID copied!', 'success');" title="Copy UPI ID">
                 <i class="fa-regular fa-copy"></i>
               </button>
             </div>
           </td>
-          <td class="mono font-semibold" style="color: #94a3b8;">₹${reqAmt.toFixed(2)}</td>
-          <td class="mono" style="color: #fbbf24;">₹${feeAmt.toFixed(2)}</td>
-          <td class="mono font-extrabold text-base" style="color: #34d399;">₹${netAmt.toFixed(2)}</td>
+          <td class="mono font-semibold text-slate-700 dark:text-slate-300">₹${reqAmt.toFixed(2)}</td>
+          <td class="mono font-semibold text-amber-600 dark:text-amber-400">₹${feeAmt.toFixed(2)}</td>
+          <td class="mono font-extrabold text-base text-emerald-600 dark:text-emerald-400">₹${netAmt.toFixed(2)}</td>
           <td>${statusBadge}</td>
-          <td style="color: #64748b; font-size: 11px;">${new Date(p.created_at).toLocaleString('en-IN')}</td>
+          <td class="text-slate-500 dark:text-slate-400 text-xs">${new Date(p.created_at).toLocaleString('en-IN')}</td>
           <td>
             ${isPending ? `
-              <div style="display: flex; gap: 6px;">
-                <button class="btn btn-success" style="padding: 6px 12px; font-size: 11px;" onclick="Payouts.markAsPaid(${p.id}, '${p.customer_name.replace(/'/g, "\\'")}', ${p.net_transfer_amount})">
+              <div class="flex gap-1.5">
+                <button class="btn btn-success py-1.5 px-3 text-xs" onclick="Payouts.markAsPaid(${p.id}, '${p.customer_name.replace(/'/g, "\\'")}', ${p.net_transfer_amount})">
                   <i class="fa-solid fa-check"></i> Mark as Paid
                 </button>
-                <button class="btn btn-danger" style="padding: 6px 10px; font-size: 11px;" onclick="Payouts.rejectPayout(${p.id})" title="Reject & Refund">
+                <button class="btn btn-danger py-1.5 px-2 text-xs" onclick="Payouts.rejectPayout(${p.id})" title="Reject & Refund">
                   <i class="fa-solid fa-xmark"></i>
                 </button>
               </div>
             ` : `
-              <small class="mono text-slate-500 text-[10px]">
+              <small class="mono text-slate-500 dark:text-slate-400 text-[10px]">
                 ${p.transaction_ref || 'PROCESSED'}
               </small>
             `}

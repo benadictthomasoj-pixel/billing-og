@@ -1,0 +1,182 @@
+{
+  "metadata": {
+    "app_name": "Retail POS & 5-Gen MLM Engine",
+    "database_type": "PostgreSQL",
+    "export_timestamp": "2026-08-31T18:29:01.059Z",
+    "currency_storage_unit": "paise_integer",
+    "total_tables": 5,
+    "record_counts": {
+      "users": 9,
+      "products": 5,
+      "invoices": 0,
+      "invoice_items": 0,
+      "commissions": 0
+    }
+  },
+  "tables": {
+    "users": [
+      {
+        "id": 1,
+        "name": "Benadict",
+        "mobile": "6374236700",
+        "sponsor_id": null,
+        "wallet_balance": 0,
+        "created_at": "2026-08-31T06:10:48.810Z"
+      },
+      {
+        "id": 2,
+        "name": "Suresh Sharma (Root)",
+        "mobile": "9876543210",
+        "sponsor_id": null,
+        "wallet_balance": 50000,
+        "created_at": "2026-08-31T08:11:20.935Z"
+      },
+      {
+        "id": 3,
+        "name": "Vikram Patel (Gen 4)",
+        "mobile": "9876543211",
+        "sponsor_id": 2,
+        "wallet_balance": 35000,
+        "created_at": "2026-08-31T08:11:21.129Z"
+      },
+      {
+        "id": 4,
+        "name": "Anita Roy (Gen 3)",
+        "mobile": "9876543212",
+        "sponsor_id": 3,
+        "wallet_balance": 20000,
+        "created_at": "2026-08-31T08:11:21.316Z"
+      },
+      {
+        "id": 5,
+        "name": "Rahul Verma (Gen 2)",
+        "mobile": "9876543213",
+        "sponsor_id": 4,
+        "wallet_balance": 15000,
+        "created_at": "2026-08-31T08:11:21.414Z"
+      },
+      {
+        "id": 6,
+        "name": "Priya Singh (Gen 1)",
+        "mobile": "9876543214",
+        "sponsor_id": 5,
+        "wallet_balance": 10000,
+        "created_at": "2026-08-31T08:11:21.600Z"
+      },
+      {
+        "id": 7,
+        "name": "Arun Kumar (Shopper)",
+        "mobile": "9876543215",
+        "sponsor_id": 6,
+        "wallet_balance": 25000,
+        "created_at": "2026-08-31T08:11:21.770Z"
+      },
+      {
+        "id": 8,
+        "name": "Deepak Mehta (Direct)",
+        "mobile": "9123456789",
+        "sponsor_id": 2,
+        "wallet_balance": 0,
+        "created_at": "2026-08-31T08:11:21.979Z"
+      },
+      {
+        "id": 9,
+        "name": "Benadict Thomas",
+        "mobile": "06374236709",
+        "sponsor_id": null,
+        "wallet_balance": 0,
+        "created_at": "2026-08-31T08:40:32.387Z"
+      }
+    ],
+    "products": [
+      {
+        "id": 1,
+        "name": "Basmati Rice Premium 1kg",
+        "sku": "890103000101",
+        "company_name": "Daawat Foods",
+        "chemical_name": null,
+        "hsn_code": "10063020",
+        "mfg_date": null,
+        "exp_date": null,
+        "measurement_unit": "KG",
+        "stock": 55,
+        "purchase_price": 8000,
+        "mrp": 14000,
+        "selling_price": 12000,
+        "gst_rate": 5,
+        "created_at": "2026-08-31T06:10:48.810Z"
+      },
+      {
+        "id": 2,
+        "name": "Organic Sunflower Oil 1L",
+        "sku": "890103000102",
+        "company_name": "Fortune",
+        "chemical_name": null,
+        "hsn_code": "15121110",
+        "mfg_date": null,
+        "exp_date": null,
+        "measurement_unit": "Litre",
+        "stock": 40,
+        "purchase_price": 11000,
+        "mrp": 18000,
+        "selling_price": 16000,
+        "gst_rate": 5,
+        "created_at": "2026-08-31T06:10:48.810Z"
+      },
+      {
+        "id": 3,
+        "name": "Colgate MaxFresh Toothpaste 150g",
+        "sku": "890103000103",
+        "company_name": "Colgate-Palmolive",
+        "chemical_name": null,
+        "hsn_code": "33061020",
+        "mfg_date": null,
+        "exp_date": null,
+        "measurement_unit": "PCS",
+        "stock": 100,
+        "purchase_price": 6500,
+        "mrp": 11000,
+        "selling_price": 9500,
+        "gst_rate": 18,
+        "created_at": "2026-08-31T06:10:48.810Z"
+      },
+      {
+        "id": 4,
+        "name": "Detergent Powder Ultra 1kg",
+        "sku": "890103000104",
+        "company_name": "Surf Excel",
+        "chemical_name": null,
+        "hsn_code": "34022010",
+        "mfg_date": null,
+        "exp_date": null,
+        "measurement_unit": "KG",
+        "stock": 35,
+        "purchase_price": 12000,
+        "mrp": 22000,
+        "selling_price": 19000,
+        "gst_rate": 18,
+        "created_at": "2026-08-31T06:10:48.810Z"
+      },
+      {
+        "id": 5,
+        "name": "Green Tea Classic 25 Bags",
+        "sku": "890103000105",
+        "company_name": "Tata Tea",
+        "chemical_name": null,
+        "hsn_code": "09021020",
+        "mfg_date": null,
+        "exp_date": null,
+        "measurement_unit": "Box",
+        "stock": 60,
+        "purchase_price": 9000,
+        "mrp": 16000,
+        "selling_price": 14000,
+        "gst_rate": 12,
+        "created_at": "2026-08-31T06:10:48.810Z"
+      }
+    ],
+    "invoices": [],
+    "invoice_items": [],
+    "commissions": []
+  }
+}

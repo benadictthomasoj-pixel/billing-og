@@ -22,6 +22,9 @@ window.App = {
     Payouts.init();
     Reports.init();
     Dashboard.init();
+    if (window.SettingsManager) {
+      SettingsManager.init();
+    }
 
     // Default to POS Billing screen
     this.switchTab('pos');
@@ -38,11 +41,7 @@ window.App = {
   },
 
   switchTab(tabName) {
-    if (tabName === 'settings') {
-      this.openSettings();
-      return;
-    }
-
+    if (tabName === 'billing') tabName = 'pos';
     this.currentTab = tabName;
 
     // Update sidebar navigation active state
@@ -75,6 +74,10 @@ window.App = {
       Payouts.loadPayouts();
     } else if (tabName === 'reports') {
       Reports.loadCurrentTab();
+    } else if (tabName === 'settings') {
+      if (window.SettingsManager) {
+        SettingsManager.loadSettings();
+      }
     } else if (tabName === 'pos') {
       // Auto-focus barcode / SKU search on POS
       setTimeout(() => {
@@ -85,14 +88,7 @@ window.App = {
   },
 
   openSettings() {
-    this.switchTab('reports');
-    // Switch to settings sub-tab in Reports
-    const settingsSubTab = document.querySelector('.report-subtab[data-tab="settings"]');
-    if (settingsSubTab) {
-      settingsSubTab.click();
-    } else if (window.Reports && Reports.openSettingsModal) {
-      Reports.openSettingsModal();
-    }
+    this.switchTab('settings');
   },
 
   refreshAllData() {
@@ -122,11 +118,13 @@ window.App = {
 
 // Theme Preferences Initialization on DOMContentLoaded
 function initTheme() {
-  const savedTheme = localStorage.getItem('theme') || 'dark';
-  if (savedTheme === 'light') {
-    document.body.classList.add('light-theme');
-  } else {
+  const savedTheme = localStorage.getItem('theme') || 'light';
+  const isDark = (savedTheme === 'dark' || savedTheme === 'Dark Mode');
+  document.documentElement.classList.toggle('dark', isDark);
+  if (isDark) {
     document.body.classList.remove('light-theme');
+  } else {
+    document.body.classList.add('light-theme');
   }
 
   ['theme-select', 'theme-select-panel'].forEach(id => {
@@ -135,10 +133,12 @@ function initTheme() {
       el.value = savedTheme;
       el.addEventListener('change', (e) => {
         const choice = e.target.value;
-        if (choice === 'light') {
-          document.body.classList.add('light-theme');
-        } else {
+        const isChoiceDark = (choice === 'dark' || choice === 'Dark Mode');
+        document.documentElement.classList.toggle('dark', isChoiceDark);
+        if (isChoiceDark) {
           document.body.classList.remove('light-theme');
+        } else {
+          document.body.classList.add('light-theme');
         }
         localStorage.setItem('theme', choice);
         ['theme-select', 'theme-select-panel'].forEach(otherId => {

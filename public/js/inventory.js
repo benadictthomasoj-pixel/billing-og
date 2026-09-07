@@ -6,6 +6,7 @@
 const Inventory = {
   products: [],
   selectedProductId: null,
+  pendingDeletions: {},
 
   init() {
     this.bindEvents();
@@ -62,7 +63,10 @@ const Inventory = {
   async loadProducts() {
     try {
       const res = await API.getProducts();
-      this.products = Array.isArray(res) ? res : (res.products || []);
+      const rawList = Array.isArray(res) ? res : (res.products || []);
+      // Filter out any items currently queued in 5-second undo state
+      const pendingIds = Object.keys(this.pendingDeletions).map(Number);
+      this.products = rawList.filter(p => !pendingIds.includes(Number(p.id)));
       this.renderTable(this.products);
     } catch (err) {
       POS.showToast('Failed to load inventory', 'error');
@@ -111,46 +115,46 @@ const Inventory = {
       const unitTag = p.measurement_unit ? ` ${p.measurement_unit}` : '';
 
       return `
-        <tr>
-          <td style="color: #64748b; font-size: 11px;">${idx + 1}</td>
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+          <td class="text-slate-500 dark:text-slate-400 text-xs">${idx + 1}</td>
           <td>
-            <div style="font-weight: 600; color: #fff;">${p.name}</div>
-            <div style="font-size: 11px; color: #94a3b8; display: flex; gap: 8px; flex-wrap: wrap;">
+            <div class="font-semibold text-slate-800 dark:text-slate-100 text-sm">${p.name}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 flex gap-2 flex-wrap mt-0.5">
               ${p.company_name ? `<span><i class="fa-solid fa-building text-[9px]"></i> ${p.company_name}</span>` : ''}
               ${p.hsn_code ? `<span class="font-mono">HSN: ${p.hsn_code}</span>` : ''}
             </div>
           </td>
           <td>
-            <span class="badge-offline" style="background: rgba(255,255,255,0.05); color: #cbd5e1; border-color: rgba(255,255,255,0.1); font-family: monospace;">
+            <span class="badge-offline bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 font-mono text-xs">
               <i class="fa-solid fa-barcode"></i> ${p.sku}
             </span>
           </td>
           <td>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="mono font-bold" style="color: ${stockColor}; font-size: 1rem;">${p.stock}${unitTag}</span>
-              <button class="btn btn-secondary" style="padding: 2px 6px; font-size: 10px;" onclick="Inventory.openStockModal(${p.id}, '${(p.name || '').replace(/'/g, "\\'")}', ${p.stock})" title="Quick Stock Adjustment">
+            <div class="flex items-center gap-2">
+              <span class="mono font-bold text-base" style="color: ${stockColor};">${p.stock}${unitTag}</span>
+              <button class="btn btn-secondary py-0.5 px-1.5 text-[10px]" onclick="Inventory.openStockModal(${p.id}, '${(p.name || '').replace(/'/g, "\\'")}', ${p.stock})" title="Quick Stock Adjustment">
                 <i class="fa-solid fa-plus-minus"></i>
               </button>
             </div>
           </td>
-          <td class="mono">${API.formatINR(p.purchase_price)}</td>
-          <td class="mono" style="color: #94a3b8;">${API.formatINR(p.mrp)}</td>
-          <td class="mono font-bold" style="color: #34d399;">${API.formatINR(p.selling_price)}</td>
+          <td class="mono text-slate-700 dark:text-slate-300">${API.formatINR(p.purchase_price)}</td>
+          <td class="mono text-slate-400 dark:text-slate-500">${API.formatINR(p.mrp)}</td>
+          <td class="mono font-bold text-emerald-600 dark:text-emerald-400">${API.formatINR(p.selling_price)}</td>
           <td>
-            <span class="badge-offline" style="background: rgba(59, 130, 246, 0.1); color: #60a5fa; border-color: rgba(59, 130, 246, 0.2);">
+            <span class="badge-offline bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-700 text-xs">
               ${p.gst_rate}%
             </span>
           </td>
           <td>
-            <div class="mono text-cyan font-semibold">${API.formatINR(margin)}</div>
-            <small style="font-size: 10px; color: #64748b;">${marginPct}% Margin</small>
+            <div class="mono text-blue-600 dark:text-blue-400 font-semibold">${API.formatINR(margin)}</div>
+            <small class="text-[10px] text-slate-500 dark:text-slate-400">${marginPct}% Margin</small>
           </td>
           <td>
-            <div style="display: flex; gap: 6px;">
-              <button class="btn btn-secondary" style="padding: 6px 10px; font-size: 11px;" onclick="Inventory.openProductModal(${p.id})" title="Edit Product">
+            <div class="flex gap-1.5">
+              <button class="btn btn-secondary py-1 px-2.5 text-xs" onclick="Inventory.openProductModal(${p.id})" title="Edit Product">
                 <i class="fa-solid fa-pen-to-square"></i>
               </button>
-              <button class="btn btn-danger" style="padding: 6px 10px; font-size: 11px;" onclick="Inventory.deleteProduct(${p.id}, event)" title="Delete Product">
+              <button class="btn btn-danger py-1 px-2.5 text-xs" onclick="Inventory.deleteProduct(${p.id}, event)" title="Delete Product">
                 <i class="fa-solid fa-trash pointer-events-none"></i>
               </button>
             </div>
@@ -463,33 +467,59 @@ const Inventory = {
       event.preventDefault();
     }
 
-    const prod = this.products.find(p => Number(p.id) === Number(productId));
-    const prodName = prod ? prod.name : 'this product';
-    if (!confirm(`Are you sure you want to delete "${prodName}"?`)) {
-      return;
-    }
+    const pId = Number(productId);
+    const prod = this.products.find(p => Number(p.id) === pId);
+    if (!prod) return;
 
-    // Optimistically remove from local array immediately so UI updates instantly
-    const prevProducts = [...this.products];
-    this.products = this.products.filter(p => Number(p.id) !== Number(productId));
+    if (this.pendingDeletions[pId]) return;
+
+    // 1. Immediately remove from UI table list
+    const deletedProd = prod;
+    this.products = this.products.filter(p => Number(p.id) !== pId);
     this.renderTable(this.products);
 
-    try {
-      await API.deleteProduct(productId);
-      POS.showToast('Product deleted successfully', 'success');
+    // 2. Show Undo Toast Notification with 5-second countdown
+    POS.showUndoToast(`"${deletedProd.name}" deleted`, 5, () => this.undoDeleteProduct(pId));
 
-      // Reload fresh list from server
-      await this.loadProducts();
-
-      // Refresh Dashboard and POS in background
-      if (window.App && window.App.refreshAllData) {
-        window.App.refreshAllData();
+    // 3. Schedule permanent server-side deletion after 5 seconds
+    const timer = setTimeout(async () => {
+      delete this.pendingDeletions[pId];
+      try {
+        await API.deleteProduct(pId);
+        if (window.App && window.App.refreshAllData) {
+          window.App.refreshAllData();
+        }
+      } catch (err) {
+        console.error('Server deletion error:', err);
+        POS.showToast(err.message || 'Failed to delete product on server', 'error');
+        // Restore if server failed
+        this.undoDeleteProduct(pId);
       }
-    } catch (err) {
-      // Revert if failed
-      this.products = prevProducts;
-      this.renderTable(this.products);
-      POS.showToast(err.message || 'Failed to delete product', 'error');
+    }, 5000);
+
+    this.pendingDeletions[pId] = {
+      timer,
+      product: deletedProd
+    };
+  },
+
+  undoDeleteProduct(productId) {
+    const pId = Number(productId);
+    const pending = this.pendingDeletions[pId];
+    if (!pending) return;
+
+    // Cancel pending deletion timer
+    clearTimeout(pending.timer);
+
+    // Restore product back into list
+    const exists = this.products.some(p => Number(p.id) === pId);
+    if (!exists) {
+      this.products.unshift(pending.product);
     }
+    delete this.pendingDeletions[pId];
+
+    // Re-render UI
+    this.renderTable(this.products);
+    POS.showToast(`"${pending.product.name}" restored successfully`, 'success');
   }
 };

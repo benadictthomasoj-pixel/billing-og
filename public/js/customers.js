@@ -41,47 +41,89 @@ const Customers = {
       });
     }
 
-    // Sponsor input live-typing auto-lookup & verification
+    // Sponsor input live-typing autocomplete & predictive search logic
     const sponsorInput = document.getElementById('cust-modal-sponsor');
+    const sponsorResults = document.getElementById('sponsor-search-results');
     const hint = document.getElementById('cust-modal-sponsor-hint');
     let sponsorLookupTimeout = null;
 
-    const verifySponsor = async () => {
-      if (!sponsorInput || !hint) return;
-      const val = sponsorInput.value.trim();
+    const performSponsorSearch = async () => {
+      if (!sponsorInput || !sponsorResults) return;
+      const query = sponsorInput.value.trim();
 
-      if (!val) {
-        hint.innerHTML = '';
+      if (!query) {
+        sponsorResults.innerHTML = '';
+        sponsorResults.classList.add('hidden');
+        if (hint) hint.innerHTML = '';
         return;
       }
 
       try {
-        const response = await fetch(`/api/customers/mobile/${encodeURIComponent(val)}`);
-        const data = await response.json().catch(() => ({}));
-        const customer = Array.isArray(data) ? data[0] : (data.customer || data);
+        const res = await API.searchCustomers(query);
+        const list = Array.isArray(res) ? res : (res.customers || []);
 
-        if (response.ok && customer && customer.name) {
-          hint.innerHTML = `<span class="text-emerald"><i class="fa-solid fa-circle-check"></i> Sponsor: ${customer.name}</span>`;
-        } else {
-          // Suppress global red error toast on 400, 404, or 500 error, show inline red text
-          hint.innerHTML = `<span class="text-rose"><i class="fa-solid fa-circle-xmark"></i> Sponsor not found</span>`;
+        if (list.length === 0) {
+          sponsorResults.innerHTML = `
+            <li class="p-3 text-xs text-slate-500 dark:text-slate-400 text-center font-medium">
+              <i class="fa-solid fa-circle-xmark mr-1 text-rose-500"></i> No matching sponsor found
+            </li>
+          `;
+          sponsorResults.classList.remove('hidden');
+          if (hint) hint.innerHTML = `<span class="text-rose-600 dark:text-rose-400"><i class="fa-solid fa-circle-xmark"></i> Sponsor not found</span>`;
+          return;
         }
-      } catch (e) {
-        // Suppress global red error toast on network or server error
-        hint.innerHTML = `<span class="text-rose"><i class="fa-solid fa-circle-xmark"></i> Sponsor not found</span>`;
+
+        sponsorResults.innerHTML = list.map(c => {
+          const mob = c.mobile || c.mobile_number || '';
+          return `
+            <li class="sponsor-result-item p-2.5 hover:bg-slate-50 dark:hover:bg-slate-700/80 cursor-pointer flex items-center justify-between transition-colors" data-mobile="${mob}" data-name="${c.name}">
+              <div>
+                <div class="font-bold text-slate-800 dark:text-white text-sm">${c.name}</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400 font-mono">${mob}</div>
+              </div>
+              <span class="badge-offline bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800 text-[10px] font-bold">
+                Select
+              </span>
+            </li>
+          `;
+        }).join('');
+
+        sponsorResults.classList.remove('hidden');
+
+        // Attach click handlers to option items
+        sponsorResults.querySelectorAll('.sponsor-result-item').forEach(item => {
+          item.addEventListener('click', () => {
+            const mob = item.getAttribute('data-mobile');
+            const name = item.getAttribute('data-name');
+            sponsorInput.value = mob;
+            sponsorResults.innerHTML = '';
+            sponsorResults.classList.add('hidden');
+            if (hint) hint.innerHTML = `<span class="text-emerald-600 dark:text-emerald-400 font-semibold"><i class="fa-solid fa-circle-check"></i> Verified Sponsor: ${name} (${mob})</span>`;
+          });
+        });
+      } catch (err) {
+        console.error('Sponsor search error:', err);
       }
     };
 
     if (sponsorInput) {
       sponsorInput.addEventListener('input', () => {
         clearTimeout(sponsorLookupTimeout);
-        sponsorLookupTimeout = setTimeout(verifySponsor, 300);
+        sponsorLookupTimeout = setTimeout(performSponsorSearch, 300);
       });
-      sponsorInput.addEventListener('blur', () => {
-        clearTimeout(sponsorLookupTimeout);
-        verifySponsor();
+      sponsorInput.addEventListener('focus', () => {
+        if (sponsorInput.value.trim()) {
+          performSponsorSearch();
+        }
       });
     }
+
+    // Dismiss search results dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+      if (sponsorInput && sponsorResults && !sponsorInput.contains(e.target) && !sponsorResults.contains(e.target)) {
+        sponsorResults.classList.add('hidden');
+      }
+    });
   },
 
   async loadCustomers() {
@@ -160,45 +202,45 @@ const Customers = {
       const hasDues = pendingPaise > 0;
 
       return `
-        <tr>
-          <td style="color: #64748b; font-size: 11px;">${idx + 1}</td>
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+          <td class="text-slate-500 dark:text-slate-400 text-xs">${idx + 1}</td>
           <td>
-            <div style="font-weight: 600; color: #fff;">${c.name}</div>
-            <small style="color: #64748b; font-size: 11px;">Joined: ${new Date(c.created_at).toLocaleDateString('en-IN')}</small>
+            <div class="font-semibold text-slate-800 dark:text-slate-100 text-sm">${c.name}</div>
+            <small class="text-slate-500 dark:text-slate-400 text-[11px]">Joined: ${new Date(c.created_at).toLocaleDateString('en-IN')}</small>
           </td>
-          <td class="mono font-semibold" style="color: #38bdf8;">
-            <i class="fa-solid fa-phone" style="font-size: 11px; margin-right: 4px;"></i> ${c.mobile}
+          <td class="mono font-semibold text-blue-600 dark:text-blue-400">
+            <i class="fa-solid fa-phone text-[11px] mr-1"></i> ${c.mobile}
           </td>
           <td>
             ${c.sponsor_name ? `
               <div>
-                <strong style="color: #e2e8f0;">${c.sponsor_name}</strong>
-                <div class="mono" style="font-size: 11px; color: #94a3b8;">${c.sponsor_mobile}</div>
+                <strong class="text-slate-800 dark:text-slate-200">${c.sponsor_name}</strong>
+                <div class="mono text-[11px] text-slate-500 dark:text-slate-400">${c.sponsor_mobile}</div>
               </div>
-            ` : `<span class="badge-offline" style="background: rgba(255,255,255,0.05); color: #94a3b8; border-color: rgba(255,255,255,0.1);">Root / None</span>`}
+            ` : `<span class="badge-offline bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700">Root / None</span>`}
           </td>
           <td>
-            <div class="mono font-bold" style="color: #34d399; font-size: 1.05rem;">
+            <div class="mono font-bold text-emerald-600 dark:text-emerald-400 text-base">
               ${API.formatINR(c.wallet_balance)}
             </div>
           </td>
           <td>
-            <div class="mono font-bold ${hasDues ? 'text-rose-400' : 'text-slate-400'}" style="font-size: 1rem;">
+            <div class="mono font-bold ${hasDues ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'} text-base">
               ${API.formatINR(pendingPaise)}
             </div>
-            ${hasDues ? `<span class="badge-offline text-[10px] bg-rose-500/10 text-rose-300 border-rose-500/20">Pending Due</span>` : `<span class="text-[10px] text-emerald-400">Clear</span>`}
+            ${hasDues ? `<span class="badge-offline text-[10px] bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800">Pending Due</span>` : `<span class="text-[10px] text-emerald-600 dark:text-emerald-400">Clear</span>`}
           </td>
           <td>
-            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <div class="flex gap-1.5 flex-wrap">
               <!-- Permanent Khata / Ledger Button -->
-              <button class="btn" style="padding: 5px 10px; font-size: 11px; font-weight: 700; ${hasDues ? 'background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4);' : 'background: rgba(255, 255, 255, 0.05); color: #94a3b8; border: 1px solid rgba(255, 255, 255, 0.1);'}" onclick="Customers.openCollectDuesModal(${c.id})" title="${hasDues ? 'Collect Pending Dues' : 'View Customer Khata / Ledger'}">
-                <i class="fa-solid fa-book-open mr-1 ${hasDues ? 'text-rose-400' : 'text-slate-400'}"></i> Khata
+              <button class="btn py-1 px-2.5 text-xs font-bold ${hasDues ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700'}" onclick="Customers.openCollectDuesModal(${c.id})" title="${hasDues ? 'Collect Pending Dues' : 'View Customer Khata / Ledger'}">
+                <i class="fa-solid fa-book-open mr-1 ${hasDues ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}"></i> Khata
               </button>
-              <button class="btn btn-secondary" style="padding: 5px 10px; font-size: 11px;" onclick="Customers.viewLineage(${c.id}, '${c.name.replace(/'/g, "\\'")}')" title="View Sponsor Tree">
-                <i class="fa-solid fa-sitemap text-cyan"></i> Tree
+              <button class="btn btn-secondary py-1 px-2.5 text-xs" onclick="Customers.viewLineage(${c.id}, '${c.name.replace(/'/g, "\\'")}')" title="View Sponsor Tree">
+                <i class="fa-solid fa-sitemap text-blue-600 dark:text-blue-400"></i> Tree
               </button>
-              <button class="btn btn-primary" style="padding: 5px 10px; font-size: 11px;" onclick="Customers.selectForPOS(${c.id})" title="Select for POS Billing">
-                <i class="fa-solid fa-cart-shopping"></i> Bill
+              <button class="btn btn-primary py-1 px-2.5 text-xs" onclick="Customers.selectForPOS(${c.id})" title="Select for POS Billing">
+                <i class="fa-solid fa-check"></i> POS
               </button>
             </div>
           </td>
@@ -212,7 +254,13 @@ const Customers = {
     document.getElementById('cust-modal-name').value = '';
     document.getElementById('cust-modal-mobile').value = '';
     document.getElementById('cust-modal-sponsor').value = '';
-    document.getElementById('cust-modal-sponsor-hint').innerHTML = '';
+    const sponsorResults = document.getElementById('sponsor-search-results');
+    if (sponsorResults) {
+      sponsorResults.innerHTML = '';
+      sponsorResults.classList.add('hidden');
+    }
+    const hint = document.getElementById('cust-modal-sponsor-hint');
+    if (hint) hint.innerHTML = '';
     if (modal) modal.classList.add('show');
   },
 
@@ -232,7 +280,7 @@ const Customers = {
     }
 
     try {
-      await API.createCustomer({
+      const newCust = await API.createCustomer({
         name,
         mobile,
         sponsor_mobile: sponsor_mobile || null
@@ -240,43 +288,82 @@ const Customers = {
 
       POS.showToast('Customer registered successfully!', 'success');
       this.closeCustomerModal();
-      this.loadCustomers();
+
+      // Automatically set as active customer in POS module if available
+      if (newCust && window.POS) {
+        window.POS.setCustomer(newCust);
+      }
+
+      // Reset customer search filter input so full customer list displays
+      const custSearchInput = document.getElementById('cust-search');
+      if (custSearchInput) {
+        custSearchInput.value = '';
+      }
+      this.searchQuery = '';
+
+      // Instantly prepend new customer to local array & render table immediately
+      if (newCust) {
+        const existingIdx = this.customers.findIndex(c => c.mobile === newCust.mobile || (newCust.id && c.id === newCust.id));
+        if (existingIdx > -1) {
+          this.customers[existingIdx] = newCust;
+        } else {
+          this.customers.unshift(newCust);
+        }
+      }
+
+      this.applyFilters();
+
+      // Non-blocking sync with database in background
+      setTimeout(() => {
+        this.loadCustomers();
+      }, 50);
     } catch (err) {
       POS.showToast(err.message || 'Registration failed', 'error');
     }
   },
 
   async viewLineage(customerId, customerName) {
+    const titleEl = document.getElementById('lineage-modal-title');
+    const container = document.getElementById('lineage-tree-container');
+    const modal = document.getElementById('lineage-modal');
+
+    if (titleEl) titleEl.textContent = `5-Gen Lineage: ${customerName}`;
+    if (container) container.innerHTML = `<div style="text-align: center; padding: 20px; color: #64748b;"><i class="fa-solid fa-spinner fa-spin"></i> Loading tree...</div>`;
+
     try {
       const res = await API.getCustomerLineage(customerId);
-      const modal = document.getElementById('lineage-modal');
-      const content = document.getElementById('lineage-modal-content');
-      const title = document.getElementById('lineage-modal-title');
+      const lineage = Array.isArray(res) ? res : (res.lineage || []);
+      if (!lineage || lineage.length === 0) {
+        if (container) container.innerHTML = `<div style="text-align: center; padding: 20px; color: #64748b;">No upline data found for this customer.</div>`;
+      } else {
+        const COMMISSION_LABELS = [
+          { title: 'Self (Buyer)', pct: '30%' },
+          { title: 'Gen 1 (Direct Sponsor)', pct: '20%' },
+          { title: 'Gen 2 Upline', pct: '20%' },
+          { title: 'Gen 3 Upline', pct: '10%' },
+          { title: 'Gen 4 Upline', pct: '10%' },
+          { title: 'Gen 5 Upline', pct: '10%' }
+        ];
 
-      if (title) title.textContent = `Sponsor Lineage: ${customerName}`;
-
-      if (content) {
-        content.innerHTML = `
-          <div style="display: flex; flex-col; gap: 8px;">
+        container.innerHTML = `
+          <div class="flex flex-col gap-2">
             ${res.lineage.map(node => {
               const isSelf = node.level === 0;
               const rule = COMMISSION_LABELS[node.level] || { title: `Gen ${node.level}`, pct: '10%' };
-              const bg = isSelf ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.08)';
-              const border = isSelf ? 'rgba(16, 185, 129, 0.3)' : 'rgba(59, 130, 246, 0.2)';
 
               return `
-                <div style="background: ${bg}; border: 1px solid ${border}; border-radius: 8px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between;">
-                  <div style="display: flex; align-items: center; gap: 12px;">
-                    <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; color: ${isSelf ? '#34d399' : '#60a5fa'};">
+                <div class="${isSelf ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800' : 'bg-blue-50/50 dark:bg-slate-800 border-blue-200 dark:border-slate-700'} border rounded-xl p-3 flex items-center justify-between">
+                  <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center font-bold text-xs ${isSelf ? 'text-emerald-600 dark:text-emerald-400' : 'text-blue-600 dark:text-blue-400'}">
                       ${isSelf ? 'YOU' : `G${node.level}`}
                     </div>
                     <div>
-                      <div style="font-weight: 700; color: #fff;">${node.name}</div>
-                      <div class="mono" style="font-size: 11px; color: #94a3b8;">Mobile: ${node.mobile}</div>
+                      <div class="font-bold text-slate-800 dark:text-white text-sm">${node.name}</div>
+                      <div class="mono text-xs text-slate-500 dark:text-slate-400">Mobile: ${node.mobile}</div>
                     </div>
                   </div>
-                  <div style="text-align: right;">
-                    <span class="badge-offline" style="background: rgba(255,255,255,0.05); color: ${isSelf ? '#34d399' : '#60a5fa'}; border-color: ${border};">
+                  <div class="text-right">
+                    <span class="badge-offline bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 text-xs">
                       ${rule.title} (${rule.pct})
                     </span>
                   </div>
@@ -304,9 +391,9 @@ const Customers = {
       POS.setCustomer(c);
       const searchInput = document.getElementById('pos-customer-search');
       if (searchInput) searchInput.value = c.name;
-      // Switch tab to Billing
+      // Switch tab to POS Billing screen
       if (window.App) {
-        window.App.switchTab('billing');
+        window.App.switchTab('pos');
       }
     }
   },
@@ -327,6 +414,14 @@ const Customers = {
     try {
       this.activeDuesCustomerId = customerId;
       const res = await API.getUnpaidInvoices(customerId);
+      const invoices = Array.isArray(res) ? res : (res.invoices || []);
+      const totalPendingPaise = res.total_pending_paise !== undefined 
+        ? Number(res.total_pending_paise) 
+        : invoices.reduce((sum, inv) => sum + parseInt(inv.balance_due || 0, 10), 0);
+      const totalPendingRupees = res.total_pending_rupees !== undefined
+        ? Number(res.total_pending_rupees)
+        : parseFloat((totalPendingPaise / 100).toFixed(2));
+
       const customer = this.customers.find(c => c.id === customerId) || (POS.customer?.id === customerId ? POS.customer : null);
 
       const modal = document.getElementById('collect-dues-modal');
@@ -340,14 +435,14 @@ const Customers = {
 
       if (nameEl) nameEl.textContent = customer ? customer.name : `Customer #${customerId}`;
       if (mobileEl) mobileEl.textContent = customer?.mobile ? `+91 ${customer.mobile}` : '';
-      if (totalDueEl) totalDueEl.textContent = API.formatINR(res.total_pending_paise);
-      if (countEl) countEl.textContent = `${res.invoices.length} Unpaid Bill${res.invoices.length === 1 ? '' : 's'}`;
+      if (totalDueEl) totalDueEl.textContent = API.formatINR(totalPendingPaise);
+      if (countEl) countEl.textContent = `${invoices.length} Unpaid Bill${invoices.length === 1 ? '' : 's'}`;
 
       if (listEl) {
-        if (res.invoices.length === 0) {
+        if (invoices.length === 0) {
           listEl.innerHTML = '<div class="text-xs text-slate-400 py-3 text-center">No pending unpaid invoices.</div>';
         } else {
-          listEl.innerHTML = res.invoices.map(inv => `
+          listEl.innerHTML = invoices.map(inv => `
             <div class="bg-slate-900/90 border border-slate-700/60 p-2.5 rounded-lg flex items-center justify-between text-xs">
               <div>
                 <div class="font-bold text-white flex items-center gap-2">
@@ -368,8 +463,8 @@ const Customers = {
       }
 
       if (amountInput) {
-        amountInput.value = res.total_pending_rupees > 0 ? res.total_pending_rupees : '';
-        amountInput.max = res.total_pending_rupees;
+        amountInput.value = totalPendingRupees > 0 ? totalPendingRupees : '';
+        amountInput.max = totalPendingRupees;
       }
       if (noteInput) noteInput.value = '';
 
@@ -449,3 +544,6 @@ const COMMISSION_LABELS = {
   4: { title: 'Gen 4 Upline', pct: '10%' },
   5: { title: 'Gen 5 Upline', pct: '10%' }
 };
+
+window.Customers = Customers;
+

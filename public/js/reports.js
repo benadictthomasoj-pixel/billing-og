@@ -43,12 +43,29 @@ const Reports = {
       });
     }
 
+    const settingsModal = document.getElementById('reports-settings-modal');
+    if (settingsModal) {
+      settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) {
+          this.closeSettingsModal();
+        }
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        this.closeSettingsModal();
+      }
+    });
+
     // Theme Logic: Attach an event listener to the theme dropdown
     const updateTheme = (choice) => {
-      if (choice === 'light') {
-        document.body.classList.add('light-theme');
-      } else {
+      const isDark = (choice === 'dark' || choice === 'Dark Mode');
+      document.documentElement.classList.toggle('dark', isDark);
+      if (isDark) {
         document.body.classList.remove('light-theme');
+      } else {
+        document.body.classList.add('light-theme');
       }
       localStorage.setItem('theme', choice);
       ['theme-select', 'theme-select-panel'].forEach(id => {
@@ -73,7 +90,7 @@ const Reports = {
       modal.style.display = 'flex';
     }
 
-    const currentTheme = localStorage.getItem('theme') || 'dark';
+    const currentTheme = localStorage.getItem('theme') || 'light';
     ['theme-select', 'theme-select-panel'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = currentTheme;
@@ -212,23 +229,23 @@ const Reports = {
         : 'background: rgba(6, 182, 212, 0.1); color: #38bdf8; border-color: rgba(6, 182, 212, 0.3);';
 
       return `
-        <tr>
-          <td style="color: #64748b; font-size: 11px;">${idx + 1}</td>
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+          <td class="text-slate-500 dark:text-slate-400 text-xs">${idx + 1}</td>
           <td>
-            <div style="font-weight: 600; color: #fff; display: flex; align-items: center; gap: 8px;">
+            <div class="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
               <i class="fa-solid ${icon}"></i>
               <span>${b.filename}</span>
             </div>
           </td>
           <td>
-            <span class="badge-offline" style="${badgeStyle}">
+            <span class="badge-offline bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 text-xs">
               ${isExcel ? 'Excel Workbook (.xlsx)' : 'JSON Migration Dump (.json)'}
             </span>
           </td>
-          <td class="mono font-semibold" style="color: #cbd5e1;">${b.size_formatted}</td>
-          <td style="color: #94a3b8; font-size: 11px;">${new Date(b.created_at).toLocaleString('en-IN')}</td>
+          <td class="mono font-semibold text-slate-700 dark:text-slate-300">${b.size_formatted}</td>
+          <td class="text-slate-500 dark:text-slate-400 text-xs">${new Date(b.created_at).toLocaleString('en-IN')}</td>
           <td>
-            <a href="${b.download_url}" class="btn btn-secondary" style="padding: 4px 10px; font-size: 11px;" download>
+            <a href="${b.download_url}" class="btn btn-secondary py-1 px-2.5 text-xs" download>
               <i class="fa-solid fa-download"></i> Download
             </a>
           </td>
@@ -268,22 +285,22 @@ const Reports = {
       }
 
       tbody.innerHTML = invoices.map((inv, idx) => `
-        <tr>
-          <td style="color: #64748b; font-size: 11px;">${idx + 1}</td>
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+          <td class="text-slate-500 dark:text-slate-400 text-xs">${idx + 1}</td>
           <td>
-            <div class="mono font-semibold" style="color: #60a5fa;">${inv.invoice_no}</div>
-            <small style="color: #64748b; font-size: 11px;">${new Date(inv.created_at).toLocaleString('en-IN')}</small>
+            <div class="mono font-semibold text-blue-600 dark:text-blue-400">${inv.invoice_no}</div>
+            <small class="text-slate-500 dark:text-slate-400 text-xs">${new Date(inv.created_at).toLocaleString('en-IN')}</small>
           </td>
           <td>
-            <div style="font-weight: 600; color: #fff;">${inv.customer_name}</div>
-            <small class="mono" style="color: #94a3b8; font-size: 11px;">${inv.customer_mobile}</small>
+            <div class="font-semibold text-slate-800 dark:text-slate-100">${inv.customer_name}</div>
+            <small class="mono text-slate-500 dark:text-slate-400 text-xs">${inv.customer_mobile}</small>
           </td>
-          <td class="mono">${API.formatINR(inv.subtotal)}</td>
-          <td class="mono" style="color: #fbbf24;">${API.formatINR(inv.gst_total)}</td>
-          <td class="mono font-bold" style="color: #34d399;">${API.formatINR(inv.final_total)}</td>
-          <td class="mono text-cyan">${API.formatINR(inv.net_profit)}</td>
+          <td class="mono text-slate-700 dark:text-slate-300">${API.formatINR(inv.subtotal)}</td>
+          <td class="mono text-amber-600 dark:text-amber-400 font-semibold">${API.formatINR(inv.gst_total)}</td>
+          <td class="mono font-bold text-emerald-600 dark:text-emerald-400">${API.formatINR(inv.final_total)}</td>
+          <td class="mono text-blue-600 dark:text-blue-400 font-semibold">${API.formatINR(inv.net_profit)}</td>
           <td>
-            <button class="btn btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="Reports.viewInvoiceDetail(${inv.id})">
+            <button class="btn btn-secondary py-1 px-2.5 text-xs" onclick="Reports.viewInvoiceDetail(${inv.id})">
               <i class="fa-solid fa-receipt"></i> View Bill
             </button>
           </td>
@@ -318,24 +335,27 @@ const Reports = {
         const levelLabel = isSelf ? 'Customer Cashback (30%)' : `Gen ${c.generation_level} Upline (${c.percentage}%)`;
 
         return `
-          <tr>
-            <td style="color: #64748b; font-size: 11px;">${idx + 1}</td>
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+            <td class="text-slate-500 dark:text-slate-400 text-xs">${idx + 1}</td>
             <td>
-              <span class="badge-offline" style="background: ${isSelf ? 'rgba(16, 185, 129, 0.1)' : 'rgba(59, 130, 246, 0.1)'}; color: ${isSelf ? '#34d399' : '#60a5fa'}; border-color: ${isSelf ? 'rgba(16, 185, 129, 0.3)' : 'rgba(59, 130, 246, 0.3)'};">
+              <span class="badge-offline ${isSelf ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800' : 'bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-700'} text-xs font-semibold">
                 ${levelLabel}
               </span>
             </td>
             <td>
-              <div style="font-weight: 600; color: #fff;">${c.beneficiary_name}</div>
-              <small class="mono" style="color: #94a3b8; font-size: 11px;">${c.beneficiary_mobile}</small>
+              <div class="font-semibold text-slate-800 dark:text-slate-100">${c.beneficiary_name}</div>
+              <small class="mono text-slate-500 dark:text-slate-400 text-xs">${c.beneficiary_mobile}</small>
             </td>
-            <td class="mono font-semibold" style="color: #60a5fa;">${c.invoice_no}</td>
+            <td class="mono font-semibold text-blue-600 dark:text-blue-400">${c.invoice_no}</td>
             <td>
-              <div>${c.customer_name}</div>
-              <small class="mono" style="color: #64748b; font-size: 11px;">${c.customer_mobile}</small>
+              <div class="text-slate-800 dark:text-slate-200 font-medium">${c.customer_name}</div>
+              <small class="mono text-slate-500 dark:text-slate-400 text-xs">${c.customer_mobile}</small>
             </td>
-            <td class="mono font-bold text-emerald">+${API.formatINR(c.amount)}</td>
-            <td style="color: #94a3b8; font-size: 11px;">${new Date(c.created_at).toLocaleString('en-IN')}</td>
+            <td class="mono font-bold text-emerald-600 dark:text-emerald-400">+${API.formatINR(c.amount)}</td>
+            <td class="text-slate-500 dark:text-slate-400 text-xs">${new Date(c.created_at).toLocaleString('en-IN')}</td>
+          </tr>
+        `;
+      }).join('');
           </tr>
         `;
       }).join('');

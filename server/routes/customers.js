@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { calculateCommissions, getSponsorLineage } = require('../commissionEngine');
+const AIKhataRiskEngine = require('../aiKhataRiskEngine');
 
 function maskMobile(mobile) {
   if (!mobile) return '+91 ******0000';
@@ -30,6 +31,7 @@ router.get('/search', async (req, res) => {
         u.id, 
         u.name, 
         u.mobile, 
+        u.mobile AS mobile_number,
         u.sponsor_id, 
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
@@ -48,7 +50,7 @@ router.get('/search', async (req, res) => {
           ELSE 5 
         END,
         u.id DESC
-      LIMIT 20
+      LIMIT 10
     `, [containsTerm, containsTerm, digitTerm, prefixTerm, prefixTerm, containsTerm]);
 
     res.json(result.rows);
@@ -175,7 +177,16 @@ router.get('/:id/unpaid-invoices', async (req, res) => {
       ORDER BY id ASC
     `, [customerId]);
 
-    res.json(result.rows);
+    const invoices = result.rows || [];
+    const total_pending_paise = invoices.reduce((sum, inv) => sum + parseInt(inv.balance_due || 0, 10), 0);
+    const total_pending_rupees = parseFloat((total_pending_paise / 100).toFixed(2));
+
+    res.json({
+      success: true,
+      invoices,
+      total_pending_paise,
+      total_pending_rupees
+    });
   } catch (err) {
     console.error("Route Error:", err);
     res.status(500).json({ success: false, error: err.message, message: err.message });
@@ -387,7 +398,7 @@ router.get('/:id/lineage', async (req, res) => {
   try {
     const customerId = req.params.id;
     const lineage = await getSponsorLineage(db, customerId);
-    res.json(lineage);
+    res.json({ success: true, lineage });
   } catch (err) {
     console.error("Route Error:", err);
     res.status(500).json({ success: false, error: err.message, message: err.message });
@@ -412,6 +423,41 @@ router.get('/:id/commissions', async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error("Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
+  }
+});
+
+// GET /api/customers/:id/khata-risk - Evaluate Customer AI Default Risk
+router.get('/:id/khata-risk', async (req, res) => {
+  try {
+    const customerId = req.params.id;
+    const requestedCreditPaise = Math.max(0, Math.round(Number(req.query.requested_credit || 0) * 100));
+    
+    const customerInput = await AIKhataRiskEngine.fetchCustomerRiskInput(db, customerId);
+    const riskAssessment = AIKhataRiskEngine.evaluateRisk(customerInput, requestedCreditPaise);
+
+    res.json(riskAssessment);
+  } catch (err) {
+    console.error("AI Khata Risk Assessment Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, message: err.message });
+  }
+});
+
+// POST /api/customers/:id/khata-risk-assessment - Dynamic credit risk assessment with custom exposure
+router.post('/:id/khata-risk-assessment', async (req, res) => {
+  try {
+    const customerId = req.params.id;
+    const { requested_credit_rupees, cart_total_rupees } = req.body;
+    
+    const creditAmount = requested_credit_rupees || cart_total_rupees || 0;
+    const requestedCreditPaise = Math.max(0, Math.round(Number(creditAmount) * 100));
+
+    const customerInput = await AIKhataRiskEngine.fetchCustomerRiskInput(db, customerId);
+    const riskAssessment = AIKhataRiskEngine.evaluateRisk(customerInput, requestedCreditPaise);
+
+    res.json(riskAssessment);
+  } catch (err) {
+    console.error("AI Khata Risk Assessment Route Error:", err);
     res.status(500).json({ success: false, error: err.message, message: err.message });
   }
 });

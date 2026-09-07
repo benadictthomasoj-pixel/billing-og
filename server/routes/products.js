@@ -260,6 +260,10 @@ router.delete('/:id', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Valid product ID is required' });
     }
 
+    // 1. Delete associated invoice_items if foreign key constraint exists
+    await db.query('DELETE FROM invoice_items WHERE product_id = $1', [productId]).catch(() => {});
+
+    // 2. Delete product record
     const result = await db.query('DELETE FROM products WHERE id = $1 RETURNING *', [productId]);
     res.json({ success: true, message: 'Product deleted successfully', data: result.rows });
   } catch (err) {

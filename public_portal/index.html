@@ -6,133 +6,134 @@
   <title>Customer Loyalty & Dividend Rewards Portal</title>
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' }</script>
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <!-- Portal Mobile Styling -->
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex items-center justify-center select-none">
 
   <!-- ================= SPLASH SCREEN ================= -->
-  <div id="splash-screen" class="fixed inset-0 z-[100] flex items-center justify-center bg-gray-900 transition-opacity duration-500">
+  <div id="splash-screen" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900 text-white transition-opacity duration-500">
     <div class="flex flex-col items-center gap-4 animate-pulse text-center px-6">
-      <div class="w-20 h-20 rounded-3xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-cyan-400 flex items-center justify-center text-white text-3xl shadow-2xl shadow-emerald-500/30">
+      <div class="w-20 h-20 rounded-3xl bg-blue-600 text-white flex items-center justify-center text-3xl shadow-xl font-bold">
         <i class="fa-solid fa-sparkles"></i>
       </div>
-      <h1 class="text-5xl md:text-6xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 drop-shadow-md font-sans">
-        Onam
+      <h1 class="text-5xl md:text-6xl font-black tracking-wider text-white drop-shadow-md font-sans">
+        Retail POS
       </h1>
-      <p class="text-xs font-bold uppercase tracking-widest text-emerald-400/90 mt-1">
-        Loyalty & Dividend Rewards
+      <p class="text-xs font-bold uppercase tracking-widest text-blue-400 mt-1">
+        Loyalty & Dividend Rewards Portal
       </p>
     </div>
-    <div class="absolute bottom-12 flex items-center gap-2 text-slate-500 text-xs font-medium">
-      <i class="fa-solid fa-circle-notch fa-spin text-emerald-400 text-sm"></i>
+    <div class="absolute bottom-12 flex items-center gap-2 text-slate-400 text-xs font-medium">
+      <i class="fa-solid fa-circle-notch fa-spin text-blue-400 text-sm"></i>
       <span>Loading member portal...</span>
     </div>
   </div>
 
   <!-- Mobile App Frame Wrapper -->
-  <div id="app-wrapper">
+  <div id="app-wrapper" class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
 
     <!-- ================= AUTH VIEW (Login Flow) ================= -->
-    <div id="auth-view" class="hidden flex flex-col justify-center items-center h-full px-6 py-8 overflow-y-auto">
+    <div id="auth-view" class="hidden flex flex-col justify-center items-center h-full px-6 py-8 overflow-y-auto bg-slate-50 dark:bg-slate-950">
 
       <!-- Step 1: Mobile Input -->
       <div id="auth-step-mobile" class="w-full max-w-sm flex flex-col gap-6 transition-all duration-300">
         <div class="flex flex-col items-center text-center">
-          <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white text-2xl shadow-xl shadow-emerald-900/40 mb-4">
+          <div class="w-16 h-16 rounded-2xl bg-blue-600 text-white flex items-center justify-center text-2xl shadow-lg mb-4 font-bold">
             <i class="fa-solid fa-wallet"></i>
           </div>
-          <h1 class="text-2xl font-extrabold text-white tracking-tight">Customer Rewards</h1>
-          <p class="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">
+          <h1 class="text-2xl font-extrabold text-slate-800 dark:text-white tracking-tight">Customer Rewards</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs leading-relaxed">
             View your real-time wallet balance, 30% dividend cashback, and 5-generation MLM affiliate earnings.
           </p>
         </div>
 
-        <div class="glass-card p-6 flex flex-col gap-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-sm p-6 flex flex-col gap-4">
           <div>
-            <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Mobile Number</label>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Mobile Number</label>
             <div class="relative">
               <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-mono font-bold">+91</span>
-              <input type="tel" id="login-mobile" class="portal-input pl-14 font-mono font-bold text-base tracking-wide" placeholder="6374236700" value="6374236700" maxlength="10" required>
+              <input type="tel" id="login-mobile" class="portal-input pl-14 font-mono font-bold text-base tracking-wide text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="6374236700" value="6374236700" maxlength="10" required>
             </div>
-            <div class="flex items-center justify-between text-[11px] text-slate-400 mt-2 px-0.5">
+            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-2 px-0.5">
               <span>Try demo customer:</span>
-              <button type="button" class="text-emerald-400 font-mono font-semibold hover:underline" onclick="document.getElementById('login-mobile').value='6374236700'">
+              <button type="button" class="text-blue-600 dark:text-blue-400 font-mono font-semibold hover:underline" onclick="document.getElementById('login-mobile').value='6374236700'">
                 6374236700 (Benadict)
               </button>
             </div>
           </div>
 
-          <button type="button" id="btn-send-otp" class="portal-btn portal-btn-primary mt-2">
+          <button type="button" id="btn-send-otp" class="portal-btn portal-btn-primary bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all rounded-lg mt-2">
             Send OTP Code <i class="fa-solid fa-arrow-right ml-1"></i>
           </button>
           <button type="button" id="btn-quick-demo-login" class="portal-btn portal-btn-outline text-sm py-2.5">
-            <i class="fa-solid fa-bolt text-emerald-400 mr-1"></i> Quick Demo Login (Benadict)
+            <i class="fa-solid fa-bolt text-blue-600 dark:text-blue-400 mr-1"></i> Quick Demo Login (Benadict)
           </button>
         </div>
 
-        <div class="text-center text-[11px] text-slate-500">
-          Powered by Offline-First POS SQLite Engine
+        <div class="text-center text-[11px] text-slate-400 dark:text-slate-500">
+          Powered by Offline-First POS Engine
         </div>
       </div>
 
       <!-- Step 2: OTP Input (Initially Hidden) -->
       <div id="auth-step-otp" class="w-full max-w-sm flex flex-col gap-6 hidden transition-all duration-300">
         <div class="flex items-center gap-3">
-          <button type="button" id="btn-back-to-mobile" class="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition active:scale-95">
+          <button type="button" id="btn-back-to-mobile" class="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 flex items-center justify-center transition active:scale-95 shadow-sm">
             <i class="fa-solid fa-arrow-left"></i>
           </button>
           <div>
-            <h2 class="text-lg font-extrabold text-white">Enter OTP Code</h2>
-            <p class="text-xs text-slate-400">
-              OTP sent to <span id="otp-phone-display" class="text-emerald-400 font-mono font-bold">+91 9876543215</span>
+            <h2 class="text-lg font-extrabold text-slate-800 dark:text-white">Enter OTP Code</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              OTP sent to <span id="otp-phone-display" class="text-blue-600 dark:text-blue-400 font-mono font-bold">+91 9876543215</span>
             </p>
           </div>
         </div>
 
-        <div class="glass-card p-6 flex flex-col gap-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-sm p-6 flex flex-col gap-4">
           <div>
             <div class="flex items-center justify-between mb-2">
-              <label class="text-xs font-bold text-slate-400 uppercase tracking-wider">4-Digit Security PIN</label>
-              <button type="button" id="btn-fill-otp" class="text-[11px] text-emerald-400 hover:underline font-semibold flex items-center gap-1">
+              <label class="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">4-Digit Security PIN</label>
+              <button type="button" id="btn-fill-otp" class="text-[11px] text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1">
                 <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-fill (1234)
               </button>
             </div>
-            <input type="text" id="login-otp" class="portal-input text-center font-mono text-2xl tracking-[0.4em] font-bold text-emerald-400" placeholder="1234" value="1234" maxlength="4">
-            <p class="text-[11px] text-slate-500 mt-2 text-center">Local Mock OTP: <code class="text-emerald-400 font-mono font-bold">1234</code></p>
+            <input type="text" id="login-otp" class="portal-input text-center font-mono text-2xl tracking-[0.4em] font-bold text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="1234" value="1234" maxlength="4">
+            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-2 text-center">Local Mock OTP: <code class="text-blue-600 dark:text-blue-400 font-mono font-bold">1234</code></p>
           </div>
 
-          <button type="button" id="btn-verify-otp" class="portal-btn portal-btn-primary mt-2">
+          <button type="button" id="btn-verify-otp" class="portal-btn portal-btn-primary bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all rounded-lg mt-2">
             Verify & Login <i class="fa-solid fa-shield-check ml-1"></i>
           </button>
         </div>
 
-        <div class="text-center text-xs text-slate-500">
-          Didn't receive code? <button type="button" id="btn-resend-otp" class="text-emerald-400 hover:underline font-semibold">Resend OTP</button>
+        <div class="text-center text-xs text-slate-500 dark:text-slate-400">
+          Didn't receive code? <button type="button" id="btn-resend-otp" class="text-blue-600 dark:text-blue-400 hover:underline font-semibold">Resend OTP</button>
         </div>
       </div>
 
     </div>
 
     <!-- ================= MAIN APP VIEW (Initially Hidden) ================= -->
-    <div id="main-app-view" class="hidden flex-1 flex flex-col h-full overflow-y-auto relative pb-24">
+    <div id="main-app-view" class="hidden flex-1 flex flex-col h-full overflow-y-auto relative pb-24 bg-slate-50 dark:bg-slate-950">
 
-      <!-- Top Header -->
-      <header id="portal-header" class="portal-header sticky top-0 z-20">
+      <!-- Top Header (Pure White / Dark Slate) -->
+      <header id="portal-header" class="portal-header sticky top-0 z-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 shadow-sm">
         <div class="flex items-center gap-3">
-          <div class="w-9 h-9 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-sm">
+          <div class="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-sm">
             <i class="fa-solid fa-user"></i>
           </div>
           <div>
-            <div class="text-[11px] text-slate-400 font-medium">Welcome back,</div>
-            <div id="header-user-name" class="font-bold text-white text-sm leading-tight">Shopper</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Welcome back,</div>
+            <div id="header-user-name" class="font-bold text-slate-800 dark:text-white text-sm leading-tight">Shopper</div>
           </div>
         </div>
 
         <div class="flex items-center gap-2">
-          <span class="text-[10px] bg-emerald-950/80 text-emerald-300 border border-emerald-800/50 px-2 py-1 rounded-full font-bold">
+          <span class="text-[10px] bg-blue-50 dark:bg-slate-800 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-slate-700 px-2.5 py-1 rounded-full font-bold">
             <i class="fa-solid fa-shield-check mr-1"></i> Active Member
           </span>
         </div>
@@ -143,7 +144,7 @@
         <!-- Big Wallet Balance Card -->
         <div class="wallet-card">
           <div class="flex items-center justify-between mb-3">
-            <span class="text-xs text-emerald-200 font-bold uppercase tracking-wider flex items-center gap-1.5">
+            <span class="text-xs text-blue-100 font-bold uppercase tracking-wider flex items-center gap-1.5">
               <i class="fa-solid fa-sparkles text-amber-300"></i> Available Wallet Balance
             </span>
             <div class="wallet-chip">
@@ -155,73 +156,73 @@
             ₹0.00
           </div>
 
-          <div class="flex items-center justify-between text-xs text-emerald-100/90 pt-3 border-t border-emerald-400/20 mt-3">
+          <div class="flex items-center justify-between text-xs text-blue-100 pt-3 border-t border-blue-400/30 mt-3">
             <span id="wallet-user-mobile" class="font-mono">--</span>
-            <span class="bg-emerald-950/60 px-2 py-0.5 rounded-full text-[11px] font-semibold text-emerald-300">
+            <span class="bg-blue-800/80 px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-white">
               100% Redeemable at POS
             </span>
           </div>
 
           <!-- Withdraw to Bank Action Button -->
-          <button class="w-full mt-3 py-2.5 px-4 bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/60 transition active:scale-95" onclick="Portal.openWithdrawModal()">
+          <button class="w-full mt-3 py-2.5 px-4 bg-white hover:bg-blue-50 text-blue-900 font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 shadow transition active:scale-95" onclick="Portal.openWithdrawModal()">
             <i class="fa-solid fa-building-columns"></i> Withdraw to Bank / UPI
           </button>
         </div>
 
         <!-- Quick 4 Earnings Metrics Grid -->
         <div class="grid grid-cols-2 gap-3 mb-4">
-          <div class="glass-card p-3.5">
-            <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-3.5">
+            <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-1">
               <span>Total Earned</span>
-              <i class="fa-solid fa-coins text-amber-400"></i>
+              <i class="fa-solid fa-coins text-amber-500"></i>
             </div>
-            <div id="stat-total-earned" class="text-lg font-bold text-white font-mono">₹0.00</div>
-            <div class="text-[10px] text-emerald-400 mt-0.5">Lifetime Rewards</div>
+            <div id="stat-total-earned" class="text-lg font-bold text-slate-800 dark:text-white font-mono">₹0.00</div>
+            <div class="text-[10px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5">Lifetime Rewards</div>
           </div>
 
-          <div class="glass-card p-3.5">
-            <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-3.5">
+            <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-1">
               <span>Self Cashback</span>
-              <i class="fa-solid fa-bag-shopping text-emerald-400"></i>
+              <i class="fa-solid fa-bag-shopping text-blue-600 dark:text-blue-400"></i>
             </div>
-            <div id="stat-self-cashback" class="text-lg font-bold text-emerald-400 font-mono">₹0.00</div>
-            <div class="text-[10px] text-slate-400 mt-0.5">30% Pool Share</div>
+            <div id="stat-self-cashback" class="text-lg font-bold text-blue-600 dark:text-blue-400 font-mono">₹0.00</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">30% Pool Share</div>
           </div>
 
-          <div class="glass-card p-3.5">
-            <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-3.5">
+            <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-1">
               <span>Upline Bonuses</span>
-              <i class="fa-solid fa-sitemap text-blue-400"></i>
+              <i class="fa-solid fa-sitemap text-blue-600 dark:text-blue-400"></i>
             </div>
-            <div id="stat-upline-bonus" class="text-lg font-bold text-blue-400 font-mono">₹0.00</div>
-            <div class="text-[10px] text-slate-400 mt-0.5">From Network Team</div>
+            <div id="stat-upline-bonus" class="text-lg font-bold text-blue-600 dark:text-blue-400 font-mono">₹0.00</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">From Network Team</div>
           </div>
 
-          <div class="glass-card p-3.5">
-            <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-3.5">
+            <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs mb-1">
               <span>Points Spent</span>
-              <i class="fa-solid fa-receipt text-rose-400"></i>
+              <i class="fa-solid fa-receipt text-rose-500"></i>
             </div>
-            <div id="stat-total-redeemed" class="text-lg font-bold text-rose-400 font-mono">₹0.00</div>
-            <div class="text-[10px] text-slate-400 mt-0.5">Redeemed in bills</div>
+            <div id="stat-total-redeemed" class="text-lg font-bold text-rose-600 dark:text-rose-400 font-mono">₹0.00</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Redeemed in bills</div>
           </div>
         </div>
 
         <!-- Sponsor Referral Code Card -->
-        <div class="glass-card p-4 mb-4 flex items-center justify-between bg-gradient-to-r from-blue-950/40 to-indigo-950/40 border-blue-800/40">
+        <div class="bg-blue-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-800 rounded-2xl shadow-sm p-4 mb-4 flex items-center justify-between">
           <div>
-            <div class="text-xs font-bold text-blue-300">Invite & Earn 20% Gen-1 Bonus</div>
-            <div class="text-[11px] text-slate-400 mt-0.5">Share your mobile as sponsor at checkout</div>
+            <div class="text-xs font-bold text-blue-900 dark:text-blue-300">Invite & Earn 20% Gen-1 Bonus</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">Share your mobile as sponsor at checkout</div>
           </div>
-          <button class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5" onclick="Portal.copyReferralMobile()">
+          <button class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm" onclick="Portal.copyReferralMobile()">
             <i class="fa-regular fa-copy"></i> Copy
           </button>
         </div>
 
         <!-- Recent Dividend Activity -->
         <div class="flex items-center justify-between mb-2 px-1">
-          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Recent Dividend Activity</h3>
-          <button class="text-xs text-emerald-400 hover:underline font-semibold" onclick="Portal.switchTab('rewards')">View All</button>
+          <h3 class="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Recent Dividend Activity</h3>
+          <button class="text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold" onclick="Portal.switchTab('rewards')">View All</button>
         </div>
 
         <div id="home-recent-tx-list" class="flex flex-col gap-2">
@@ -231,31 +232,31 @@
 
       <!-- SCREEN 2: REWARDS LEDGER -->
       <div id="view-rewards" class="view-section hidden flex flex-col gap-4 p-4">
-        <!-- Placeholder / Title Card -->
-        <div class="glass-card p-4 text-center border-emerald-500/30 bg-emerald-950/20">
-          <h2 class="text-white text-base font-bold flex items-center justify-center gap-2">
-            <i class="fa-solid fa-receipt text-emerald-400"></i> Rewards & Ledger History
+        <!-- Title Card -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-sm p-4 text-center">
+          <h2 class="text-slate-800 dark:text-white text-base font-bold flex items-center justify-center gap-2">
+            <i class="fa-solid fa-receipt text-blue-600 dark:text-blue-400"></i> Rewards & Ledger History
           </h2>
-          <p class="text-xs text-slate-400 mt-1">Track your 30% dividend cashback and point redemptions</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Track your 30% dividend cashback and point redemptions</p>
         </div>
 
         <!-- Balance Header Card -->
-        <div class="glass-card p-4 flex items-center justify-between">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-sm p-4 flex items-center justify-between">
           <div>
-            <div class="text-[11px] text-slate-400 font-semibold uppercase">Wallet Balance</div>
-            <div id="ledger-wallet-balance" class="text-2xl font-extrabold text-emerald-400 font-mono">₹0.00</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold uppercase">Wallet Balance</div>
+            <div id="ledger-wallet-balance" class="text-2xl font-extrabold text-blue-600 dark:text-blue-400 font-mono">₹0.00</div>
           </div>
-          <div class="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-lg">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 flex items-center justify-center text-blue-600 dark:text-blue-400 text-lg">
             <i class="fa-solid fa-coins"></i>
           </div>
         </div>
 
         <!-- Filter Tabs -->
         <div class="flex gap-2 overflow-x-auto pb-1 text-xs">
-          <button class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-semibold whitespace-nowrap" onclick="Portal.loadLedger('all')">All</button>
-          <button class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 font-semibold whitespace-nowrap" onclick="Portal.loadLedger('cashback')">Self Cashback</button>
-          <button class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 font-semibold whitespace-nowrap" onclick="Portal.loadLedger('upline')">Upline Bonus</button>
-          <button class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 font-semibold whitespace-nowrap" onclick="Portal.loadLedger('redeemed')">Redemptions</button>
+          <button class="px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold whitespace-nowrap shadow-sm" onclick="Portal.loadLedger('all')">All</button>
+          <button class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-semibold whitespace-nowrap" onclick="Portal.loadLedger('cashback')">Self Cashback</button>
+          <button class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-semibold whitespace-nowrap" onclick="Portal.loadLedger('upline')">Upline Bonus</button>
+          <button class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-semibold whitespace-nowrap" onclick="Portal.loadLedger('redeemed')">Redemptions</button>
         </div>
 
         <div id="ledger-tx-list" class="flex flex-col gap-2">
@@ -265,18 +266,18 @@
 
       <!-- SCREEN 3: MY NETWORK -->
       <div id="view-network" class="view-section hidden flex flex-col gap-4 p-4">
-        <!-- Placeholder / Title Card -->
-        <div class="glass-card p-4 text-center border-blue-500/30 bg-blue-950/20">
-          <h2 class="text-white text-base font-bold flex items-center justify-center gap-2">
-            <i class="fa-solid fa-sitemap text-blue-400"></i> Network Tree Coming Soon
+        <!-- Title Card -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-sm p-4 text-center">
+          <h2 class="text-slate-800 dark:text-white text-base font-bold flex items-center justify-center gap-2">
+            <i class="fa-solid fa-sitemap text-blue-600 dark:text-blue-400"></i> Network Tree
           </h2>
-          <p class="text-xs text-slate-400 mt-1">Explore your 5-Generation Affiliate Downline & Upline Team</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Explore your 5-Generation Affiliate Downline & Upline Team</p>
         </div>
 
         <!-- Upline Tree Section -->
         <div>
-          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 px-1 flex items-center gap-1.5">
-            <i class="fa-solid fa-sitemap text-blue-400"></i> My 5-Generation Upline Lineage
+          <h3 class="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2 px-1 flex items-center gap-1.5">
+            <i class="fa-solid fa-sitemap text-blue-600 dark:text-blue-400"></i> My 5-Generation Upline Lineage
           </h3>
           <div id="network-uplines-list" class="flex flex-col gap-2">
             <!-- Injected via app.js -->
@@ -286,10 +287,10 @@
         <!-- Direct Referrals Downline Team -->
         <div>
           <div class="flex items-center justify-between mb-2 px-1">
-            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-              <i class="fa-solid fa-users text-emerald-400"></i> My Direct Referrals Team
+            <h3 class="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <i class="fa-solid fa-users text-blue-600 dark:text-blue-400"></i> My Direct Referrals Team
             </h3>
-            <span id="network-team-count" class="text-xs text-emerald-400 font-bold font-mono">0 Members</span>
+            <span id="network-team-count" class="text-xs text-blue-600 dark:text-blue-400 font-bold font-mono">0 Members</span>
           </div>
           <div id="network-downlines-list" class="flex flex-col gap-2">
             <!-- Injected via app.js -->
@@ -297,23 +298,23 @@
         </div>
 
         <!-- 5-Generation MLM Rules Breakdown Card -->
-        <div class="glass-card p-4 text-xs text-slate-300 flex flex-col gap-2 border-emerald-900/40 bg-slate-900/60">
-          <div class="font-bold text-white flex items-center gap-2">
-            <i class="fa-solid fa-circle-info text-emerald-400"></i> 35% Dividend Pool Distribution Formula:
+        <div class="bg-blue-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-800 rounded-2xl shadow-sm p-4 text-xs text-slate-700 dark:text-slate-300 flex flex-col gap-2">
+          <div class="font-bold text-blue-900 dark:text-blue-300 flex items-center gap-2">
+            <i class="fa-solid fa-circle-info text-blue-600 dark:text-blue-400"></i> 35% Dividend Pool Distribution Formula:
           </div>
-          <div class="flex justify-between border-b border-slate-800 py-1">
-            <span>Customer (Self Cashback):</span> <span class="font-bold text-emerald-400 font-mono">30%</span>
+          <div class="flex justify-between border-b border-blue-200 dark:border-slate-800 py-1">
+            <span>Customer (Self Cashback):</span> <span class="font-bold text-blue-600 dark:text-blue-400 font-mono">30%</span>
           </div>
-          <div class="flex justify-between border-b border-slate-800 py-1">
-            <span>Gen 1 (Direct Sponsor):</span> <span class="font-bold text-blue-400 font-mono">20%</span>
+          <div class="flex justify-between border-b border-blue-200 dark:border-slate-800 py-1">
+            <span>Gen 1 (Direct Sponsor):</span> <span class="font-bold text-blue-700 dark:text-blue-400 font-mono">20%</span>
           </div>
-          <div class="flex justify-between border-b border-slate-800 py-1">
-            <span>Gen 2 Upline:</span> <span class="font-bold text-blue-400 font-mono">20%</span>
+          <div class="flex justify-between border-b border-blue-200 dark:border-slate-800 py-1">
+            <span>Gen 2 Upline:</span> <span class="font-bold text-blue-700 dark:text-blue-400 font-mono">20%</span>
           </div>
-          <div class="flex justify-between border-b border-slate-800 py-1">
-            <span>Gen 3, 4, 5 Uplines:</span> <span class="font-bold text-cyan-400 font-mono">10% each</span>
+          <div class="flex justify-between border-b border-blue-200 dark:border-slate-800 py-1">
+            <span>Gen 3, 4, 5 Uplines:</span> <span class="font-bold text-blue-800 dark:text-blue-300 font-mono">10% each</span>
           </div>
-          <div class="text-[10px] text-slate-400 mt-1">
+          <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
             Dividends are calculated from the invoice net profit and credited automatically on every bill.
           </div>
         </div>
@@ -321,57 +322,57 @@
 
       <!-- SCREEN 4: PROFILE SCREEN -->
       <div id="view-profile" class="view-section hidden flex flex-col gap-4 p-4">
-        <!-- Placeholder / Title Card -->
-        <div class="glass-card p-4 text-center border-slate-700 bg-slate-900/40">
-          <h2 class="text-white text-base font-bold flex items-center justify-center gap-2">
-            <i class="fa-solid fa-circle-user text-emerald-400"></i> User Settings & Profile
+        <!-- Title Card -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-sm p-4 text-center">
+          <h2 class="text-slate-800 dark:text-white text-base font-bold flex items-center justify-center gap-2">
+            <i class="fa-solid fa-circle-user text-blue-600 dark:text-blue-400"></i> User Settings & Profile
           </h2>
-          <p class="text-xs text-slate-400 mt-1">Manage your account details and withdrawal preferences</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Manage your account details and withdrawal preferences</p>
         </div>
 
-        <div class="glass-card p-6 flex flex-col items-center text-center">
-          <div class="w-20 h-20 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-400 text-3xl mb-3 shadow-lg shadow-emerald-950">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-sm p-6 flex flex-col items-center text-center">
+          <div class="w-20 h-20 rounded-full bg-blue-50 dark:bg-slate-800 border-2 border-blue-600 flex items-center justify-center text-blue-600 dark:text-blue-400 text-3xl mb-3 shadow-md">
             <i class="fa-solid fa-user"></i>
           </div>
-          <h2 id="profile-name" class="text-xl font-bold text-white">--</h2>
-          <p id="profile-mobile" class="text-xs text-slate-400 font-mono mt-0.5">--</p>
+          <h2 id="profile-name" class="text-xl font-bold text-slate-800 dark:text-white">--</h2>
+          <p id="profile-mobile" class="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">--</p>
         </div>
 
-        <div class="glass-card p-4 flex flex-col gap-3 text-sm">
-          <div class="flex justify-between items-center text-slate-300 pb-2 border-b border-slate-800">
-            <span class="text-slate-400 text-xs">Direct Sponsor (Upline):</span>
-            <span id="profile-sponsor" class="font-semibold text-white">--</span>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-4 flex flex-col gap-3 text-sm">
+          <div class="flex justify-between items-center text-slate-700 dark:text-slate-300 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-slate-500 dark:text-slate-400 text-xs">Direct Sponsor (Upline):</span>
+            <span id="profile-sponsor" class="font-semibold text-slate-800 dark:text-white">--</span>
           </div>
-          <div class="flex justify-between items-center text-slate-300 pb-2 border-b border-slate-800">
-            <span class="text-slate-400 text-xs">Member Since:</span>
-            <span id="profile-joined" class="font-semibold text-white">--</span>
+          <div class="flex justify-between items-center text-slate-700 dark:text-slate-300 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-slate-500 dark:text-slate-400 text-xs">Member Since:</span>
+            <span id="profile-joined" class="font-semibold text-slate-800 dark:text-white">--</span>
           </div>
-          <div class="flex justify-between items-center text-slate-300">
-            <span class="text-slate-400 text-xs">Store Network:</span>
-            <span class="font-semibold text-emerald-400">Superior Retail Mart</span>
+          <div class="flex justify-between items-center text-slate-700 dark:text-slate-300">
+            <span class="text-slate-500 dark:text-slate-400 text-xs">Store Network:</span>
+            <span class="font-semibold text-blue-600 dark:text-blue-400">Superior Retail Mart</span>
           </div>
         </div>
 
-        <button class="portal-btn bg-rose-950/60 border border-rose-800/60 text-rose-300 hover:bg-rose-900/60 transition" onclick="Portal.logout()">
+        <button class="portal-btn bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition" onclick="Portal.logout()">
           <i class="fa-solid fa-right-from-bracket"></i> Sign Out
         </button>
       </div>
 
-      <!-- Bottom Navigation Bar -->
-      <nav id="portal-bottom-nav" class="bottom-nav fixed bottom-0 w-full z-50 bg-gray-900 flex items-center justify-around">
-        <button id="nav-home" class="nav-btn active text-emerald-400" data-tab="home">
+      <!-- Bottom Navigation Bar (Pure White / Dark Slate) -->
+      <nav id="portal-bottom-nav" class="bottom-nav fixed bottom-0 w-full z-50 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 flex items-center justify-around">
+        <button id="nav-home" class="nav-btn active text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-slate-800 font-bold rounded-lg" data-tab="home">
           <i class="fa-solid fa-house"></i>
           <span>Home</span>
         </button>
-        <button id="nav-rewards" class="nav-btn text-slate-400" data-tab="rewards">
+        <button id="nav-rewards" class="nav-btn text-slate-500 dark:text-slate-400 hover:text-blue-600 transition-colors" data-tab="rewards">
           <i class="fa-solid fa-receipt"></i>
           <span>Rewards</span>
         </button>
-        <button id="nav-network" class="nav-btn text-slate-400" data-tab="network">
+        <button id="nav-network" class="nav-btn text-slate-500 dark:text-slate-400 hover:text-blue-600 transition-colors" data-tab="network">
           <i class="fa-solid fa-sitemap"></i>
           <span>Network</span>
         </button>
-        <button id="nav-profile" class="nav-btn text-slate-400" data-tab="profile">
+        <button id="nav-profile" class="nav-btn text-slate-500 dark:text-slate-400 hover:text-blue-600 transition-colors" data-tab="profile">
           <i class="fa-solid fa-circle-user"></i>
           <span>Profile</span>
         </button>
@@ -380,13 +381,13 @@
     </div>
 
     <!-- Modal: Withdraw to Bank / UPI -->
-    <div id="modal-withdraw" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" style="display: none;">
-      <div class="glass-card max-w-sm w-full p-6 bg-slate-900 border border-slate-700 shadow-2xl relative">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <i class="fa-solid fa-building-columns text-emerald-400"></i> Withdraw to Bank / UPI
+    <div id="modal-withdraw" class="fixed inset-0 bg-slate-900/40 dark:bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" style="display: none;">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 max-w-sm w-full p-6 rounded-2xl shadow-xl relative">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
+          <h3 class="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
+            <i class="fa-solid fa-building-columns text-blue-600 dark:text-blue-400"></i> Withdraw to Bank / UPI
           </h3>
-          <button class="text-slate-400 hover:text-white" onclick="Portal.closeWithdrawModal()">
+          <button class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" onclick="Portal.closeWithdrawModal()">
             <i class="fa-solid fa-xmark"></i>
           </button>
         </div>
@@ -394,37 +395,37 @@
         <form id="form-withdraw" onsubmit="event.preventDefault(); Portal.submitWithdrawal();" class="flex flex-col gap-3">
           <div>
             <div class="flex justify-between items-center mb-1">
-              <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Withdrawal Amount (₹)</label>
-              <span class="text-[10px] text-emerald-400 font-mono">Min ₹500</span>
+              <label class="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Withdrawal Amount (₹)</label>
+              <span class="text-[10px] text-blue-600 dark:text-blue-400 font-mono">Min ₹500</span>
             </div>
-            <input type="number" id="withdraw-amount" class="portal-input font-mono font-bold text-lg" placeholder="500.00" min="500" step="1" required oninput="Portal.updateWithdrawalCalculation()">
+            <input type="number" id="withdraw-amount" class="portal-input font-mono font-bold text-lg text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="500.00" min="500" step="1" required oninput="Portal.updateWithdrawalCalculation()">
           </div>
 
           <div>
-            <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">UPI ID / VPA Address</label>
-            <input type="text" id="withdraw-upi" class="portal-input font-mono text-sm" placeholder="e.g. mobile@upi or name@okhdfcbank" required>
+            <label class="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block mb-1">UPI ID / VPA Address</label>
+            <input type="text" id="withdraw-upi" class="portal-input font-mono text-sm text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. mobile@upi or name@okhdfcbank" required>
           </div>
 
           <!-- Dynamic Fee & Net Amount Notice -->
-          <div class="bg-emerald-950/40 border border-emerald-800/40 rounded-xl p-3 text-xs text-slate-300 flex flex-col gap-1 mt-1">
+          <div class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-xs text-slate-700 dark:text-slate-300 flex flex-col gap-1 mt-1">
             <div class="flex justify-between">
-              <span class="text-slate-400">Fixed Service Fee:</span>
-              <span class="text-amber-400 font-mono font-bold">₹5.00</span>
+              <span class="text-slate-500 dark:text-slate-400">Fixed Service Fee:</span>
+              <span class="text-amber-600 dark:text-amber-400 font-mono font-bold">₹5.00</span>
             </div>
-            <div class="flex justify-between border-t border-emerald-900/60 pt-1">
-              <span class="text-emerald-300 font-bold">Net Sent to Bank:</span>
-              <span id="withdraw-net-amount" class="text-emerald-400 font-mono font-extrabold text-sm">₹495.00</span>
+            <div class="flex justify-between border-t border-slate-200 dark:border-slate-700 pt-1">
+              <span class="text-slate-800 dark:text-white font-bold">Net Sent to Bank:</span>
+              <span id="withdraw-net-amount" class="text-blue-600 dark:text-blue-400 font-mono font-extrabold text-sm">₹495.00</span>
             </div>
-            <p class="text-[10px] text-slate-400 mt-1">
-              A fixed service fee of ₹5 will be deducted. Net amount sent to your bank: <strong id="withdraw-notice-net" class="text-white">₹495.00</strong>.
+            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+              A fixed service fee of ₹5 will be deducted. Net amount sent to your bank: <strong id="withdraw-notice-net" class="text-slate-800 dark:text-white">₹495.00</strong>.
             </p>
           </div>
 
           <div class="flex gap-2 mt-2">
-            <button type="button" class="portal-btn bg-slate-800 text-slate-300 hover:bg-slate-700 w-1/3" onclick="Portal.closeWithdrawModal()">
+            <button type="button" class="portal-btn bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 w-1/3" onclick="Portal.closeWithdrawModal()">
               Cancel
             </button>
-            <button type="submit" id="btn-submit-withdraw" class="portal-btn portal-btn-primary flex-1">
+            <button type="submit" id="btn-submit-withdraw" class="portal-btn portal-btn-primary bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all rounded-lg flex-1">
               Confirm & Withdraw
             </button>
           </div>
