@@ -26,6 +26,19 @@ const ReceiptManager = {
 
   switchFormat(format) {
     this.currentFormat = format;
+    const btnThermal = document.getElementById('btn-receipt-thermal');
+    const btnA4 = document.getElementById('btn-receipt-a4');
+
+    if (btnThermal && btnA4) {
+      if (format === 'thermal') {
+        btnThermal.className = 'px-3 py-1 text-xs font-semibold rounded-md text-white bg-blue-600 shadow-sm';
+        btnA4.className = 'px-3 py-1 text-xs font-semibold rounded-md text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+      } else {
+        btnA4.className = 'px-3 py-1 text-xs font-semibold rounded-md text-white bg-blue-600 shadow-sm';
+        btnThermal.className = 'px-3 py-1 text-xs font-semibold rounded-md text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+      }
+    }
+
     this.render();
   },
 

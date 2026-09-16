@@ -39,7 +39,7 @@ const Dashboard = {
               </td>
               <td class="mono text-slate-700 dark:text-slate-300">${API.formatINR(p.selling_price)}</td>
               <td>
-                <button class="btn btn-secondary py-1 px-2 text-xs" onclick="Inventory.openStockModal(${p.id}, '${p.name.replace(/'/g, "\\'")}', ${p.stock})">
+                <button class="btn btn-secondary py-1 px-2 text-xs" onclick="Inventory.openStockModal(${p.id}, '${(p.name || '').replace(/'/g, "\\'")}', ${p.stock})">
                   <i class="fa-solid fa-plus"></i> Restock
                 </button>
               </td>

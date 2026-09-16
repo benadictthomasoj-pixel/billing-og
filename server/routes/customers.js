@@ -320,7 +320,7 @@ router.post('/:id/pay-dues', async (req, res) => {
   }
 });
 
-// POST /api/customers - register new customer
+// POST /api/customers - register new customer (or auto-fetch existing)
 router.post('/', async (req, res) => {
   try {
     const { name, mobile, sponsor_mobile, sponsor_id } = req.body;
@@ -329,10 +329,35 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Customer Name and Mobile Number are required.' });
     }
 
-    const cleanMobile = mobile.trim();
-    const existing = await db.query('SELECT id FROM users WHERE mobile = $1', [cleanMobile]);
+    const rawMobile = String(mobile).trim();
+    const cleanDigits = rawMobile.replace(/\D/g, '').replace(/^0+/, '').slice(-10);
+    const cleanMobile = cleanDigits || rawMobile;
+
+    // Check if customer already exists by mobile
+    const existing = await db.query(`
+      SELECT 
+        u.id, 
+        u.name, 
+        u.mobile, 
+        u.sponsor_id, 
+        s.name AS sponsor_name, 
+        s.mobile AS sponsor_mobile,
+        u.wallet_balance, 
+        u.created_at,
+        (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
+      FROM users u
+      LEFT JOIN users s ON u.sponsor_id = s.id
+      WHERE u.mobile = $1 OR u.mobile ILIKE $2
+      LIMIT 1
+    `, [rawMobile, `%${cleanMobile}%`]);
+
     if (existing.rows.length > 0) {
-      return res.status(400).json({ success: false, message: `Customer with mobile ${cleanMobile} already exists.` });
+      const existingCustomer = existing.rows[0];
+      return res.status(200).json({
+        success: true,
+        customer: existingCustomer,
+        message: `Customer "${existingCustomer.name}" loaded successfully.`
+      });
     }
 
     let resolvedSponsorId = null;
@@ -343,32 +368,57 @@ router.post('/', async (req, res) => {
         const sp = await db.query('SELECT id, name, mobile FROM users WHERE id = $1', [sponsor_id]);
         if (sp.rows.length > 0) {
           resolvedSponsorId = sp.rows[0].id;
-        } else {
-          return res.status(400).json({ error: "Invalid sponsor details provided.", message: "Invalid sponsor details provided." });
         }
-      } catch (err) {
-        return res.status(400).json({ error: "Invalid sponsor details provided.", message: "Invalid sponsor details provided." });
-      }
+      } catch (err) {}
     } else if (rawSponsor) {
       try {
         const sp = await db.query(
-          'SELECT id, name, mobile FROM users WHERE mobile = $1 OR name ILIKE $2',
-          [rawSponsor, `%${rawSponsor}%`]
+          'SELECT id, name, mobile FROM users WHERE mobile = $1 OR mobile ILIKE $2 OR name ILIKE $3',
+          [rawSponsor, `%${rawSponsor.replace(/\D/g, '')}%`, `%${rawSponsor}%`]
         );
-        if (sp.rows.length === 0) {
-          return res.status(400).json({ error: "Invalid sponsor details provided.", message: "Invalid sponsor details provided." });
+        if (sp.rows.length > 0) {
+          resolvedSponsorId = sp.rows[0].id;
         }
-        resolvedSponsorId = sp.rows[0].id;
-      } catch (err) {
-        return res.status(400).json({ error: "Invalid sponsor details provided.", message: "Invalid sponsor details provided." });
-      }
+      } catch (err) {}
     }
 
-    const insertRes = await db.query(`
-      INSERT INTO users (name, mobile, sponsor_id, wallet_balance)
-      VALUES ($1, $2, $3, 0)
-      RETURNING id
-    `, [name.trim(), cleanMobile, resolvedSponsorId]);
+    let insertRes;
+    try {
+      insertRes = await db.query(`
+        INSERT INTO users (name, mobile, sponsor_id, wallet_balance)
+        VALUES ($1, $2, $3, 0)
+        RETURNING id
+      `, [name.trim(), cleanMobile, resolvedSponsorId]);
+    } catch (insertErr) {
+      // If unique constraint violation or duplicate key on users_mobile_key:
+      if (insertErr.message && (insertErr.message.includes('unique constraint') || insertErr.message.includes('duplicate key') || insertErr.code === '23505')) {
+        const fallbackRes = await db.query(`
+          SELECT 
+            u.id, 
+            u.name, 
+            u.mobile, 
+            u.sponsor_id, 
+            s.name AS sponsor_name, 
+            s.mobile AS sponsor_mobile,
+            u.wallet_balance, 
+            u.created_at,
+            (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
+          FROM users u
+          LEFT JOIN users s ON u.sponsor_id = s.id
+          WHERE u.mobile = $1 OR u.mobile ILIKE $2
+          LIMIT 1
+        `, [rawMobile, `%${cleanMobile}%`]);
+
+        if (fallbackRes.rows.length > 0) {
+          return res.status(200).json({
+            success: true,
+            customer: fallbackRes.rows[0],
+            message: `Customer "${fallbackRes.rows[0].name}" loaded successfully.`
+          });
+        }
+      }
+      throw insertErr;
+    }
 
     const newCustomerId = insertRes.rows[0].id;
     const newCustomerRes = await db.query(`
@@ -380,7 +430,8 @@ router.post('/', async (req, res) => {
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
         u.wallet_balance, 
-        u.created_at
+        u.created_at,
+        0 AS pending_balance
       FROM users u
       LEFT JOIN users s ON u.sponsor_id = s.id
       WHERE u.id = $1

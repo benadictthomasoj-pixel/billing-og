@@ -129,10 +129,31 @@ const Customers = {
   async loadCustomers() {
     try {
       const res = await API.getCustomers();
-      this.customers = Array.isArray(res) ? res : (res.customers || []);
+      const serverList = Array.isArray(res) ? res : (res.customers || []);
+      const pendingCusts = window.OfflineQueue ? await OfflineQueue.getPendingCustomers() : [];
+      const pendingList = (pendingCusts || []).map(p => p.offline_customer).filter(Boolean);
+
+      const mergedMap = new Map();
+      serverList.forEach(c => mergedMap.set(c.mobile, c));
+      pendingList.forEach(c => {
+        if (!mergedMap.has(c.mobile)) {
+          mergedMap.set(c.mobile, c);
+        }
+      });
+      this.customers = Array.from(mergedMap.values());
       this.applyFilters();
     } catch (err) {
-      POS.showToast('Failed to load customers', 'error');
+      // Offline fallback: use local queue and existing memory list
+      if (window.OfflineQueue) {
+        try {
+          const pendingCusts = await OfflineQueue.getPendingCustomers();
+          const pendingList = (pendingCusts || []).map(p => p.offline_customer).filter(Boolean);
+          if (pendingList.length > 0 && this.customers.length === 0) {
+            this.customers = pendingList;
+            this.applyFilters();
+          }
+        } catch (e) {}
+      }
     }
   },
 
@@ -157,17 +178,18 @@ const Customers = {
   },
 
   applyFilters() {
-    let filtered = this.customers;
+    let filtered = this.customers || [];
     if (this.showUnpaidOnly) {
-      filtered = filtered.filter(c => (c.pending_balance || 0) > 0);
+      filtered = filtered.filter(c => c && (c.pending_balance || 0) > 0);
     }
     if (this.searchQuery) {
-      const q = this.searchQuery.toLowerCase();
+      const q = String(this.searchQuery || '').toLowerCase();
       const qDigits = q.replace(/\D/g, '').replace(/^0+/, '');
       filtered = filtered.filter(c => {
+        if (!c) return false;
         const nameMatch = c.name && c.name.toLowerCase().includes(q);
-        const mobileMatch = c.mobile && c.mobile.includes(q);
-        const digitsMatch = qDigits && c.mobile && c.mobile.includes(qDigits);
+        const mobileMatch = c.mobile && String(c.mobile).includes(q);
+        const digitsMatch = qDigits && c.mobile && String(c.mobile).includes(qDigits);
         return nameMatch || mobileMatch || digitsMatch;
       });
     }
@@ -179,13 +201,15 @@ const Customers = {
     const countEl = document.getElementById('cust-total-count');
     if (!tbody) return;
 
+    const list = customers || [];
+
     if (countEl) {
       countEl.textContent = this.showUnpaidOnly 
-        ? `${customers.length} Unpaid (${this.customers.length} Total)` 
-        : `${customers.length} Customers`;
+        ? `${list.length} Unpaid (${(this.customers || []).length} Total)` 
+        : `${list.length} Customers`;
     }
 
-    if (customers.length === 0) {
+    if (list.length === 0) {
       tbody.innerHTML = `
         <tr>
           <td colspan="7" style="text-align: center; padding: 40px; color: #64748b;">
@@ -197,31 +221,36 @@ const Customers = {
       return;
     }
 
-    tbody.innerHTML = customers.map((c, idx) => {
+    tbody.innerHTML = list.map((c, idx) => {
+      if (!c) return '';
       const pendingPaise = c.pending_balance || 0;
       const hasDues = pendingPaise > 0;
+      const safeName = (c.name || 'Customer').replace(/'/g, "\\'");
 
       return `
         <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
           <td class="text-slate-500 dark:text-slate-400 text-xs">${idx + 1}</td>
           <td>
-            <div class="font-semibold text-slate-800 dark:text-slate-100 text-sm">${c.name}</div>
-            <small class="text-slate-500 dark:text-slate-400 text-[11px]">Joined: ${new Date(c.created_at).toLocaleDateString('en-IN')}</small>
+            <div class="font-semibold text-slate-800 dark:text-slate-100 text-sm flex items-center gap-1.5">
+              <span>${c.name || 'Unnamed'}</span>
+              ${c.is_offline ? `<span class="badge-offline bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700 text-[10px] font-bold">Offline</span>` : ''}
+            </div>
+            <small class="text-slate-500 dark:text-slate-400 text-[11px]">Joined: ${new Date(c.created_at || Date.now()).toLocaleDateString('en-IN')}</small>
           </td>
           <td class="mono font-semibold text-blue-600 dark:text-blue-400">
-            <i class="fa-solid fa-phone text-[11px] mr-1"></i> ${c.mobile}
+            <i class="fa-solid fa-phone text-[11px] mr-1"></i> ${c.mobile || '-'}
           </td>
           <td>
             ${c.sponsor_name ? `
               <div>
                 <strong class="text-slate-800 dark:text-slate-200">${c.sponsor_name}</strong>
-                <div class="mono text-[11px] text-slate-500 dark:text-slate-400">${c.sponsor_mobile}</div>
+                <div class="mono text-[11px] text-slate-500 dark:text-slate-400">${c.sponsor_mobile || ''}</div>
               </div>
             ` : `<span class="badge-offline bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700">Root / None</span>`}
           </td>
           <td>
             <div class="mono font-bold text-emerald-600 dark:text-emerald-400 text-base">
-              ${API.formatINR(c.wallet_balance)}
+              ${API.formatINR(c.wallet_balance || 0)}
             </div>
           </td>
           <td>
@@ -233,13 +262,13 @@ const Customers = {
           <td>
             <div class="flex gap-1.5 flex-wrap">
               <!-- Permanent Khata / Ledger Button -->
-              <button class="btn py-1 px-2.5 text-xs font-bold ${hasDues ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700'}" onclick="Customers.openCollectDuesModal(${c.id})" title="${hasDues ? 'Collect Pending Dues' : 'View Customer Khata / Ledger'}">
+              <button class="btn py-1 px-2.5 text-xs font-bold ${hasDues ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700'}" onclick="Customers.openCollectDuesModal(${typeof c.id === 'number' ? c.id : `'${c.id}'`})" title="${hasDues ? 'Collect Pending Dues' : 'View Customer Khata / Ledger'}">
                 <i class="fa-solid fa-book-open mr-1 ${hasDues ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}"></i> Khata
               </button>
-              <button class="btn btn-secondary py-1 px-2.5 text-xs" onclick="Customers.viewLineage(${c.id}, '${c.name.replace(/'/g, "\\'")}')" title="View Sponsor Tree">
+              <button class="btn btn-secondary py-1 px-2.5 text-xs" onclick="Customers.viewLineage(${typeof c.id === 'number' ? c.id : `'${c.id}'`}, '${safeName}')" title="View Sponsor Tree">
                 <i class="fa-solid fa-sitemap text-blue-600 dark:text-blue-400"></i> Tree
               </button>
-              <button class="btn btn-primary py-1 px-2.5 text-xs" onclick="Customers.selectForPOS(${c.id})" title="Select for POS Billing">
+              <button class="btn btn-primary py-1 px-2.5 text-xs" onclick="Customers.selectForPOS(${typeof c.id === 'number' ? c.id : `'${c.id}'`})" title="Select for POS Billing">
                 <i class="fa-solid fa-check"></i> POS
               </button>
             </div>
@@ -262,6 +291,10 @@ const Customers = {
     const hint = document.getElementById('cust-modal-sponsor-hint');
     if (hint) hint.innerHTML = '';
     if (modal) modal.classList.add('show');
+    setTimeout(() => {
+      const nameInput = document.getElementById('cust-modal-name');
+      if (nameInput) nameInput.focus();
+    }, 100);
   },
 
   closeCustomerModal() {
@@ -271,55 +304,126 @@ const Customers = {
 
   async saveCustomer() {
     const name = document.getElementById('cust-modal-name').value.trim();
-    const mobile = document.getElementById('cust-modal-mobile').value.trim();
+    const rawMobile = document.getElementById('cust-modal-mobile').value.trim();
+    const cleanMobile = rawMobile.replace(/\D/g, '');
     const sponsor_mobile = document.getElementById('cust-modal-sponsor').value.trim();
 
-    if (!name || !mobile) {
-      POS.showToast('Name and Mobile Number are required', 'error');
+    if (!name) {
+      POS.showToast('Full Name is required', 'error');
+      const ni = document.getElementById('cust-modal-name');
+      if (ni) ni.focus();
       return;
     }
 
-    try {
-      const newCust = await API.createCustomer({
-        name,
-        mobile,
-        sponsor_mobile: sponsor_mobile || null
-      });
-
-      POS.showToast('Customer registered successfully!', 'success');
-      this.closeCustomerModal();
-
-      // Automatically set as active customer in POS module if available
-      if (newCust && window.POS) {
-        window.POS.setCustomer(newCust);
-      }
-
-      // Reset customer search filter input so full customer list displays
-      const custSearchInput = document.getElementById('cust-search');
-      if (custSearchInput) {
-        custSearchInput.value = '';
-      }
-      this.searchQuery = '';
-
-      // Instantly prepend new customer to local array & render table immediately
-      if (newCust) {
-        const existingIdx = this.customers.findIndex(c => c.mobile === newCust.mobile || (newCust.id && c.id === newCust.id));
-        if (existingIdx > -1) {
-          this.customers[existingIdx] = newCust;
-        } else {
-          this.customers.unshift(newCust);
-        }
-      }
-
-      this.applyFilters();
-
-      // Non-blocking sync with database in background
-      setTimeout(() => {
-        this.loadCustomers();
-      }, 50);
-    } catch (err) {
-      POS.showToast(err.message || 'Registration failed', 'error');
+    if (!cleanMobile || cleanMobile.length !== 10) {
+      POS.showToast('Please enter a valid 10-digit Indian mobile number', 'error');
+      const mi = document.getElementById('cust-modal-mobile');
+      if (mi) mi.focus();
+      return;
     }
+
+    // 1. Check if customer already exists in memory
+    const existingLocal = (this.customers || []).find(c => c && c.mobile === cleanMobile);
+    if (existingLocal) {
+      this.closeCustomerModal();
+      if (window.POS) {
+        window.POS.selectCustomer(existingLocal);
+      }
+      return;
+    }
+
+    // 2. INSTANT OPTIMISTIC LOCK (0ms Latency for cashier)
+    const tempId = `temp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const optimisticCust = {
+      id: tempId,
+      name,
+      mobile: cleanMobile,
+      sponsor_mobile: sponsor_mobile || null,
+      wallet_balance: 0,
+      pending_balance: 0,
+      is_offline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
+      created_at: new Date().toISOString()
+    };
+
+    // Close modal immediately
+    this.closeCustomerModal();
+
+    // Lock to POS instantly
+    if (window.POS) {
+      window.POS.selectCustomer(optimisticCust);
+    }
+
+    // Prepend to customer directory immediately
+    this.customers.unshift(optimisticCust);
+    this.applyFilters();
+
+    // Reset search filter
+    const custSearchInput = document.getElementById('cust-search');
+    if (custSearchInput) custSearchInput.value = '';
+    this.searchQuery = '';
+
+    // 3. ASYNCHRONOUS BACKGROUND PERSISTENCE (Never blocks the POS)
+    (async () => {
+      try {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          if (window.OfflineQueue) {
+            await OfflineQueue.savePendingCustomer({
+              name,
+              mobile: cleanMobile,
+              sponsor_mobile: sponsor_mobile || null
+            });
+            if (window.OfflineSync) window.OfflineSync.updateUI();
+          }
+          return;
+        }
+
+        // Try API
+        let serverCust = null;
+        try {
+          const res = await API.createCustomer({
+            name,
+            mobile: cleanMobile,
+            sponsor_mobile: sponsor_mobile || null
+          });
+          serverCust = (res && res.customer) ? res.customer : res;
+        } catch (apiErr) {
+          if (apiErr.message && apiErr.message.toLowerCase().includes('already exists')) {
+            try {
+              const existingCust = await API.getCustomerByMobile(cleanMobile);
+              if (existingCust) serverCust = existingCust;
+            } catch (e) {}
+          } else if (window.OfflineQueue) {
+            // Network failure or timeout -> save into offline queue
+            await OfflineQueue.savePendingCustomer({
+              name,
+              mobile: cleanMobile,
+              sponsor_mobile: sponsor_mobile || null
+            });
+            if (window.OfflineSync) window.OfflineSync.updateUI();
+            return;
+          }
+        }
+
+        if (serverCust && serverCust.id) {
+          // Re-link real ID into memory and POS
+          optimisticCust.id = serverCust.id;
+          optimisticCust.is_offline = false;
+          if (serverCust.sponsor_name) optimisticCust.sponsor_name = serverCust.sponsor_name;
+          if (serverCust.sponsor_mobile) optimisticCust.sponsor_mobile = serverCust.sponsor_mobile;
+
+          if (window.POS && window.POS.customer && window.POS.customer.mobile === cleanMobile) {
+            window.POS.customer.id = serverCust.id;
+            window.POS.customer.is_offline = false;
+          }
+
+          if (window.OfflineQueue) {
+            await OfflineQueue.updatePendingBillsCustomerId(tempId, serverCust.id);
+          }
+        }
+      } catch (bgErr) {
+        console.warn('Background customer sync notice:', bgErr);
+      }
+    })();
   },
 
   async viewLineage(customerId, customerName) {

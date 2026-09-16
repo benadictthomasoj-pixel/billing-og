@@ -224,8 +224,29 @@ const POS = {
     }
 
     try {
-      const res = await API.searchCustomers(val);
-      const list = Array.isArray(res) ? res : (res.customers || []);
+      let list = [];
+      try {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          throw new Error('NETWORK_OFFLINE');
+        }
+        const res = await API.searchCustomers(val);
+        list = Array.isArray(res) ? res : (res.customers || []);
+      } catch (apiErr) {
+        // Offline / network fallback: search in-memory customers list
+        const q = String(val).toLowerCase();
+        const qDigits = q.replace(/\D/g, '');
+        const localList = (window.Customers && window.Customers.customers) ? window.Customers.customers : [];
+        list = localList.filter(c => {
+          if (!c) return false;
+          const nameMatch = c.name && c.name.toLowerCase().includes(q);
+          const mobMatch = c.mobile && String(c.mobile).includes(qDigits || q);
+          return nameMatch || mobMatch;
+        }).map(c => ({
+          ...c,
+          masked_mobile: c.mobile && c.mobile.length >= 4 ? `+91 ******${c.mobile.slice(-4)}` : (c.mobile || '')
+        }));
+      }
+
       this.customerActiveIndex = -1;
 
       if (list.length === 0) {
@@ -242,14 +263,19 @@ const POS = {
         return;
       }
 
+      this.customerSuggestionsList = list;
+
       suggestionsEl.innerHTML = list.map((c, idx) => `
-        <div class="autocomplete-item hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors cursor-pointer" data-index="${idx}" onclick="POS.selectCustomerById(${c.id})">
+        <div class="autocomplete-item hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors cursor-pointer" data-index="${idx}" onclick="POS.selectCustomerByIndex(${idx})">
           <div class="flex items-center gap-3">
             <div class="w-8 h-8 rounded-lg bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-slate-700 flex items-center justify-center font-bold text-xs flex-shrink-0">
               <i class="fa-solid fa-user"></i>
             </div>
             <div>
-              <div class="font-bold text-slate-800 dark:text-white text-xs">${c.name}</div>
+              <div class="font-bold text-slate-800 dark:text-white text-xs flex items-center gap-1.5">
+                <span>${c.name}</span>
+                ${c.is_offline ? `<span class="badge-offline bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700 text-[9px] font-bold">Offline</span>` : ''}
+              </div>
               <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
                 <i class="fa-solid fa-phone text-[10px] mr-1 text-slate-400"></i>${c.masked_mobile || c.mobile}
               </div>
@@ -281,13 +307,53 @@ const POS = {
     this.customerActiveIndex = -1;
   },
 
+  selectCustomerByIndex(idx) {
+    const c = this.customerSuggestionsList ? this.customerSuggestionsList[idx] : null;
+    if (c) {
+      this.selectCustomer(c);
+    }
+  },
+
+  selectCustomer(customer) {
+    if (!customer) return;
+    if (customer.customer) customer = customer.customer;
+    this.setCustomer(customer);
+    const searchInput = document.getElementById('pos-customer-search');
+    if (searchInput) {
+      const masked = customer.mobile && customer.mobile.length >= 4 
+        ? `+91 ******${customer.mobile.slice(-4)}` 
+        : (customer.mobile || '');
+      searchInput.value = `${customer.name} (${masked})`;
+    }
+    this.hideCustomerSuggestions();
+    this.showToast('Customer Added & Locked to Bill', 'success');
+    this.focusProductSearch();
+  },
+
   async handleCustomerSearchEnter(val) {
     if (!val) return;
     try {
-      const res = await API.searchCustomers(val);
-      const list = Array.isArray(res) ? res : (res.customers || []);
+      let list = [];
+      try {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          throw new Error('NETWORK_OFFLINE');
+        }
+        const res = await API.searchCustomers(val);
+        list = Array.isArray(res) ? res : (res.customers || []);
+      } catch (e) {
+        const q = String(val).toLowerCase();
+        const qDigits = q.replace(/\D/g, '');
+        const localList = (window.Customers && window.Customers.customers) ? window.Customers.customers : [];
+        list = localList.filter(c => {
+          if (!c) return false;
+          const nameMatch = c.name && c.name.toLowerCase().includes(q);
+          const mobMatch = c.mobile && String(c.mobile).includes(qDigits || q);
+          return nameMatch || mobMatch;
+        });
+      }
+
       if (list.length > 0) {
-        this.selectCustomerById(list[0].id);
+        this.selectCustomer(list[0]);
       } else {
         this.promptCustomerRegistration(val);
       }
@@ -302,17 +368,7 @@ const POS = {
       const customers = Array.isArray(res) ? res : (res.customers || []);
       const c = customers.find(item => item.id === id);
       if (c) {
-        this.setCustomer(c);
-        const searchInput = document.getElementById('pos-customer-search');
-        if (searchInput) {
-          const masked = c.mobile && c.mobile.length >= 4 ? `+91 ******${c.mobile.slice(-4)}` : c.mobile;
-          searchInput.value = `${c.name} (${masked})`;
-        }
-        this.hideCustomerSuggestions();
-        this.showToast(`Customer "${c.name}" loaded!`, 'success');
-
-        // Immediately set focus back to Product Search input
-        this.focusProductSearch();
+        this.selectCustomer(c);
       }
     } catch (e) {
       console.error(e);
@@ -320,6 +376,9 @@ const POS = {
   },
 
   setCustomer(customer) {
+    if (customer && customer.customer) {
+      customer = customer.customer;
+    }
     this.customer = customer;
     const nameEl = document.getElementById('pos-customer-name');
     const walletEl = document.getElementById('pos-customer-wallet');
@@ -328,13 +387,26 @@ const POS = {
     if (nameEl) nameEl.textContent = customer ? customer.name : 'Walk-in / None';
     if (walletEl) walletEl.textContent = customer ? API.formatINR(customer.wallet_balance) : '₹0.00';
     if (badgeEl) {
-      badgeEl.className = customer ? 'badge-offline text-emerald' : 'badge-offline text-muted';
+      badgeEl.className = customer ? 'badge-offline text-emerald ml-1 py-0.5 px-2 text-xs' : 'badge-offline text-slate-600 dark:text-slate-400 ml-1 py-0.5 px-2 text-xs';
       const masked = customer && customer.mobile && customer.mobile.length >= 4 
         ? `+91 ******${customer.mobile.slice(-4)}` 
         : (customer ? customer.mobile : '');
       badgeEl.innerHTML = customer 
         ? `<i class="fa-solid fa-user-check"></i> ${masked}`
         : `<i class="fa-solid fa-user"></i> Unregistered`;
+    }
+
+    // Synchronize customer search input
+    const searchInput = document.getElementById('pos-customer-search');
+    if (searchInput) {
+      if (customer) {
+        const masked = customer.mobile && customer.mobile.length >= 4 
+          ? `+91 ******${customer.mobile.slice(-4)}` 
+          : (customer.mobile || '');
+        searchInput.value = `${customer.name} (${masked})`;
+      } else {
+        searchInput.value = '';
+      }
     }
 
     // Update wallet checkbox label & state
@@ -394,12 +466,12 @@ const POS = {
     const regModal = document.getElementById('customer-modal');
     if (regModal) {
       const isNum = prefill && /^\d+$/.test(prefill);
-      document.getElementById('cust-modal-mobile').value = isNum ? prefill : '';
+      document.getElementById('cust-modal-mobile').value = isNum ? prefill.slice(0, 10) : '';
       document.getElementById('cust-modal-name').value = !isNum && prefill ? prefill : '';
       document.getElementById('cust-modal-sponsor').value = '';
       regModal.classList.add('show');
       setTimeout(() => {
-        const target = isNum ? document.getElementById('cust-modal-name') : document.getElementById('cust-modal-mobile');
+        const target = isNum ? document.getElementById('cust-modal-name') : (prefill ? document.getElementById('cust-modal-mobile') : document.getElementById('cust-modal-name'));
         if (target) target.focus();
       }, 100);
     }
@@ -825,48 +897,102 @@ const POS = {
     }
 
     try {
-      const res = await API.checkout(payload);
+      let isOfflineCheckout = false;
+      let invoiceData = null;
 
-      if (shouldPrint) {
-        this.showToast('Transaction Completed Successfully!', 'success');
-
-        // Update customer wallet in state
-        if (res.invoice && res.invoice.customer) {
-          this.setCustomer(res.invoice.customer);
+      try {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          throw new Error('NETWORK_OFFLINE');
         }
 
-        // Clear cart and discount
-        this.clearCart();
+        const res = await API.checkout(payload);
+        invoiceData = res.invoice;
+      } catch (err) {
+        const isNetworkIssue = err.message === 'NETWORK_OFFLINE' || 
+          err.message === 'NETWORK_TIMEOUT' ||
+          err.name === 'TypeError' || 
+          err.name === 'AbortError' ||
+          err.message?.includes('Failed to fetch') || 
+          err.message?.includes('NetworkError') ||
+          err.message?.includes('network') ||
+          err.message?.includes('offline') ||
+          err.message?.includes('ENOTFOUND') ||
+          err.message?.includes('ETIMEDOUT') ||
+          err.message?.includes('ECONNREFUSED');
 
-        // Show Receipt Print Modal with instant auto-print trigger
-        ReceiptManager.showReceiptModal(res.invoice, 'thermal', true);
-      } else {
-        // Fast Checkout / Save Bill Only (No Print)
-        const invNo = res.invoice?.invoice_no ? ` #${res.invoice.invoice_no}` : '';
-        this.showToast(`Invoice${invNo} Saved Successfully!`, 'success');
+        if (isNetworkIssue && window.OfflineQueue) {
+          isOfflineCheckout = true;
+          console.warn('⚡ Network failure during checkout. Routing to local IndexedDB pending queue...');
+          
+          // Save to offline queue
+          invoiceData = await OfflineQueue.savePendingBill(payload, this.customer, this.cart);
 
-        // Reset cart to zero
-        this.clearCart();
+          // Deduct in-memory stock so continuous ringing up does not block cashier
+          this.cart.forEach(item => {
+            if (item.product && item.product.stock !== undefined) {
+              item.product.stock = Math.max(0, item.product.stock - item.quantity);
+            }
+          });
 
-        // Clear active customer
-        this.clearCustomer();
-
-        // Focus back on barcode scanner
-        const pi = document.getElementById('pos-product-search');
-        if (pi) {
-          pi.value = '';
-          pi.focus();
+          // Update OfflineSync UI & Banner
+          if (window.OfflineSync) {
+            window.OfflineSync.updateUI();
+          }
+        } else {
+          // Genuine business validation error (e.g., customer missing or server error)
+          this.showToast(err.message || 'Checkout failed', 'error');
+          return;
         }
       }
 
-      // Non-blocking asynchronous refresh of stats & inventory in background
-      setTimeout(() => {
-        if (window.App && window.App.refreshAllData) {
-          window.App.refreshAllData();
+      if (invoiceData) {
+        if (shouldPrint) {
+          if (isOfflineCheckout) {
+            this.showToast('⚡ Offline Mode: Bill saved locally! Will auto-sync when online.', 'warning');
+          } else {
+            this.showToast('Transaction Completed Successfully!', 'success');
+          }
+
+          // Update customer wallet in state
+          if (invoiceData.customer) {
+            this.setCustomer(invoiceData.customer);
+          }
+
+          // Clear cart and discount
+          this.clearCart();
+
+          // Show Receipt Print Modal with instant auto-print trigger
+          ReceiptManager.showReceiptModal(invoiceData, 'thermal', true);
+        } else {
+          // Fast Checkout / Save Bill Only (No Print)
+          const invNo = invoiceData?.invoice_no ? ` #${invoiceData.invoice_no}` : '';
+          if (isOfflineCheckout) {
+            this.showToast(`Offline Invoice${invNo} Saved Locally!`, 'warning');
+          } else {
+            this.showToast(`Invoice${invNo} Saved Successfully!`, 'success');
+          }
+
+          // Reset cart to zero
+          this.clearCart();
+
+          // Clear active customer
+          this.clearCustomer();
+
+          // Focus back on barcode scanner
+          const pi = document.getElementById('pos-product-search');
+          if (pi) {
+            pi.value = '';
+            pi.focus();
+          }
         }
-      }, 50);
-    } catch (err) {
-      this.showToast(err.message || 'Checkout failed', 'error');
+
+        // Non-blocking asynchronous refresh of stats & inventory in background if online
+        if (!isOfflineCheckout && window.App && window.App.refreshAllData) {
+          setTimeout(() => {
+            window.App.refreshAllData();
+          }, 50);
+        }
+      }
     } finally {
       if (checkoutBtn) {
         checkoutBtn.disabled = false;

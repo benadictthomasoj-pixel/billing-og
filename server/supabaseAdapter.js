@@ -13,8 +13,18 @@ function getSupabaseClient() {
     if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
       throw new Error('Supabase URL or Service Role Key missing in environment.');
     }
+    const fastFetch = (url, options = {}) => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      return fetch(url, {
+        ...options,
+        signal: options.signal || controller.signal
+      }).finally(() => clearTimeout(timeoutId));
+    };
+
     supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
-      auth: { persistSession: false }
+      auth: { persistSession: false },
+      global: { fetch: fastFetch }
     });
   }
   return supabase;
@@ -126,22 +136,12 @@ async function executeViaSupabase(text, params = []) {
 
   // Insert user
   if (/^INSERT\s+INTO\s+users/i.test(sql)) {
-    let payload = {};
-    if (params.length >= 4) {
-      payload = {
-        name: params[0],
-        mobile: params[1],
-        sponsor_id: params[2] ? Number(params[2]) : null,
-        wallet_balance: Number(params[3]) || 0
-      };
-    } else if (params.length === 3) {
-      payload = {
-        name: params[0],
-        mobile: params[1],
-        sponsor_id: params[2] ? Number(params[2]) : null,
-        wallet_balance: 0
-      };
-    }
+    const payload = {
+      name: params[0] || 'Customer',
+      mobile: params[1] || '',
+      sponsor_id: params[2] ? Number(params[2]) : null,
+      wallet_balance: (params[3] !== undefined && !isNaN(Number(params[3]))) ? Number(params[3]) : 0
+    };
     const { data, error } = await sb.from('users').insert([payload]).select();
     if (error) throw error;
     return { rows: data || [], rowCount: (data || []).length };
@@ -207,6 +207,15 @@ async function executeViaSupabase(text, params = []) {
   // Product by sku
   if (/FROM\s+products\s+WHERE\s+sku\s*=\s*\$1/i.test(sql)) {
     const { data, error } = await sb.from('products').select('*').eq('sku', params[0]);
+    if (error) throw error;
+    return { rows: data || [], rowCount: (data || []).length };
+  }
+
+  // Products by ID array / IN / ANY
+  if (/FROM\s+products\s+WHERE\s+id\s*(?:=\s*ANY\s*\(\$1\)|IN\s*\()/i.test(sql)) {
+    const rawIds = Array.isArray(params[0]) ? params[0] : params;
+    const ids = rawIds.map(Number).filter(n => !isNaN(n));
+    const { data, error } = await sb.from('products').select('*').in('id', ids);
     if (error) throw error;
     return { rows: data || [], rowCount: (data || []).length };
   }
@@ -416,20 +425,28 @@ async function executeViaSupabase(text, params = []) {
   // -------------------------------------------------------------
 
   if (/^INSERT\s+INTO\s+invoice_items/i.test(sql)) {
-    const payload = {
-      invoice_id: Number(params[0]),
-      product_id: Number(params[1]),
-      product_name: params[2],
-      sku: params[3],
-      quantity: Number(params[4]),
-      purchase_price: Number(params[5]),
-      selling_price: Number(params[6]),
-      gst_rate: Number(params[7]),
-      item_subtotal: Number(params[8]),
-      item_gst: Number(params[9]),
-      item_total: Number(params[10])
-    };
-    const { data, error } = await sb.from('invoice_items').insert([payload]).select();
+    const payloads = [];
+    if (params.length >= 11 && !Array.isArray(params[0])) {
+      // Multiple items formatted as flat params (chunks of 11)
+      for (let i = 0; i < params.length; i += 11) {
+        payloads.push({
+          invoice_id: Number(params[i]),
+          product_id: Number(params[i + 1]),
+          product_name: params[i + 2],
+          sku: params[i + 3],
+          quantity: Number(params[i + 4]),
+          purchase_price: Number(params[i + 5]),
+          selling_price: Number(params[i + 6]),
+          gst_rate: Number(params[i + 7]),
+          item_subtotal: Number(params[i + 8]),
+          item_gst: Number(params[i + 9]),
+          item_total: Number(params[i + 10])
+        });
+      }
+    } else if (Array.isArray(params[0])) {
+      payloads.push(...params[0]);
+    }
+    const { data, error } = await sb.from('invoice_items').insert(payloads).select();
     if (error) throw error;
     return { rows: data || [], rowCount: (data || []).length };
   }
@@ -463,14 +480,22 @@ async function executeViaSupabase(text, params = []) {
   // -------------------------------------------------------------
 
   if (/^INSERT\s+INTO\s+commissions/i.test(sql)) {
-    const payload = {
-      invoice_id: Number(params[0]),
-      user_id: Number(params[1]),
-      generation_level: Number(params[2]),
-      percentage: Number(params[3]),
-      amount: Number(params[4])
-    };
-    const { data, error } = await sb.from('commissions').insert([payload]).select();
+    const payloads = [];
+    if (params.length >= 5 && !Array.isArray(params[0])) {
+      // Multiple commissions formatted as flat params (chunks of 5)
+      for (let i = 0; i < params.length; i += 5) {
+        payloads.push({
+          invoice_id: Number(params[i]),
+          user_id: Number(params[i + 1]),
+          generation_level: Number(params[i + 2]),
+          percentage: Number(params[i + 3]),
+          amount: Number(params[i + 4])
+        });
+      }
+    } else if (Array.isArray(params[0])) {
+      payloads.push(...params[0]);
+    }
+    const { data, error } = await sb.from('commissions').insert(payloads).select();
     if (error) throw error;
     return { rows: data || [], rowCount: (data || []).length };
   }
@@ -600,11 +625,51 @@ async function executeViaSupabase(text, params = []) {
     return { rows: invs || [], rowCount: (invs || []).length };
   }
 
+  // -------------------------------------------------------------
+  // OTP VERIFICATIONS QUERIES
+  // -------------------------------------------------------------
+  if (/FROM\s+otp_verifications/i.test(sql) || /^INSERT\s+INTO\s+otp_verifications/i.test(sql) || /^UPDATE\s+otp_verifications/i.test(sql)) {
+    if (/^INSERT\s+INTO\s+otp_verifications/i.test(sql)) {
+      const payload = {
+        mobile: params[0],
+        otp_code: params[1],
+        expires_at: params[2],
+        is_verified: false,
+        created_at: new Date().toISOString()
+      };
+      const { data, error } = await sb.from('otp_verifications').upsert(payload, { onConflict: 'mobile' }).select();
+      if (error) {
+        const ins = await sb.from('otp_verifications').insert(payload).select();
+        return { rows: ins.data || [payload], rowCount: 1 };
+      }
+      return { rows: data || [payload], rowCount: 1 };
+    }
+
+    if (/SELECT\s+(?:\*|count\(\*\))\s+FROM\s+otp_verifications/i.test(sql)) {
+      const mob = String(params[0] || '');
+      const { data, error } = await sb
+        .from('otp_verifications')
+        .select('*')
+        .eq('mobile', mob)
+        .order('id', { ascending: false });
+      if (error) {
+        return { rows: [], rowCount: 0 };
+      }
+      return { rows: data || [], rowCount: (data || []).length };
+    }
+
+    if (/^UPDATE\s+otp_verifications/i.test(sql)) {
+      const id = params[0];
+      const { data } = await sb.from('otp_verifications').update({ is_verified: true, verified_at: new Date().toISOString() }).eq('id', id).select();
+      return { rows: data || [], rowCount: 1 };
+    }
+  }
+
   // Generic fallback
   const matchSelect = sql.match(/FROM\s+([a-zA-Z0-9_]+)/i);
   if (matchSelect && matchSelect[1]) {
     const tbl = matchSelect[1].toLowerCase();
-    if (['users', 'products', 'invoices', 'invoice_items', 'invoice_payments', 'commissions', 'payouts'].includes(tbl)) {
+    if (['users', 'products', 'invoices', 'invoice_items', 'invoice_payments', 'commissions', 'payouts', 'otp_verifications'].includes(tbl)) {
       const { data, error } = await sb.from(tbl).select('*').order('id', { ascending: false });
       if (!error) {
         return { rows: data || [], rowCount: (data || []).length };

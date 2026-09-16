@@ -20,20 +20,30 @@ const API = {
 
   // Base fetch wrapper
   async request(endpoint, options = {}) {
+    const timeoutMs = options.timeout || 8000;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
     try {
       const res = await fetch(endpoint, {
         headers: {
           'Content-Type': 'application/json',
           ...(options.headers || {})
         },
+        signal: options.signal || controller.signal,
         ...options
       });
+      clearTimeout(timer);
       const data = await res.json();
       if (!res.ok || data.success === false) {
         throw new Error(data.error || data.message || `Request failed with status ${res.status}`);
       }
       return data;
     } catch (err) {
+      clearTimeout(timer);
+      if (err.name === 'AbortError') {
+        throw new Error('NETWORK_TIMEOUT');
+      }
       console.error(`API Error [${endpoint}]:`, err);
       throw err;
     }

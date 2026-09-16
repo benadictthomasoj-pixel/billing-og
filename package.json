@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test/commissionTest.js && node test/payoutTest.js && node test/discountTest.js && node test/inventoryTest.js && node test/khataTest.js && node test/aiKhataRiskTest.js"
+    "test": "node test/commissionTest.js && node test/payoutTest.js && node test/discountTest.js && node test/inventoryTest.js && node test/khataTest.js && node test/aiKhataRiskTest.js && node test/offlineSyncTest.js && node test/otpTest.js && node test/authLoginVerifyTest.js"
   },
   "keywords": [
     "pos",
@@ -20,6 +20,7 @@
   "license": "ISC",
   "dependencies": {
     "@supabase/supabase-js": "^2.112.4",
+    "axios": "^1.20.0",
     "better-sqlite3": "^11.8.1",
     "cors": "^2.8.5",
     "dotenv": "^17.4.2",

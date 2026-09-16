@@ -18,9 +18,12 @@ const COMMISSION_RULES = [
  * @param {number} userId 
  * @returns {Promise<Array<{ level: number, user_id: number, name: string, mobile: string }>>}
  */
-async function getSponsorLineage(db, userId) {
-  const customerRes = await db.query('SELECT id, name, mobile, sponsor_id FROM users WHERE id = $1', [userId]);
-  const customer = customerRes.rows ? customerRes.rows[0] : null;
+async function getSponsorLineage(db, userId, initialCustomer = null) {
+  let customer = initialCustomer;
+  if (!customer || customer.id !== userId) {
+    const customerRes = await db.query('SELECT id, name, mobile, sponsor_id FROM users WHERE id = $1', [userId]);
+    customer = customerRes.rows ? customerRes.rows[0] : null;
+  }
   if (!customer) {
     throw new Error(`Customer with ID ${userId} not found.`);
   }
@@ -33,6 +36,10 @@ async function getSponsorLineage(db, userId) {
     name: customer.name,
     mobile: customer.mobile
   });
+
+  if (!customer.sponsor_id) {
+    return lineage;
+  }
 
   const visited = new Set([customer.id]);
   let currentSponsorId = customer.sponsor_id;
@@ -74,6 +81,7 @@ async function getSponsorLineage(db, userId) {
  * @param {number} userId
  * @param {Array<{ product_id: number, quantity: number, selling_price: number, purchase_price: number }>} items
  * @param {number} [discountAmount=0] Invoice-level discount in paise
+ * @param {object} [initialCustomer=null] Optional pre-loaded customer object
  * @returns {Promise<{
  *   grossProfit: number,
  *   netProfit: number,
@@ -84,7 +92,7 @@ async function getSponsorLineage(db, userId) {
  *   distributions: Array<{ level: number, user_id: number, name: string, mobile: string, percentage: number, amount: number }>
  * }>}
  */
-async function calculateCommissions(db, userId, items, discountAmount = 0) {
+async function calculateCommissions(db, userId, items, discountAmount = 0, initialCustomer = null) {
   // 1. Calculate Gross Profit across items
   let totalGrossProfit = 0;
   for (const item of items) {
@@ -100,7 +108,7 @@ async function calculateCommissions(db, userId, items, discountAmount = 0) {
   const dividendPool = netProfit > 0 ? Math.floor(netProfit * 0.35) : 0;
 
   // 4. Resolve Lineage (Customer + up to 5 uplines)
-  const lineage = await getSponsorLineage(db, userId);
+  const lineage = await getSponsorLineage(db, userId, initialCustomer);
   const lineageMap = new Map(lineage.map(l => [l.level, l]));
 
   const distributions = [];

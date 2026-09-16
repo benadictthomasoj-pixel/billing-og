@@ -14,20 +14,21 @@ const SettingsManager = {
         const choice = e.target.value;
         const isDark = (choice === 'dark' || choice === 'Dark Mode');
         document.documentElement.classList.toggle('dark', isDark);
+        document.body.classList.toggle('dark', isDark);
         if (isDark) {
           document.body.classList.remove('light-theme');
         } else {
           document.body.classList.add('light-theme');
         }
-        localStorage.setItem('theme', choice);
+        localStorage.setItem('theme', isDark ? 'dark' : 'light');
 
         // Sync other theme selects
-        ['theme-select', 'theme-select-panel'].forEach(id => {
+        ['setting-theme-select', 'theme-select', 'theme-select-panel'].forEach(id => {
           const el = document.getElementById(id);
-          if (el) el.value = choice;
+          if (el) el.value = isDark ? 'dark' : 'light';
         });
         if (window.POS) {
-          POS.showToast(`Theme updated to ${choice === 'dark' ? 'Dark Mode' : 'Light Mode'}`, 'success');
+          POS.showToast(`Theme updated to ${isDark ? 'Dark Mode' : 'Light Mode'}`, 'success');
         }
       });
     }

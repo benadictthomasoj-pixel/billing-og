@@ -25,6 +25,9 @@ window.App = {
     if (window.SettingsManager) {
       SettingsManager.init();
     }
+    if (window.OfflineSync) {
+      OfflineSync.init();
+    }
 
     // Default to POS Billing screen
     this.switchTab('pos');
@@ -121,29 +124,31 @@ function initTheme() {
   const savedTheme = localStorage.getItem('theme') || 'light';
   const isDark = (savedTheme === 'dark' || savedTheme === 'Dark Mode');
   document.documentElement.classList.toggle('dark', isDark);
+  document.body.classList.toggle('dark', isDark);
   if (isDark) {
     document.body.classList.remove('light-theme');
   } else {
     document.body.classList.add('light-theme');
   }
 
-  ['theme-select', 'theme-select-panel'].forEach(id => {
+  ['setting-theme-select', 'theme-select', 'theme-select-panel'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
-      el.value = savedTheme;
+      el.value = isDark ? 'dark' : 'light';
       el.addEventListener('change', (e) => {
         const choice = e.target.value;
         const isChoiceDark = (choice === 'dark' || choice === 'Dark Mode');
         document.documentElement.classList.toggle('dark', isChoiceDark);
+        document.body.classList.toggle('dark', isChoiceDark);
         if (isChoiceDark) {
           document.body.classList.remove('light-theme');
         } else {
           document.body.classList.add('light-theme');
         }
-        localStorage.setItem('theme', choice);
-        ['theme-select', 'theme-select-panel'].forEach(otherId => {
+        localStorage.setItem('theme', isChoiceDark ? 'dark' : 'light');
+        ['setting-theme-select', 'theme-select', 'theme-select-panel'].forEach(otherId => {
           const otherEl = document.getElementById(otherId);
-          if (otherEl) otherEl.value = choice;
+          if (otherEl) otherEl.value = isChoiceDark ? 'dark' : 'light';
         });
       });
     }

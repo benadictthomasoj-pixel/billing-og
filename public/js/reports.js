@@ -15,8 +15,8 @@ const Reports = {
     const tabs = document.querySelectorAll('.report-subtab');
     tabs.forEach(tab => {
       tab.addEventListener('click', (e) => {
-        tabs.forEach(t => t.classList.remove('active'));
-        e.currentTarget.classList.add('active');
+        tabs.forEach(t => t.classList.remove('active', 'bg-blue-600', 'text-white', 'font-bold'));
+        e.currentTarget.classList.add('active', 'bg-blue-600', 'text-white', 'font-bold');
         this.currentTab = e.currentTarget.dataset.tab;
         this.loadCurrentTab();
       });
@@ -62,19 +62,20 @@ const Reports = {
     const updateTheme = (choice) => {
       const isDark = (choice === 'dark' || choice === 'Dark Mode');
       document.documentElement.classList.toggle('dark', isDark);
+      document.body.classList.toggle('dark', isDark);
       if (isDark) {
         document.body.classList.remove('light-theme');
       } else {
         document.body.classList.add('light-theme');
       }
-      localStorage.setItem('theme', choice);
-      ['theme-select', 'theme-select-panel'].forEach(id => {
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+      ['setting-theme-select', 'theme-select', 'theme-select-panel'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.value = choice;
+        if (el) el.value = isDark ? 'dark' : 'light';
       });
     };
 
-    ['theme-select', 'theme-select-panel'].forEach(id => {
+    ['setting-theme-select', 'theme-select', 'theme-select-panel'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {
         el.addEventListener('change', (e) => updateTheme(e.target.value));
@@ -151,7 +152,7 @@ const Reports = {
   loadCurrentTab() {
     document.querySelectorAll('.report-content-panel').forEach(p => p.style.display = 'none');
     const activePanel = document.getElementById(`report-panel-${this.currentTab}`);
-    if (activePanel) activePanel.style.display = 'block';
+    if (activePanel) activePanel.style.display = 'flex';
 
     if (this.currentTab === 'sales') {
       this.loadSalesReport();
@@ -353,9 +354,6 @@ const Reports = {
             </td>
             <td class="mono font-bold text-emerald-600 dark:text-emerald-400">+${API.formatINR(c.amount)}</td>
             <td class="text-slate-500 dark:text-slate-400 text-xs">${new Date(c.created_at).toLocaleString('en-IN')}</td>
-          </tr>
-        `;
-      }).join('');
           </tr>
         `;
       }).join('');

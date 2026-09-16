@@ -39,6 +39,10 @@ app.use('/api/v1/backups', exportRouter);
 app.use('/api/v1/portal', require('./server/routes/portalAPI'));
 app.use('/api/v1/payouts', require('./server/routes/payouts'));
 app.use('/api/payouts', require('./server/routes/payouts'));
+app.use('/api/otp', require('./server/routes/otp'));
+app.use('/api/v1/otp', require('./server/routes/otp'));
+app.use('/api/auth', require('./server/routes/auth'));
+app.use('/api/v1/auth', require('./server/routes/auth'));
 
 // Emergency DB Reconnection Admin Route
 app.get('/api/v1/reconnect-db', async (req, res) => {
@@ -66,10 +70,11 @@ app.use((req, res) => {
 async function startServer() {
   await testDatabaseConnection();
 
-  app.listen(PORT, () => {
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(`====================================================`);
     console.log(` Retail POS & Inventory Management System Running `);
     console.log(` Local URL: http://localhost:${PORT}                 `);
+    console.log(` Mobile Network URL: http://172.20.107.146:${PORT}/portal`);
     console.log(` Database: PostgreSQL (Supabase Cloud)              `);
     console.log(` MLM Engine: 5-Generation Dividend Active (35% Pool)`);
     console.log(` Backup Engine: Local /backups & Auto 11:59PM Active`);

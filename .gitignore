@@ -5,3 +5,6 @@ node_modules/
 *.db-shm
 .DS_Store
 .env
+backups/*.json
+backups/*.xlsx
+

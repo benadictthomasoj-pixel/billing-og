@@ -19,6 +19,8 @@ This system modernizes small retail shops by transforming their customer base in
 
 * **Reverse GST & Fast Checkout:** Features an automated inclusive-tax math engine and an `F10` "Save Without Print" keyboard bypass to accelerate checkout queues and eliminate wasted thermal receipt paper.
 
+* **Building-Wide Offline-First Auto-Sync Engine:** Employs an IndexedDB local queue (`pending_bills`) and automated background sync engine. Handles internet drops and power cuts without interrupting billing; generates offline receipts instantly, buffers transactions, and auto-syncs sequentially to Supabase upon reconnection with strict HTTP 201 verification.
+
 * **Privacy-Masked Search:** Automatically masks customer mobile numbers (e.g., `+91 ******3215`) on the POS dashboard to ensure data privacy at the physical billing counter.
 
 ---

@@ -114,7 +114,7 @@ const Payouts = {
           <td>
             ${isPending ? `
               <div class="flex gap-1.5">
-                <button class="btn btn-success py-1.5 px-3 text-xs" onclick="Payouts.markAsPaid(${p.id}, '${p.customer_name.replace(/'/g, "\\'")}', ${p.net_transfer_amount})">
+                <button class="btn btn-success py-1.5 px-3 text-xs" onclick="Payouts.markAsPaid(${p.id}, '${(p.customer_name || '').replace(/'/g, "\\'")}', ${p.net_transfer_amount})">
                   <i class="fa-solid fa-check"></i> Mark as Paid
                 </button>
                 <button class="btn btn-danger py-1.5 px-2 text-xs" onclick="Payouts.rejectPayout(${p.id})" title="Reject & Refund">

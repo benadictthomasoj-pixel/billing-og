@@ -180,7 +180,7 @@ const Portal = {
     this.switchTab(this.currentTab || 'home');
   },
 
-  handleSendOtp() {
+  async handleSendOtp() {
     const mobileInput = document.getElementById('login-mobile');
     const mobile = mobileInput ? mobileInput.value.trim() : '';
 
@@ -190,26 +190,52 @@ const Portal = {
       return;
     }
 
-    // Update phone display in Step 2
-    const displayEl = document.getElementById('otp-phone-display');
-    if (displayEl) {
-      displayEl.textContent = `+91 ${mobile}`;
+    const btn = document.getElementById('btn-send-otp');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Sending OTP...';
     }
 
-    // Transition: Step 1 -> Step 2
-    const stepMobile = document.getElementById('auth-step-mobile');
-    const stepOtp = document.getElementById('auth-step-otp');
+    try {
+      const res = await fetch('/api/otp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mobile })
+      });
+      const data = await res.json();
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || 'Failed to send OTP');
+      }
 
-    if (stepMobile) stepMobile.classList.add('hidden');
-    if (stepOtp) stepOtp.classList.remove('hidden');
+      // Update phone display in Step 2
+      const displayEl = document.getElementById('otp-phone-display');
+      if (displayEl) {
+        displayEl.textContent = `+91 ${mobile}`;
+      }
 
-    const otpInput = document.getElementById('login-otp');
-    if (otpInput) {
-      otpInput.focus();
-      otpInput.select();
+      // Transition: Step 1 -> Step 2
+      const stepMobile = document.getElementById('auth-step-mobile');
+      const stepOtp = document.getElementById('auth-step-otp');
+
+      if (stepMobile) stepMobile.classList.add('hidden');
+      if (stepOtp) stepOtp.classList.remove('hidden');
+
+      const otpInput = document.getElementById('login-otp');
+      if (otpInput) {
+        if (data.debug_otp) otpInput.value = data.debug_otp;
+        otpInput.focus();
+        otpInput.select();
+      }
+
+      this.showToast(`6-digit OTP sent to +91 ${mobile}`, 'success');
+    } catch (err) {
+      this.showToast(err.message || 'Failed to send OTP code', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = 'Send OTP Code <i class="fa-solid fa-arrow-right ml-1"></i>';
+      }
     }
-
-    this.showToast(`OTP sent to +91 ${mobile}`, 'success');
   },
 
   handleQuickDemoLogin() {
@@ -232,10 +258,10 @@ const Portal = {
 
     const otpInput = document.getElementById('login-otp');
     if (otpInput) {
-      otpInput.value = '1234';
+      otpInput.value = '123456';
     }
 
-    // Automatically trigger POST /api/v1/portal/login
+    // Automatically trigger login verification
     this.submitLogin();
   },
 
@@ -352,7 +378,7 @@ const Portal = {
     }
 
     if (!otp) {
-      this.showToast('Please enter the 4-digit OTP', 'warning');
+      this.showToast('Please enter the 6-digit OTP code', 'warning');
       return;
     }
 
@@ -362,22 +388,32 @@ const Portal = {
     }
 
     try {
-      const res = await this.api('/login', {
+      const res = await fetch('/api/auth/login-verify', {
         method: 'POST',
-        body: JSON.stringify({ mobile, otp })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mobile_number: mobile,
+          otp_code: otp
+        })
       });
 
-      this.token = res.token;
-      this.user = res.user;
-      localStorage.setItem('portal_token', res.token);
+      const data = await res.json();
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || 'Invalid or expired OTP.');
+      }
 
-      this.showToast(`Welcome back, ${res.user.name}!`, 'success');
+      this.token = data.token;
+      this.user = data.customer;
+      localStorage.setItem('portal_token', data.token);
+      localStorage.setItem('portal_customer', JSON.stringify(data.customer));
+
+      this.showToast(`Welcome back, ${data.customer.name}!`, 'success');
 
       // Transition to Main App View
       this.showMainApp();
       this.loadDashboard();
     } catch (err) {
-      this.showToast(err.message || 'Login failed', 'error');
+      this.showToast(err.message || 'Invalid or expired OTP.', 'error');
     } finally {
       if (btn) {
         btn.disabled = false;

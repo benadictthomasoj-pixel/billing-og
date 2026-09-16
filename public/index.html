@@ -3,10 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Retail POS & Inventory Management System (Offline-First SQLite)</title>
-  <!-- Tailwind CSS CDN -->
+  <title>ONAM - Retail POS & Inventory Management System</title>
+  <!-- Tailwind CSS CDN Configuration -->
+  <script>
+    tailwind = {
+      darkMode: 'class',
+      config: {
+        darkMode: 'class'
+      }
+    };
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script>tailwind.config = { darkMode: 'class' }</script>
+  <script>
+    if (window.tailwind) {
+      tailwind.config = { darkMode: 'class' };
+    }
+    // Instant theme application
+    (function() {
+      const savedTheme = localStorage.getItem('theme') || 'light';
+      if (savedTheme === 'dark' || savedTheme === 'Dark Mode') {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    })();
+  </script>
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <!-- Custom Retail Minimalist SaaS POS Styling -->
@@ -21,8 +42,7 @@
         <i class="fa-solid fa-store text-white text-lg"></i>
       </div>
       <div>
-        <div class="brand-title text-slate-900 dark:text-white font-extrabold">RETAIL POS</div>
-        <div class="brand-subtitle text-blue-600 dark:text-blue-400 font-semibold">5-Gen MLM Engine</div>
+        <div class="brand-title text-slate-900 dark:text-white font-extrabold">ONAM</div>
       </div>
     </div>
 
@@ -56,21 +76,22 @@
         <span>Settings</span>
       </li>
     </ul>
-
-    <div class="sidebar-footer border-t border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-xs text-slate-500 dark:text-slate-400">Database Engine</span>
-        <span class="text-xs font-bold text-blue-600 dark:text-blue-400 font-mono">Supabase PG</span>
-      </div>
-      <div class="text-[11px] text-slate-400 dark:text-slate-500">Live Cloud Database</div>
-    </div>
   </aside>
 
   <!-- Main Work Area Container -->
   <main id="main-container">
     <!-- Top Bar -->
     <header class="topbar bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200">
-      <div class="flex items-center gap-3"></div>
+      <div class="flex items-center gap-3" id="topbar-network-status-container">
+        <div id="topbar-network-badge" class="badge-offline bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800 text-xs py-1 px-2.5 flex items-center gap-2 shadow-sm">
+          <span class="pulse-dot bg-emerald-500"></span>
+          <span id="topbar-network-text" class="font-semibold">Online • Cloud Sync Active</span>
+        </div>
+        <button id="topbar-offline-sync-btn" class="hidden btn btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700 shadow-sm transition" onclick="OfflineSync.syncPendingBills()">
+          <i class="fa-solid fa-cloud-arrow-up text-xs"></i>
+          <span>Sync (<strong id="topbar-pending-count">0</strong>)</span>
+        </button>
+      </div>
 
       <div class="flex items-center gap-4 text-sm">
         <div class="text-slate-500 dark:text-slate-400 font-mono text-xs flex items-center gap-2">
@@ -97,35 +118,46 @@
       <div class="pos-layout">
         <!-- Left Section: Search & Cart -->
         <div class="pos-left">
+          <!-- Persistent Offline Mode Banner -->
+          <div id="pos-offline-banner" class="hidden p-3 bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 rounded-xl text-xs flex items-center justify-between shadow-sm animate-pulse">
+            <div class="flex items-center gap-2.5">
+              <i class="fa-solid fa-wifi-slash text-amber-600 dark:text-amber-400 text-base"></i>
+              <span><strong>Offline Mode:</strong> Power or Wi-Fi drop detected. Bills are saving locally (<strong id="pos-offline-pending-count" class="font-mono text-sm">0</strong> pending).</span>
+            </div>
+            <button type="button" class="btn btn-secondary text-xs py-1 px-3 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-amber-300 dark:border-amber-700 shadow-sm" onclick="OfflineSync.syncPendingBills()">
+              <i class="fa-solid fa-rotate mr-1"></i> Try Sync Now
+            </button>
+          </div>
+
           <!-- Customer Selection Bar -->
           <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-sm p-3 flex items-center justify-between gap-3 relative z-40">
-            <div class="flex items-center gap-3 flex-1 min-w-0">
-              <div class="relative flex-1 min-w-[260px] max-w-md" style="position: relative;">
+            <div class="flex items-center gap-2.5 flex-1 min-w-0">
+              <div class="relative flex-1 min-w-[160px] max-w-sm" style="position: relative;">
                 <i class="fa-solid fa-user-tag absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs z-10 pointer-events-none"></i>
-                <input type="text" id="pos-customer-search" class="form-input pl-9 pr-8 text-sm w-full font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="Search Customer Name / Mobile (F2)..." autocomplete="off">
+                <input type="text" id="pos-customer-search" class="form-input pl-9 pr-8 text-sm w-full h-10 font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="Search Customer Name / Mobile (F2)..." autocomplete="off">
                 <button type="button" id="pos-customer-clear-btn" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs hidden transition" onclick="POS.clearCustomer()" title="Reset to Walk-in">
                   <i class="fa-solid fa-circle-xmark"></i>
                 </button>
                 <!-- Live Customer Suggestions Dropdown -->
                 <div id="pos-customer-suggestions" class="autocomplete-dropdown absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl z-[100] max-h-72 overflow-y-auto hidden"></div>
               </div>
-              <button class="btn btn-secondary text-xs flex-shrink-0" onclick="POS.promptCustomerRegistration()">
-                <i class="fa-solid fa-user-plus"></i> + New Customer
+              <button class="btn btn-secondary text-xs h-10 px-3.5 flex items-center justify-center gap-1.5 flex-shrink-0 whitespace-nowrap min-w-max" onclick="POS.promptCustomerRegistration()">
+                <i class="fa-solid fa-user-plus text-xs"></i> <span>+ New Customer</span>
               </button>
             </div>
 
             <!-- Customer Details Card Badge -->
-            <div id="pos-customer-card" class="flex items-center gap-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-lg">
-              <div>
-                <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Active Customer:</div>
-                <div id="pos-customer-name" class="font-bold text-slate-800 dark:text-slate-100 text-sm">Walk-in / None</div>
+            <div id="pos-customer-card" class="flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3.5 h-10 rounded-lg flex-shrink-0 whitespace-nowrap">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Active:</span>
+                <span id="pos-customer-name" class="font-bold text-slate-800 dark:text-slate-100 text-sm whitespace-nowrap">Walk-in / None</span>
               </div>
-              <div class="h-6 w-[1px] bg-slate-200 dark:bg-slate-700"></div>
-              <div>
-                <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Wallet:</div>
-                <div id="pos-customer-wallet" class="font-bold text-blue-600 dark:text-blue-400 font-mono text-sm">₹0.00</div>
+              <div class="h-4 w-[1px] bg-slate-200 dark:bg-slate-700"></div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Wallet:</span>
+                <span id="pos-customer-wallet" class="font-bold text-blue-600 dark:text-blue-400 font-mono text-sm whitespace-nowrap">₹0.00</span>
               </div>
-              <div id="pos-customer-badge" class="badge-offline text-slate-600 dark:text-slate-400 ml-1">
+              <div id="pos-customer-badge" class="badge-offline text-slate-600 dark:text-slate-400 ml-1 py-0.5 px-2 text-xs flex items-center gap-1 flex-shrink-0">
                 <i class="fa-solid fa-user"></i> Unregistered
               </div>
             </div>
@@ -1191,23 +1223,26 @@
       </div>
       <div class="modal-body flex flex-col gap-4">
         <div>
-          <label class="form-label text-slate-700 dark:text-slate-300">Customer Mobile Number *</label>
-          <input type="tel" id="cust-modal-mobile" class="form-input mono text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="10-digit mobile number">
+          <label class="form-label text-slate-700 dark:text-slate-300">Full Name * <span class="text-xs font-normal text-slate-400">(Supports letters, numbers, emojis)</span></label>
+          <input type="text" id="cust-modal-name" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. Rajesh Sharma, Rahul 🚀, Store 123" onkeydown="if(event.key==='Enter'){ document.getElementById('cust-modal-mobile').focus(); }">
         </div>
         <div>
-          <label class="form-label text-slate-700 dark:text-slate-300">Full Name *</label>
-          <input type="text" id="cust-modal-name" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. Rajesh Sharma">
+          <label class="form-label text-slate-700 dark:text-slate-300">Customer Mobile Number * <span class="text-xs font-normal text-slate-400">(10-digit Indian number)</span></label>
+          <div class="relative">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 font-mono text-xs font-semibold select-none">+91</span>
+            <input type="tel" id="cust-modal-mobile" class="form-input mono text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 pl-11" placeholder="9876543210" maxlength="10" oninput="this.value = this.value.replace(/\D/g, '').slice(0, 10);" onkeydown="if(event.key==='Enter'){ Customers.saveCustomer(); }">
+          </div>
         </div>
         <div class="relative">
-          <label class="form-label text-slate-700 dark:text-slate-300">Sponsor's Name or Mobile</label>
-          <input type="text" id="cust-modal-sponsor" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="Name or mobile (leave empty if root)" autocomplete="off">
+          <label class="form-label text-slate-700 dark:text-slate-300">Sponsor's Name or Mobile <span class="text-xs font-normal text-slate-400">(Optional)</span></label>
+          <input type="text" id="cust-modal-sponsor" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="Name or mobile (leave empty if root)" autocomplete="off" onkeydown="if(event.key==='Enter'){ Customers.saveCustomer(); }">
           <ul id="sponsor-search-results" class="hidden absolute z-50 w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl max-h-48 overflow-y-auto mt-1 left-0 divide-y divide-slate-100 dark:divide-slate-700"></ul>
           <div id="cust-modal-sponsor-hint" class="text-xs mt-1"></div>
         </div>
       </div>
       <div class="modal-footer border-t border-slate-200 dark:border-slate-800">
         <button class="btn btn-secondary" onclick="Customers.closeCustomerModal()">Cancel</button>
-        <button id="customer-modal-save" class="btn btn-success bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all rounded-lg">
+        <button id="customer-modal-save" class="btn btn-success bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all rounded-lg" onclick="Customers.saveCustomer()">
           <i class="fa-solid fa-user-check"></i> Register Customer
         </button>
       </div>
@@ -1241,10 +1276,10 @@
         <div class="flex items-center gap-3">
           <h3 class="font-bold text-slate-800 dark:text-white text-base">Invoice Receipt Preview</h3>
           <div class="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 border border-slate-200 dark:border-slate-700">
-            <button class="px-3 py-1 text-xs font-semibold rounded-md text-white bg-blue-600" onclick="ReceiptManager.switchFormat('thermal')">
+            <button id="btn-receipt-thermal" class="px-3 py-1 text-xs font-semibold rounded-md text-white bg-blue-600 shadow-sm" onclick="ReceiptManager.switchFormat('thermal')">
               80mm Thermal
             </button>
-            <button class="px-3 py-1 text-xs font-semibold rounded-md text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white" onclick="ReceiptManager.switchFormat('a4')">
+            <button id="btn-receipt-a4" class="px-3 py-1 text-xs font-semibold rounded-md text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white" onclick="ReceiptManager.switchFormat('a4')">
               A4 Tax Invoice
             </button>
           </div>
@@ -1334,7 +1369,7 @@
   </div>
 
   <!-- Hidden container for window.print() -->
-  <div id="printable-receipt"></div>
+  <div id="printable-receipt" style="display: none;"></div>
 
   <!-- Global Toast Notification Element -->
   <div id="pos-toast" class="toast"></div>
@@ -1390,6 +1425,8 @@
   <script src="js/api.js"></script>
   <script src="js/barcode.js"></script>
   <script src="js/receipt.js"></script>
+  <script src="js/offlineQueue.js"></script>
+  <script src="js/offlineSync.js"></script>
   <script src="js/pos.js"></script>
   <script src="js/inventory.js"></script>
   <script src="js/customers.js"></script>

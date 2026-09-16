@@ -618,6 +618,7 @@ html.dark .modal-footer {
 }
 
 /* Receipt Print Preview */
+#printable-receipt,
 #receipt-container {
   display: none;
 }
@@ -630,6 +631,7 @@ html.dark .modal-footer {
     visibility: visible;
   }
   #printable-receipt {
+    display: block !important;
     position: absolute;
     left: 0;
     top: 0;
