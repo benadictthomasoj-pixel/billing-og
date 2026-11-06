@@ -1,8 +1,14 @@
-# ONAM macOS Platform Architecture & Build Guide
+# ONAM macOS Platform Architecture (Archived / Historical Reference)
+
+> [!IMPORTANT]
+> **DEVELOPMENT NOTICE (Windows-Only Target)**
+> As of ONAM V1.0.10+, ONAM is developed and distributed **exclusively for Windows 10 and Windows 11 (64-bit)**.
+> Active macOS desktop packaging, DMG installers, and macOS update publishing have been decommissioned to optimize repository footprint and focus development on Windows retail shop environments.
+> The files in this directory are preserved strictly for regression test compatibility and platform boundary isolation tests. Do not run macOS builds during normal development.
 
 ## Overview
 
-This directory contains macOS-specific packaging configurations, updater settings, and deployment documentation for **ONAM** on Apple Silicon (`darwin-arm64`).
+This directory contains legacy macOS-specific packaging configurations and updater settings preserved for test boundary checks.
 
 ---
 

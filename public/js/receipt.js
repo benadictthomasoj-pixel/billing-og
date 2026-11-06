@@ -398,7 +398,7 @@ const ReceiptManager = {
           </div>
 
           <!-- MLM Commission Audit (if active) -->
-          ${(window.FeatureFlags ? FeatureFlags.isMlmEnabled() : true) && commissions.length > 0 ? `
+          ${(typeof window !== 'undefined' && window.FeatureFlags ? window.FeatureFlags.isMlmEnabled() : true) && commissions.length > 0 ? `
             <div style="border: ${borderStyle}; padding: 6px; margin-bottom: 8px; font-size: 10px; background: #fdfdfd;">
               <div style="font-weight: bold; text-align: center; margin-bottom: 4px;">*** MLM DIVIDEND REWARDS ***</div>
               <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
@@ -521,7 +521,7 @@ const ReceiptManager = {
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px;">
           <!-- Left: MLM Dividend or Payment Note -->
           <div style="flex: 1; max-width: 420px;">
-            ${(window.FeatureFlags ? FeatureFlags.isMlmEnabled() : true) && commissions.length > 0 ? `
+            ${(typeof window !== 'undefined' && window.FeatureFlags ? window.FeatureFlags.isMlmEnabled() : true) && commissions.length > 0 ? `
               <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
                 <div style="font-weight: 700; color: #1e40af; margin-bottom: 4px; font-size: 11px;">5-Generation Dividend Distribution Audit</div>
                 <div style="font-size: 10px; color: #64748b; margin-bottom: 6px;">

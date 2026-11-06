@@ -1267,8 +1267,8 @@ async function applyReleaseWorkflow(options = {}) {
     maintenanceHandle = activationRes.maintenance;
 
     // Step 10: Health Verification on Candidate Runtime (only if immediately activated)
+    const finalDir = path.join(getRuntimesDir(), `v${manifest.version}`);
     if (!activationRes.deferred) {
-      const finalDir = path.join(getRuntimesDir(), `v${manifest.version}`);
       const healthContract = executeRuntimeContractCommand(finalDir, '--health');
       if (!healthContract.success) {
         await rollbackToPreviousRuntime();

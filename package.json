@@ -7,11 +7,11 @@
     "start": "node server.js",
     "dev": "node server.js",
     "dev:desktop": "concurrently -k \"node server.js\" \"wait-on tcp:3000 && electron .\"",
+    "build": "node scripts/buildSafe.js --win --x64",
+    "build:authorized": "CONFIRM_BUILD=1 node scripts/buildSafe.js --win --x64",
     "build:win": "node scripts/buildSafe.js --win --x64",
     "build:win:authorized": "CONFIRM_BUILD=1 node scripts/buildSafe.js --win --x64",
-    "build:mac": "node scripts/buildSafe.js --mac --arm64",
-    "build:mac:authorized": "CONFIRM_BUILD=1 node scripts/buildSafe.js --mac --arm64",
-    "test": "node test/v1StabilizationTest.js && node test/v1NoOtpRegressionTest.js && node test/disposableOtpMigrationTest.js && node test/disposableBackupRestoreTest.js && node test/rlsMigrationStaticTest.js && node test/commissionTest.js && node test/payoutTest.js && node test/discountTest.js && node test/inventoryTest.js && node test/khataTest.js && node test/aiKhataRiskTest.js && node test/offlineSyncTest.js && node test/customerDuesRegressionTest.js && node test/checkoutRegressionTest.js && node test/billDesignRegressionTest.js && node test/customerHistoryRegressionTest.js && node test/securityRemediationTest.js && node test/checkoutAuditFailureInjectionTest.js && node test/databaseFallbackIsolationTest.js && node test/postgresConcurrencyIntegrationTest.js && node database/verify_staging_rls.js && node test/softwareUpdateSystemTest.js && node test/staffAuthDataLoadingRegressionTest.js && node test/macPackagedAppVerificationTest.js && node test/milestone1PersistentCoordinationTest.js && node test/applicationEvolutionTestSuite.js && node test/updateWorkflowIntegrationTest.js && node test/endToEndEvolutionVerificationTest.js && node test/macPackagedAppIndependentInstallTest.js && node test/securityWorkflowTest.js && node test/updateDownloaderRegressionTest.js && node test/windowsPlatformTest.js"
+    "test": "node test/v1StabilizationTest.js && node test/v1NoOtpRegressionTest.js && node test/disposableOtpMigrationTest.js && node test/disposableBackupRestoreTest.js && node test/rlsMigrationStaticTest.js && node test/commissionTest.js && node test/payoutTest.js && node test/discountTest.js && node test/inventoryTest.js && node test/khataTest.js && node test/aiKhataRiskTest.js && node test/offlineSyncTest.js && node test/customerDuesRegressionTest.js && node test/checkoutRegressionTest.js && node test/billDesignRegressionTest.js && node test/customerHistoryRegressionTest.js && node test/securityRemediationTest.js && node test/checkoutAuditFailureInjectionTest.js && node test/databaseFallbackIsolationTest.js && node test/postgresConcurrencyIntegrationTest.js && node database/verify_staging_rls.js && node test/softwareUpdateSystemTest.js && node test/staffAuthDataLoadingRegressionTest.js && node test/milestone1PersistentCoordinationTest.js && node test/applicationEvolutionTestSuite.js && node test/updateWorkflowIntegrationTest.js && node test/endToEndEvolutionVerificationTest.js && node test/securityWorkflowTest.js && node test/updateDownloaderRegressionTest.js && node test/buildSafeDeduplicationTest.js && node test/retailCustomiseFeatureControlsTest.js && node test/windowsPlatformTest.js"
   },
   "build": {
     "appId": "com.retailpos.app",
@@ -49,49 +49,6 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "ONAM"
-    },
-    "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64"
-          ]
-        },
-        {
-          "target": "dir",
-          "arch": [
-            "arm64"
-          ]
-        }
-      ],
-      "category": "public.app-category.business",
-      "icon": "build/icon.icns",
-      "identity": null,
-      "hardenedRuntime": false,
-      "gatekeeperAssess": false,
-      "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist"
-    },
-    "dmg": {
-      "title": "${productName} ${version}",
-      "icon": "build/icon.icns",
-      "contents": [
-        {
-          "x": 130,
-          "y": 220
-        },
-        {
-          "x": 410,
-          "y": 220,
-          "type": "link",
-          "path": "/Applications"
-        }
-      ],
-      "window": {
-        "width": 540,
-        "height": 380
-      }
     }
   },
   "keywords": [

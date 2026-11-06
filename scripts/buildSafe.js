@@ -50,7 +50,7 @@ function detectTargetPlatform(args) {
   if (args.includes('--mac') || args.includes('-m') || args.includes('--macos')) {
     return 'macos';
   }
-  return process.platform === 'win32' ? 'windows' : 'macos';
+  return 'windows';
 }
 
 function collectExistingInstallers(targetPlatform, distDir = DIST_DIR) {
@@ -262,14 +262,14 @@ function main() {
   if (isHelp) {
     console.log(`
 Usage:
-  CONFIRM_BUILD=1 npm run build:mac
+  CONFIRM_BUILD=1 npm run build
   CONFIRM_BUILD=1 npm run build:win
-  node scripts/buildSafe.js --confirm [--mac|--win] [options]
+  CONFIRM_BUILD=1 node scripts/buildSafe.js --win --x64
+  node scripts/buildSafe.js --confirm [--win] [options]
 
 Flags:
   --confirm              Explicitly authorize compilation of installer.
-  --mac --arm64          Standard macOS Apple Silicon target.
-  --win --x64            Standard Windows 64-bit target.
+  --win --x64            Standard Windows 64-bit target (Default).
   --config=<path>        Custom electron-builder configuration.
     `);
     process.exit(0);

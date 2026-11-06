@@ -280,7 +280,7 @@ async function runV1Tests() {
     // Verify package scripts
     assert.ok(pkg.scripts['start'], 'npm start must exist');
     assert.ok(pkg.scripts['dev:desktop'], 'npm run dev:desktop must exist');
-    assert.ok(pkg.scripts['build:mac'], 'npm run build:mac must exist');
+    assert.ok(pkg.scripts['build:win'] || pkg.scripts['build:mac'] || pkg.scripts['build'], 'desktop build script must exist');
     assert.strictEqual(pkg.main, 'electron/main.js', 'main script must point to electron/main.js');
 
     // Verify electron main configuration

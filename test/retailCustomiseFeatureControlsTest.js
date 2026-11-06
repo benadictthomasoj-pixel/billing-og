@@ -236,7 +236,7 @@ async function runCustomiseTestSuite() {
         headers: { 'Authorization': `Bearer ${cashierToken}` }
       });
       assert(prodRes.data.length > 0);
-      const prod = prodRes.data[0];
+      const prod = prodRes.data.find(p => p.stock >= 5) || prodRes.data[0];
       const initialStock = prod.stock;
 
       const checkoutRes = await request(server, {
@@ -434,7 +434,8 @@ async function runCustomiseTestSuite() {
         method: 'GET',
         headers: { 'Authorization': `Bearer ${cashierToken}` }
       });
-      const prod = prodRes.data[0];
+      assert(prodRes.data.length > 0);
+      const prod = prodRes.data.find(p => p.stock >= 5) || prodRes.data[0];
 
       const checkoutRes = await request(server, {
         ...baseUrl,

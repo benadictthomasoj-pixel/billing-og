@@ -421,7 +421,9 @@ async function executeViaSupabase(text, params = [], injectedClient = null) {
   if (/DELETE\s+FROM\s+products\s+WHERE\s+(?:products\.)?id\s*=\s*(?:\$1|\d+)/i.test(sql)) {
     const targetId = Number(params && params.length ? params[0] : (sql.match(/id\s*=\s*(\d+)/i)?.[1]));
     if (targetId) {
-      await sb.from('invoice_items').delete().eq('product_id', targetId).catch(() => {});
+      try {
+        await sb.from('invoice_items').delete().eq('product_id', targetId);
+      } catch (_) {}
     }
     const { data, error } = await sb.from('products').delete().eq('id', targetId).select();
     if (error) throw error;
