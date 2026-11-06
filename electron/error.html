@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Startup Error - ONAM</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    body {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #f8fafc;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      user-select: none;
+    }
+    .card {
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      border-radius: 16px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+      width: 100%;
+      max-width: 600px;
+      padding: 36px 32px;
+      text-align: center;
+    }
+    .icon-container {
+      width: 72px;
+      height: 72px;
+      margin: 0 auto 20px;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ef4444;
+    }
+    .icon-container svg {
+      width: 36px;
+      height: 36px;
+    }
+    h1 {
+      font-size: 22px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 12px;
+    }
+    p.desc {
+      font-size: 14px;
+      color: #94a3b8;
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }
+    .error-box {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(71, 85, 105, 0.5);
+      border-radius: 8px;
+      padding: 14px;
+      text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: #fca5a5;
+      max-height: 140px;
+      overflow-y: auto;
+      margin-bottom: 28px;
+      word-break: break-all;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
+    button {
+      background: #0284c7;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 20px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    button:hover {
+      background: #0369a1;
+    }
+    button:active {
+      transform: scale(0.98);
+    }
+    button.secondary {
+      background: rgba(51, 65, 85, 0.8);
+      color: #e2e8f0;
+      border: 1px solid rgba(100, 116, 139, 0.4);
+    }
+    button.secondary:hover {
+      background: rgba(71, 85, 105, 0.9);
+    }
+    button.danger {
+      background: rgba(220, 38, 38, 0.2);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+    button.danger:hover {
+      background: rgba(220, 38, 38, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon-container">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+      </svg>
+    </div>
+    <h1>Backend Service Failed to Start</h1>
+    <p class="desc">
+      The ONAM internal service could not initialize or respond to health checks.<br>
+      Please review the error details below or open the application data directory to inspect logs and configuration.
+    </p>
+    <div class="error-box" id="error-message">
+      Waiting for error diagnostics...
+    </div>
+    <div class="actions">
+      <button onclick="retryStartup()">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+        Retry Startup
+      </button>
+      <button class="secondary" onclick="openDataFolder()">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path></svg>
+        Open Data Folder
+      </button>
+      <button class="secondary" onclick="openLogsFolder()">
+        <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+        Open Logs
+      </button>
+      <button class="danger" onclick="quitApp()">
+        Quit
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // Extract error from query string if available
+    const urlParams = new URLSearchParams(window.location.search);
+    const errText = urlParams.get('msg') || 'Internal backend process exited unexpectedly before health check could pass.';
+    document.getElementById('error-message').textContent = decodeURIComponent(errText);
+
+    function retryStartup() {
+      if (window.desktopAPI && window.desktopAPI.restartApp) {
+        window.desktopAPI.restartApp();
+      } else {
+        window.location.reload();
+      }
+    }
+    function openDataFolder() {
+      if (window.desktopAPI && window.desktopAPI.openDataFolder) {
+        window.desktopAPI.openDataFolder();
+      }
+    }
+    function openLogsFolder() {
+      if (window.desktopAPI && window.desktopAPI.openLogsFolder) {
+        window.desktopAPI.openLogsFolder();
+      }
+    }
+    function quitApp() {
+      window.close();
+    }
+  </script>
+</body>
+</html>
+

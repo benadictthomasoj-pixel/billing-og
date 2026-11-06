@@ -45,8 +45,18 @@ const OfflineSync = {
     this.heartbeatInterval = setInterval(async () => {
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3500);
-        const res = await fetch('/api/products?limit=1', { signal: controller.signal });
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        let res;
+        try {
+          res = await fetch('/api/health', { signal: controller.signal });
+        } catch (hErr) {
+          // Fallback to products if /api/health isn't available
+          const token = (window.API && API.getStaffToken) ? API.getStaffToken() : localStorage.getItem('staff_token');
+          res = await fetch('/api/products?limit=1', {
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+            signal: controller.signal
+          });
+        }
         clearTimeout(timeoutId);
 
         if (res.ok) {
@@ -173,13 +183,19 @@ const OfflineSync = {
     }
 
     try {
+      const token = (window.API && API.getStaffToken) ? API.getStaffToken() : localStorage.getItem('staff_token');
+      const authHeaders = {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+      };
+
       // 1. STEP 1: Sync all offline-registered customers first to resolve real Cloud IDs
       if (pendingCustomers && pendingCustomers.length > 0) {
         for (const cust of pendingCustomers) {
           try {
             const res = await fetch('/api/customers', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: authHeaders,
               body: JSON.stringify(cust.payload)
             });
 
@@ -204,7 +220,9 @@ const OfflineSync = {
             } else if (data.message && data.message.includes('already exists')) {
               // Customer already in cloud DB, fetch real record
               try {
-                const getRes = await fetch(`/api/customers/mobile/${encodeURIComponent(cust.mobile)}`);
+                const getRes = await fetch(`/api/customers/mobile/${encodeURIComponent(cust.mobile)}`, {
+                  headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+                });
                 const existingData = await getRes.json();
                 if (existingData && existingData.id) {
                   await OfflineQueue.updatePendingBillsCustomerId(cust.offline_customer.id, existingData.id);
@@ -239,7 +257,7 @@ const OfflineSync = {
             // Attempt POST to Supabase cloud via billing checkout
             const res = await fetch('/api/billing/checkout', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: authHeaders,
               body: JSON.stringify(bill.payload)
             });
 

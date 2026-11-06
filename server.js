@@ -1,6 +1,10 @@
-require('dotenv').config();
-const express = require('express');
 const path = require('path');
+const fs = require('fs');
+
+const { loadAppEnvironment, isPlaceholder } = require('./server/dataPath');
+loadAppEnvironment();
+
+const express = require('express');
 const cors = require('cors');
 
 // Ensure db initializes & import connection tester
@@ -16,13 +20,15 @@ const { initAutomatedBackups } = require('./server/backupEngine');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Trust first proxy for accurate client IP detection with rate-limiting
+app.set('trust proxy', 1);
+
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Serve frontend static assets
 app.use(express.static(path.join(__dirname, 'public')));
-app.use('/portal', express.static(path.join(__dirname, 'public_portal')));
 
 // API Routes
 app.use('/api/products', productsRouter);
@@ -32,20 +38,34 @@ app.use('/api/v1/inventory', productsRouter);
 app.use('/api/customers', customersRouter);
 app.use('/api/v1/customers', customersRouter);
 app.use('/api/billing', billingRouter);
+app.use('/api/v1/billing', billingRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/v1/reports', reportsRouter);
 app.use('/api/v1/export', exportRouter);
 app.use('/api/v1/backups', exportRouter);
-app.use('/api/v1/portal', require('./server/routes/portalAPI'));
 app.use('/api/v1/payouts', require('./server/routes/payouts'));
 app.use('/api/payouts', require('./server/routes/payouts'));
-app.use('/api/otp', require('./server/routes/otp'));
-app.use('/api/v1/otp', require('./server/routes/otp'));
 app.use('/api/auth', require('./server/routes/auth'));
 app.use('/api/v1/auth', require('./server/routes/auth'));
+app.use('/api/setup', require('./server/routes/setup'));
+app.use('/api/v1/setup', require('./server/routes/setup'));
+app.use('/api/updates', require('./server/routes/updates'));
+app.use('/api/v1/updates', require('./server/routes/updates'));
 
-// Emergency DB Reconnection Admin Route
-app.get('/api/v1/reconnect-db', async (req, res) => {
+// Lightweight health check endpoint for local POS heartbeat and connectivity detection
+app.get(['/api/health', '/api/v1/health'], (req, res) => {
+  res.json({
+    success: true,
+    status: 'ok',
+    online: true,
+    timestamp: Date.now()
+  });
+});
+
+const { authenticateStaff, requireRole, ROLES } = require('./server/middleware/auth');
+
+// Emergency DB Reconnection Admin Route (Restricted to ADMINISTRATOR)
+app.get('/api/v1/reconnect-db', authenticateStaff, requireRole([ROLES.ADMIN]), async (req, res) => {
   try {
     const { reconnectDatabase } = require('./server/db');
     await reconnectDatabase();
@@ -59,27 +79,121 @@ app.get('/api/v1/reconnect-db', async (req, res) => {
 // Initialize daily automated backup cron job (11:59 PM)
 initAutomatedBackups();
 
-// Fallback for SPA (POS dashboard or Portal)
+// Unhandled API routes return 404 JSON
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    success: false,
+    error: 'NOT_FOUND',
+    message: `API endpoint not found: ${req.method} ${req.originalUrl}`
+  });
+});
+
+// Fallback for SPA (POS dashboard)
 app.use((req, res) => {
-  if (req.path.startsWith('/portal')) {
-    return res.sendFile(path.join(__dirname, 'public_portal', 'index.html'));
-  }
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+function validateStartupConfig() {
+  const isProd = process.env.NODE_ENV === 'production';
+  const { resolveAuthSecret } = require('./server/middleware/auth');
+  const { getStaffCredentials } = require('./server/routes/auth');
+
+  const authSecret = resolveAuthSecret();
+  if (process.env.PORTAL_SECRET && authSecret === process.env.PORTAL_SECRET) {
+    if (isProd) {
+      throw new Error('[SECURITY FATAL] AUTH_SECRET and PORTAL_SECRET must not be identical in production.');
+    }
+  }
+
+  getStaffCredentials();
+
+  const hasPgUrl = Boolean(process.env.DATABASE_URL && !isPlaceholder(process.env.DATABASE_URL));
+  const hasSupabase = Boolean(
+    process.env.SUPABASE_URL && !isPlaceholder(process.env.SUPABASE_URL) &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY && !isPlaceholder(process.env.SUPABASE_SERVICE_ROLE_KEY)
+  );
+  if (isProd && !hasPgUrl && !hasSupabase) {
+    throw new Error('[SECURITY FATAL] Production database configuration missing or placeholder values detected. Either valid DATABASE_URL or (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY) must be provided.');
+  }
+
+  return { isProd, hasPgUrl, hasSupabase, authSecretValid: true, portalSecretValid: true, staffCredentialsValid: true };
+}
+
 async function startServer() {
+  validateStartupConfig();
   await testDatabaseConnection();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`====================================================`);
-    console.log(` Retail POS & Inventory Management System Running `);
+    console.log(` ONAM — POS & Inventory Management System (V1)       `);
     console.log(` Local URL: http://localhost:${PORT}                 `);
-    console.log(` Mobile Network URL: http://172.20.107.146:${PORT}/portal`);
     console.log(` Database: PostgreSQL (Supabase Cloud)              `);
     console.log(` MLM Engine: 5-Generation Dividend Active (35% Pool)`);
-    console.log(` Backup Engine: Local /backups & Auto 11:59PM Active`);
+    console.log(` Automated Daily Backups: Active (11:59 PM)         `);
+    console.log(` Software Updates: Checking Engine Active (V2 Ready)`);
+    console.log(` Mode: Stable V1 Billing & Inventory Release        `);
     console.log(`====================================================`);
   });
 }
 
-startServer();
+let isExiting = false;
+async function handleShutdown(signal) {
+  if (isExiting) return;
+  isExiting = true;
+  console.log(`\nReceived ${signal}. Gracefully stopping POS server...`);
+  process.exit(0);
+}
+
+process.on('SIGINT', () => handleShutdown('SIGINT'));
+process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+
+// Handle Runtime Contract CLI Flags (--preflight, --health, --drain)
+if (process.argv.includes('--preflight')) {
+  try {
+    const configCheck = validateStartupConfig();
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+    console.log(JSON.stringify({
+      success: true,
+      runtime: 'node',
+      contract_version: '1.0',
+      version: pkg.version || '1.0.0',
+      supported_providers: ['postgresql', 'sqlite'],
+      status: 'READY',
+      config: configCheck
+    }));
+    process.exit(0);
+  } catch (err) {
+    console.error(JSON.stringify({ success: false, error: err.message }));
+    process.exit(1);
+  }
+}
+
+if (process.argv.includes('--health')) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+  console.log(JSON.stringify({
+    success: true,
+    status: 'HEALTHY',
+    version: pkg.version || '1.0.0',
+    timestamp: new Date().toISOString()
+  }));
+  process.exit(0);
+}
+
+if (process.argv.includes('--drain')) {
+  const financialCoordinator = require('./server/financialCoordinator');
+  let waited = 0;
+  const interval = setInterval(() => {
+    if (!financialCoordinator.isFinancialOperationActive() || waited > 15000) {
+      clearInterval(interval);
+      console.log(JSON.stringify({ success: true, status: 'DRAINED' }));
+      process.exit(0);
+    }
+    waited += 200;
+  }, 200);
+}
+
+if (require.main === module && !process.argv.includes('--preflight') && !process.argv.includes('--health') && !process.argv.includes('--drain')) {
+  startServer();
+}
+
+module.exports = { app, startServer, validateStartupConfig };

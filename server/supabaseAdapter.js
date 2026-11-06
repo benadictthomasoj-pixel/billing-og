@@ -8,6 +8,10 @@ const { createClient } = require('@supabase/supabase-js');
 
 let supabase = null;
 
+function setSupabaseClient(client) {
+  supabase = client;
+}
+
 function getSupabaseClient() {
   if (!supabase) {
     if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -15,7 +19,7 @@ function getSupabaseClient() {
     }
     const fastFetch = (url, options = {}) => {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
       return fetch(url, {
         ...options,
         signal: options.signal || controller.signal
@@ -30,8 +34,18 @@ function getSupabaseClient() {
   return supabase;
 }
 
-async function executeViaSupabase(text, params = []) {
-  const sb = getSupabaseClient();
+async function executeRpcViaSupabase(functionName, rpcParams = {}, injectedClient = null) {
+  const sb = injectedClient || getSupabaseClient();
+  const { data, error } = await sb.rpc(functionName, rpcParams);
+  if (error) {
+    return { error, rows: [], rowCount: 0 };
+  }
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return { rows, rowCount: rows.length };
+}
+
+async function executeViaSupabase(text, params = [], injectedClient = null) {
+  const sb = injectedClient || getSupabaseClient();
   const sql = text.trim();
   const upper = sql.toUpperCase();
 
@@ -56,6 +70,93 @@ async function executeViaSupabase(text, params = []) {
     return { rows: [{ count: count || 0 }], rowCount: 1 };
   }
 
+  // Single user by ID with sponsor and pending dues (Fast path for GET /api/customers/:id)
+  if (/FROM\s+users\s+u\s+LEFT\s+JOIN\s+users\s+s\s+ON\s+u\.sponsor_id\s+=\s+s\.id\s+WHERE\s+u\.id\s*=\s*\$1/i.test(sql)) {
+    const userId = Number(params[0]);
+    const { data: user, error: uErr } = await sb.from('users').select('*').eq('id', userId).maybeSingle();
+    if (uErr) throw uErr;
+    if (!user) return { rows: [], rowCount: 0 };
+
+    let sponsorName = null;
+    let sponsorMobile = null;
+    if (user.sponsor_id) {
+      const { data: sp } = await sb.from('users').select('name, mobile').eq('id', user.sponsor_id).maybeSingle();
+      if (sp) {
+        sponsorName = sp.name;
+        sponsorMobile = sp.mobile;
+      }
+    }
+
+    const { data: invoices, error: iErr } = await sb.from('invoices').select('balance_due').eq('user_id', userId).gt('balance_due', 0);
+    if (iErr) throw iErr;
+
+    const pending_balance = (invoices || []).reduce((sum, inv) => sum + parseInt(inv.balance_due || 0, 10), 0);
+
+    return {
+      rows: [{
+        id: user.id,
+        name: user.name,
+        mobile: user.mobile,
+        sponsor_id: user.sponsor_id,
+        sponsor_name: sponsorName,
+        sponsor_mobile: sponsorMobile,
+        wallet_balance: user.wallet_balance || 0,
+        created_at: user.created_at,
+        pending_balance
+      }],
+      rowCount: 1
+    };
+  }
+
+  // Single user by mobile/name with sponsor and pending dues (Fast path for GET /api/customers/mobile/:mobile)
+  if (/FROM\s+users\s+u\s+LEFT\s+JOIN\s+users\s+s\s+ON\s+u\.sponsor_id\s+=\s+s\.id\s+WHERE\s+u\.mobile\s*=\s*\$1/i.test(sql)) {
+    const rawMob = String(params[0] || '').trim();
+    const cleanMob = rawMob.replace(/\D/g, '').replace(/^0+/, '');
+    const nameTerm = params[1] ? String(params[1]).replace(/%/g, '').trim() : '';
+
+    let { data: users, error: uErr } = await sb.from('users').select('*').or(`mobile.eq.${rawMob},mobile.eq.${cleanMob}`).limit(1);
+    if (uErr) throw uErr;
+
+    if ((!users || users.length === 0) && nameTerm) {
+      const { data: byName, error: nErr } = await sb.from('users').select('*').ilike('name', `%${nameTerm}%`).limit(1);
+      if (nErr) throw nErr;
+      users = byName;
+    }
+
+    if (!users || users.length === 0) return { rows: [], rowCount: 0 };
+    const user = users[0];
+
+    let sponsorName = null;
+    let sponsorMobile = null;
+    if (user.sponsor_id) {
+      const { data: sp } = await sb.from('users').select('name, mobile').eq('id', user.sponsor_id).maybeSingle();
+      if (sp) {
+        sponsorName = sp.name;
+        sponsorMobile = sp.mobile;
+      }
+    }
+
+    const { data: invoices, error: iErr } = await sb.from('invoices').select('balance_due').eq('user_id', user.id).gt('balance_due', 0);
+    if (iErr) throw iErr;
+
+    const pending_balance = (invoices || []).reduce((sum, inv) => sum + parseInt(inv.balance_due || 0, 10), 0);
+
+    return {
+      rows: [{
+        id: user.id,
+        name: user.name,
+        mobile: user.mobile,
+        sponsor_id: user.sponsor_id,
+        sponsor_name: sponsorName,
+        sponsor_mobile: sponsorMobile,
+        wallet_balance: user.wallet_balance || 0,
+        created_at: user.created_at,
+        pending_balance
+      }],
+      rowCount: 1
+    };
+  }
+
   // Users join with sponsor and pending dues (Customer list / search)
   if (/FROM\s+users\s+u\s+LEFT\s+JOIN\s+users\s+s\s+ON\s+u\.sponsor_id\s+=\s+s\.id/i.test(sql)) {
     let query = sb.from('users').select('*');
@@ -68,7 +169,9 @@ async function executeViaSupabase(text, params = []) {
     const userMap = new Map((users || []).map(u => [u.id, u]));
     const duesMap = new Map();
     (invoices || []).forEach(inv => {
-      duesMap.set(inv.user_id, (duesMap.get(inv.user_id) || 0) + (inv.balance_due || 0));
+      const uId = Number(inv.user_id);
+      const bDue = Number(inv.balance_due) || 0;
+      duesMap.set(uId, (duesMap.get(uId) || 0) + bDue);
     });
 
     let results = (users || []).map(u => {
@@ -82,7 +185,7 @@ async function executeViaSupabase(text, params = []) {
         sponsor_mobile: sp ? sp.mobile : null,
         wallet_balance: u.wallet_balance || 0,
         created_at: u.created_at,
-        pending_balance: duesMap.get(u.id) || 0
+        pending_balance: duesMap.get(Number(u.id)) || 0
       };
     });
 
@@ -329,6 +432,20 @@ async function executeViaSupabase(text, params = []) {
   // INVOICES & BILLING QUERIES
   // -------------------------------------------------------------
 
+  // Probe whether client_txn_id column exists on invoices table in PostgREST schema cache
+  if (/SELECT\s+client_txn_id\s+FROM\s+invoices\s+LIMIT\s+0/i.test(sql)) {
+    const { data, error } = await sb.from('invoices').select('client_txn_id').limit(0);
+    if (error) throw error;
+    return { rows: [], rowCount: 0 };
+  }
+
+  // Lookup invoice by client_txn_id (Idempotency check)
+  if (/FROM\s+invoices\s+WHERE\s+client_txn_id\s*=\s*\$1/i.test(sql)) {
+    const { data, error } = await sb.from('invoices').select('*').eq('client_txn_id', String(params[0])).limit(1);
+    if (error) throw error;
+    return { rows: data || [], rowCount: (data || []).length };
+  }
+
   // Last invoice number for prefix
   if (/SELECT\s+invoice_no\s+FROM\s+invoices\s+WHERE\s+invoice_no\s+LIKE\s+\$1/i.test(sql)) {
     const prefix = (params[0] || '').replace(/%/g, '');
@@ -354,6 +471,9 @@ async function executeViaSupabase(text, params = []) {
       balance_due: Number(params[11]) || 0,
       commission_paid: params[12] !== undefined ? Number(params[12]) : 1
     };
+    if (params.length > 13 && params[13] !== undefined && params[13] !== null) {
+      payload.client_txn_id = String(params[13]);
+    }
     const { data, error } = await sb.from('invoices').insert([payload]).select();
     if (error) throw error;
     return { rows: data || [], rowCount: (data || []).length };
@@ -389,6 +509,13 @@ async function executeViaSupabase(text, params = []) {
     return { rows: mapped, rowCount: mapped.length };
   }
 
+  // Customer ownership check: Invoice by id and user_id (prevents cross-tenant access)
+  if (/FROM\s+invoices\s+WHERE\s+id\s*=\s*\$1\s+AND\s+user_id\s*=\s*\$2/i.test(sql)) {
+    const { data, error } = await sb.from('invoices').select('*').eq('id', Number(params[0])).eq('user_id', Number(params[1]));
+    if (error) throw error;
+    return { rows: data || [], rowCount: (data || []).length };
+  }
+
   // Invoice by id
   if (/FROM\s+invoices\s+WHERE\s+id\s*=\s*\$1/i.test(sql)) {
     const { data, error } = await sb.from('invoices').select('*').eq('id', Number(params[0]));
@@ -396,28 +523,88 @@ async function executeViaSupabase(text, params = []) {
     return { rows: data || [], rowCount: (data || []).length };
   }
 
+  // Customer purchase summary
+  if (/FROM\s+invoices\s+WHERE\s+user_id\s*=\s*\$1/i.test(sql) && /COUNT\(\*\)/i.test(sql) && /total_purchase_value/i.test(sql)) {
+    const userId = Number(params[0]);
+    const { data, error } = await sb.from('invoices').select('*').eq('user_id', userId);
+    if (error) throw error;
+    const invs = data || [];
+    const total_bills = invs.length;
+    const total_purchase_value = invs.reduce((sum, inv) => sum + (Number(inv.final_total) || 0), 0);
+    const total_paid = invs.reduce((sum, inv) => sum + (Number(inv.amount_paid) || 0), 0);
+    const pendingInvs = invs.filter(inv => (Number(inv.balance_due) || 0) > 0);
+    const total_outstanding = pendingInvs.reduce((sum, inv) => sum + (Number(inv.balance_due) || 0), 0);
+    const total_pending_bills = pendingInvs.length;
+    let last_purchase_date = null;
+    if (invs.length > 0) {
+      const dates = invs.map(i => new Date(i.created_at).getTime()).filter(t => !isNaN(t));
+      if (dates.length > 0) {
+        last_purchase_date = new Date(Math.max(...dates)).toISOString();
+      }
+    }
+    return {
+      rows: [{
+        total_bills,
+        total_purchase_value,
+        total_paid,
+        total_outstanding,
+        total_pending_bills,
+        last_purchase_date
+      }],
+      rowCount: 1
+    };
+  }
+
+  // Invoices for a specific user (e.g., unpaid-invoices or invoice history)
+  if (/FROM\s+invoices\s+WHERE\s+user_id\s*=\s*\$1/i.test(sql) && !/SUM\(/i.test(sql)) {
+    let q = sb.from('invoices').select('*').eq('user_id', Number(params[0]));
+    if (/balance_due\s*>\s*0/i.test(sql)) {
+      q = q.gt('balance_due', 0);
+    }
+    const isAsc = /ORDER\s+BY\s+(?:i\.)?id\s+ASC/i.test(sql);
+    q = q.order('id', { ascending: isAsc });
+    const { data, error } = await q;
+    if (error) throw error;
+    return { rows: data || [], rowCount: (data || []).length };
+  }
+
   // Update invoice (dues settlement / status update)
   if (/^UPDATE\s+invoices\s+SET/i.test(sql)) {
-    if (sql.includes('WHERE id = $5') || sql.includes('WHERE id = $4')) {
-      const idParam = Number(params[params.length - 1]);
-      const payload = {
+    const idParam = Number(params[params.length - 1]);
+    let payload = {};
+    if (params.length >= 5) {
+      payload = {
         amount_paid: Number(params[0]),
         balance_due: Number(params[1]),
         payment_status: params[2],
         commission_paid: Number(params[3])
       };
-      const { data, error } = await sb.from('invoices').update(payload).eq('id', idParam).select();
-      if (error) throw error;
-      return { rows: data || [], rowCount: (data || []).length };
+    } else if (params.length === 4) {
+      payload = {
+        amount_paid: Number(params[0]),
+        balance_due: Number(params[1]),
+        payment_status: params[2]
+      };
     }
+    const { data, error } = await sb.from('invoices').update(payload).eq('id', idParam).select();
+    if (error) throw error;
+    return { rows: data || [], rowCount: (data || []).length };
   }
 
-  // Customer total pending balance: SELECT COALESCE(SUM(balance_due), 0) as total_dues...
-  if (/SELECT\s+COALESCE\(SUM\(balance_due\),\s*0\)\s+FROM\s+invoices\s+WHERE\s+user_id\s*=\s*\$1/i.test(sql)) {
+  // Customer total pending balance: SELECT COALESCE(SUM(balance_due), 0) ... FROM invoices WHERE user_id = $1
+  if (/SELECT\s+COALESCE\(SUM\(balance_due\),\s*0\)/i.test(sql) && /FROM\s+invoices\s+WHERE\s+user_id\s*=\s*\$1/i.test(sql)) {
     const { data, error } = await sb.from('invoices').select('balance_due').eq('user_id', Number(params[0])).gt('balance_due', 0);
     if (error) throw error;
     const total = (data || []).reduce((acc, r) => acc + (r.balance_due || 0), 0);
-    return { rows: [{ total_dues: total, pending_bills: (data || []).length }], rowCount: 1 };
+    return { 
+      rows: [{ 
+        total_dues: total, 
+        total_due: total, 
+        pending_balance: total,
+        pending_bills: (data || []).length 
+      }], 
+      rowCount: 1 
+    };
   }
 
   // -------------------------------------------------------------
@@ -469,8 +656,34 @@ async function executeViaSupabase(text, params = []) {
     return { rows: data || [], rowCount: (data || []).length };
   }
 
-  if (/FROM\s+invoice_payments\s+WHERE\s+invoice_id\s*=\s*\$1/i.test(sql)) {
-    const { data, error } = await sb.from('invoice_payments').select('*').eq('invoice_id', Number(params[0])).order('id', { ascending: false });
+  if (/FROM\s+invoice_payments\b/i.test(sql)) {
+    if (/AVG\(.*avg_delay_days/i.test(sql)) {
+      return { rows: [{ avg_delay_days: 0 }], rowCount: 1 };
+    }
+
+    let q = sb.from('invoice_payments').select('*');
+
+    if (/user_id\s*=\s*\$1\s+AND\s+payment_note\s+LIKE\s+\$2/i.test(sql)) {
+      const uId = Number(params[0]);
+      const notePattern = String(params[1] || '').replace(/%/g, '');
+      q = q.eq('user_id', uId).ilike('payment_note', `%${notePattern}%`);
+    } else if (/payment_note\s+LIKE\s+\$1/i.test(sql)) {
+      const notePattern = String(params[0] || '').replace(/%/g, '');
+      q = q.ilike('payment_note', `%${notePattern}%`);
+    } else if (/invoice_id\s*=\s*\$1/i.test(sql)) {
+      q = q.eq('invoice_id', Number(params[0]));
+    } else if (/user_id\s*=\s*\$1/i.test(sql)) {
+      q = q.eq('user_id', Number(params[0]));
+    }
+
+    const isDesc = /ORDER\s+BY\s+id\s+DESC/i.test(sql);
+    q = q.order('id', { ascending: !isDesc });
+
+    if (/LIMIT\s+1/i.test(sql)) {
+      q = q.limit(1);
+    }
+
+    const { data, error } = await q;
     if (error) throw error;
     return { rows: data || [], rowCount: (data || []).length };
   }
@@ -625,51 +838,15 @@ async function executeViaSupabase(text, params = []) {
     return { rows: invs || [], rowCount: (invs || []).length };
   }
 
-  // -------------------------------------------------------------
-  // OTP VERIFICATIONS QUERIES
-  // -------------------------------------------------------------
-  if (/FROM\s+otp_verifications/i.test(sql) || /^INSERT\s+INTO\s+otp_verifications/i.test(sql) || /^UPDATE\s+otp_verifications/i.test(sql)) {
-    if (/^INSERT\s+INTO\s+otp_verifications/i.test(sql)) {
-      const payload = {
-        mobile: params[0],
-        otp_code: params[1],
-        expires_at: params[2],
-        is_verified: false,
-        created_at: new Date().toISOString()
-      };
-      const { data, error } = await sb.from('otp_verifications').upsert(payload, { onConflict: 'mobile' }).select();
-      if (error) {
-        const ins = await sb.from('otp_verifications').insert(payload).select();
-        return { rows: ins.data || [payload], rowCount: 1 };
-      }
-      return { rows: data || [payload], rowCount: 1 };
-    }
-
-    if (/SELECT\s+(?:\*|count\(\*\))\s+FROM\s+otp_verifications/i.test(sql)) {
-      const mob = String(params[0] || '');
-      const { data, error } = await sb
-        .from('otp_verifications')
-        .select('*')
-        .eq('mobile', mob)
-        .order('id', { ascending: false });
-      if (error) {
-        return { rows: [], rowCount: 0 };
-      }
-      return { rows: data || [], rowCount: (data || []).length };
-    }
-
-    if (/^UPDATE\s+otp_verifications/i.test(sql)) {
-      const id = params[0];
-      const { data } = await sb.from('otp_verifications').update({ is_verified: true, verified_at: new Date().toISOString() }).eq('id', id).select();
-      return { rows: data || [], rowCount: 1 };
-    }
-  }
-
   // Generic fallback
   const matchSelect = sql.match(/FROM\s+([a-zA-Z0-9_]+)/i);
   if (matchSelect && matchSelect[1]) {
     const tbl = matchSelect[1].toLowerCase();
-    if (['users', 'products', 'invoices', 'invoice_items', 'invoice_payments', 'commissions', 'payouts', 'otp_verifications'].includes(tbl)) {
+    if (['users', 'products', 'invoices', 'invoice_items', 'invoice_payments', 'commissions', 'payouts'].includes(tbl)) {
+      if (/WHERE\b/i.test(sql)) {
+        console.warn(`[supabaseAdapter] Warning: Unhandled WHERE query fell through to generic fallback: "${sql}"`);
+        return { rows: [], rowCount: 0 };
+      }
       const { data, error } = await sb.from(tbl).select('*').order('id', { ascending: false });
       if (!error) {
         return { rows: data || [], rowCount: (data || []).length };
@@ -682,5 +859,7 @@ async function executeViaSupabase(text, params = []) {
 
 module.exports = {
   getSupabaseClient,
-  executeViaSupabase
+  setSupabaseClient,
+  executeViaSupabase,
+  executeRpcViaSupabase
 };

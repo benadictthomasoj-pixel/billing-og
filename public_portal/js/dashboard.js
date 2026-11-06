@@ -40,13 +40,13 @@ function hydrateDashboard() {
   // 3. Hydrate UI elements dynamically
   if (customer) {
     // Customer Name
-    const nameEls = document.querySelectorAll('.portal-customer-name, #customer-name-display, #dash-user-name');
+    const nameEls = document.querySelectorAll('.portal-customer-name, #customer-name-display, #dash-user-name, #header-user-name, #profile-name');
     nameEls.forEach(el => {
       el.textContent = customer.name || 'Shopper';
     });
 
     // Customer Mobile
-    const mobileEls = document.querySelectorAll('.portal-customer-mobile, #customer-mobile-display');
+    const mobileEls = document.querySelectorAll('.portal-customer-mobile, #customer-mobile-display, #wallet-user-mobile, #profile-mobile');
     mobileEls.forEach(el => {
       el.textContent = customer.mobile_number || customer.mobile || '';
     });

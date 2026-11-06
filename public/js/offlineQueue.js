@@ -216,13 +216,13 @@ const OfflineQueue = {
       client_txn_id: clientTxnId,
       is_offline: true,
       created_at: new Date().toISOString(),
-      customer: {
+      customer: customer ? {
         id: customer.id,
         name: customer.name,
         mobile: customer.mobile,
         wallet_balance: Math.max(0, (customer.wallet_balance || 0) - walletDeducted),
         pending_balance: (customer.pending_balance || 0) + balanceDuePaise
-      },
+      } : null,
       subtotal,
       gst_total,
       discount_amount: discountPaise,
@@ -244,7 +244,7 @@ const OfflineQueue = {
         ...payload,
         client_txn_id: clientTxnId,
         offline_created_at: offlineInvoice.created_at,
-        customer_mobile: customer.mobile
+        customer_mobile: customer ? customer.mobile : null
       },
       offline_invoice: offlineInvoice,
       created_at: offlineInvoice.created_at,

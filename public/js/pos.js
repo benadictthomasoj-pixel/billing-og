@@ -11,6 +11,25 @@ const POS = {
   customerSearchTimeout: null,
   customerActiveIndex: -1,
   productActiveIndex: -1,
+  pendingCheckoutTxnId: null, // Stable transaction ID retained across retries for the same cart
+
+  invalidatePendingCheckoutTxnId() {
+    this.pendingCheckoutTxnId = null;
+  },
+
+  restoreCheckoutButtons() {
+    const checkoutBtn = document.getElementById('pos-checkout-btn');
+    const checkoutOnlyBtn = document.getElementById('pos-checkout-only-btn');
+
+    if (checkoutBtn) {
+      checkoutBtn.disabled = false;
+      checkoutBtn.innerHTML = '<i class="fa-solid fa-receipt"></i> <span>Checkout & Print Bill</span> <span class="text-xs font-mono bg-black/20 px-2 py-0.5 rounded ml-auto">F9</span>';
+    }
+    if (checkoutOnlyBtn) {
+      checkoutOnlyBtn.disabled = false;
+      checkoutOnlyBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> <span>Checkout Only (Save Bill)</span> <span class="text-xs font-mono bg-blue-800 text-white px-2 py-0.5 rounded ml-auto">F10</span>';
+    }
+  },
 
   init() {
     this.bindEvents();
@@ -115,6 +134,7 @@ const POS = {
       discountInput.addEventListener('input', (e) => {
         const val = parseFloat(e.target.value);
         this.extraDiscount = !isNaN(val) && val >= 0 ? val : 0;
+        this.invalidatePendingCheckoutTxnId();
         this.updateTotals();
       });
     }
@@ -169,7 +189,7 @@ const POS = {
     const checkoutBtn = document.getElementById('pos-checkout-btn');
     if (checkoutBtn) {
       checkoutBtn.addEventListener('click', () => {
-        this.processCheckout(true);
+        this.processCheckout('print');
       });
     }
 
@@ -177,7 +197,7 @@ const POS = {
     const checkoutOnlyBtn = document.getElementById('pos-checkout-only-btn');
     if (checkoutOnlyBtn) {
       checkoutOnlyBtn.addEventListener('click', () => {
-        this.processCheckout(false);
+        this.processCheckout('save');
       });
     }
 
@@ -185,10 +205,10 @@ const POS = {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'F9') {
         e.preventDefault();
-        this.processCheckout(true);
+        this.processCheckout('print');
       } else if (e.key === 'F10') {
         e.preventDefault();
-        this.processCheckout(false);
+        this.processCheckout('save');
       } else if (e.key === 'F2') {
         e.preventDefault();
         const ci = document.getElementById('pos-customer-search');
@@ -328,6 +348,28 @@ const POS = {
     this.hideCustomerSuggestions();
     this.showToast('Customer Added & Locked to Bill', 'success');
     this.focusProductSearch();
+
+    // Verify authoritative database balance asynchronously to prevent stale cached warning
+    if (customer.id && typeof API !== 'undefined' && API.getCustomerById) {
+      API.getCustomerById(customer.id).then(fresh => {
+        if (fresh && this.customer && Number(this.customer.id) === Number(customer.id)) {
+          const freshDue = Number(fresh.pending_balance || 0);
+          if (Number(this.customer.pending_balance || 0) !== freshDue) {
+            this.customer.pending_balance = freshDue;
+            const dueAlert = document.getElementById('pos-customer-due-alert');
+            const dueAmountEl = document.getElementById('pos-customer-due-amount');
+            if (dueAlert && dueAmountEl) {
+              if (freshDue > 0) {
+                dueAlert.classList.remove('hidden');
+                dueAmountEl.textContent = API.formatINR(freshDue);
+              } else {
+                dueAlert.classList.add('hidden');
+              }
+            }
+          }
+        }
+      }).catch(() => {});
+    }
   },
 
   async handleCustomerSearchEnter(val) {
@@ -364,10 +406,8 @@ const POS = {
 
   async selectCustomerById(id) {
     try {
-      const res = await API.getCustomers();
-      const customers = Array.isArray(res) ? res : (res.customers || []);
-      const c = customers.find(item => item.id === id);
-      if (c) {
+      const c = await API.getCustomerById(id);
+      if (c && c.id) {
         this.selectCustomer(c);
       }
     } catch (e) {
@@ -378,6 +418,11 @@ const POS = {
   setCustomer(customer) {
     if (customer && customer.customer) {
       customer = customer.customer;
+    }
+    const prevId = this.customer ? this.customer.id : null;
+    const newId = customer ? customer.id : null;
+    if (prevId !== newId) {
+      this.invalidatePendingCheckoutTxnId();
     }
     this.customer = customer;
     const nameEl = document.getElementById('pos-customer-name');
@@ -437,7 +482,7 @@ const POS = {
     // Customer Pending Dues Alert Banner & Toast
     const dueAlert = document.getElementById('pos-customer-due-alert');
     const dueAmountEl = document.getElementById('pos-customer-due-amount');
-    const pendingPaise = customer ? (customer.pending_balance || 0) : 0;
+    const pendingPaise = customer ? (Number(customer.pending_balance) || 0) : 0;
     if (dueAlert && dueAmountEl) {
       if (pendingPaise > 0) {
         dueAlert.classList.remove('hidden');
@@ -633,6 +678,7 @@ const POS = {
       });
     }
 
+    this.invalidatePendingCheckoutTxnId();
     this.renderCart();
     if (shouldFocus) {
       this.focusCartQuantity(product.id);
@@ -658,6 +704,7 @@ const POS = {
       item.quantity = newQty;
     }
 
+    this.invalidatePendingCheckoutTxnId();
     this.renderCart();
   },
 
@@ -681,11 +728,13 @@ const POS = {
       item.quantity = parsed;
     }
 
+    this.invalidatePendingCheckoutTxnId();
     this.renderCart();
   },
 
   removeFromCart(productId) {
     this.cart = this.cart.filter(i => i.product.id !== productId);
+    this.invalidatePendingCheckoutTxnId();
     this.renderCart();
   },
 
@@ -693,6 +742,7 @@ const POS = {
     this.cart = [];
     this.extraDiscount = 0;
     this.userCustomReceived = false;
+    this.invalidatePendingCheckoutTxnId();
     const discountInput = document.getElementById('pos-extra-discount');
     if (discountInput) discountInput.value = '0';
     const receivedInput = document.getElementById('pos-amount-received');
@@ -858,7 +908,11 @@ const POS = {
     }
   },
 
-  async processCheckout(shouldPrint = true) {
+  async processCheckout(checkoutType = 'print') {
+    // Backward compatibility for boolean shouldPrint flag
+    if (checkoutType === true) checkoutType = 'print';
+    if (checkoutType === false) checkoutType = 'save';
+
     if (!this.customer) {
       this.showToast('Please select or register a customer first!', 'warning');
       const ci = document.getElementById('pos-customer-search');
@@ -874,7 +928,13 @@ const POS = {
     const receivedInput = document.getElementById('pos-amount-received');
     const amountPaidRupees = receivedInput && receivedInput.value !== '' ? parseFloat(receivedInput.value) : undefined;
 
+    if (!this.pendingCheckoutTxnId) {
+      this.pendingCheckoutTxnId = `TXN-${this.customer.id}-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+    }
+    const clientTxnId = this.pendingCheckoutTxnId;
+
     const payload = {
+      client_txn_id: clientTxnId,
       user_id: this.customer.id,
       redeem_wallet: this.redeemWallet,
       discount_amount: this.extraDiscount,
@@ -887,13 +947,14 @@ const POS = {
 
     const checkoutBtn = document.getElementById('pos-checkout-btn');
     const checkoutOnlyBtn = document.getElementById('pos-checkout-only-btn');
+
     if (checkoutBtn) {
       checkoutBtn.disabled = true;
-      checkoutBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
+      if (checkoutType === 'print') checkoutBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
     }
     if (checkoutOnlyBtn) {
       checkoutOnlyBtn.disabled = true;
-      checkoutOnlyBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+      if (checkoutType === 'save') checkoutOnlyBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
     }
 
     try {
@@ -908,6 +969,11 @@ const POS = {
         const res = await API.checkout(payload);
         invoiceData = res.invoice;
       } catch (err) {
+        if (err.status === 409 || err.message?.includes('currently being processed') || err.message?.includes('Duplicate checkout')) {
+          this.showToast('This transaction is still processing. Please wait a moment before trying again.', 'warning');
+          return;
+        }
+
         const isNetworkIssue = err.message === 'NETWORK_OFFLINE' || 
           err.message === 'NETWORK_TIMEOUT' ||
           err.name === 'TypeError' || 
@@ -946,23 +1012,42 @@ const POS = {
       }
 
       if (invoiceData) {
-        if (shouldPrint) {
+        // Clear pending transaction ID once confirmed
+        this.pendingCheckoutTxnId = null;
+
+        // Deduct in-memory stock immediately for purchased products without full catalog reload
+        this.cart.forEach(item => {
+          if (window.Inventory && Array.isArray(window.Inventory.products)) {
+            const p = window.Inventory.products.find(prod => prod.id === item.product.id);
+            if (p && p.stock !== undefined) {
+              p.stock = Math.max(0, p.stock - item.quantity);
+            }
+          }
+          if (item.product && item.product.stock !== undefined) {
+            item.product.stock = Math.max(0, item.product.stock - item.quantity);
+          }
+        });
+
+        // Update customer pending dues and wallet
+        if (invoiceData.customer) {
+          if (invoiceData.balance_due > 0) {
+            invoiceData.customer.pending_balance = (invoiceData.customer.pending_balance || 0) + invoiceData.balance_due;
+          }
+          this.setCustomer(invoiceData.customer);
+        }
+
+        if (checkoutType === 'print') {
           if (isOfflineCheckout) {
             this.showToast('⚡ Offline Mode: Bill saved locally! Will auto-sync when online.', 'warning');
           } else {
             this.showToast('Transaction Completed Successfully!', 'success');
           }
 
-          // Update customer wallet in state
-          if (invoiceData.customer) {
-            this.setCustomer(invoiceData.customer);
-          }
-
           // Clear cart and discount
           this.clearCart();
 
           // Show Receipt Print Modal with instant auto-print trigger
-          ReceiptManager.showReceiptModal(invoiceData, 'thermal', true);
+          ReceiptManager.showReceiptModal(invoiceData, null, true);
         } else {
           // Fast Checkout / Save Bill Only (No Print)
           const invNo = invoiceData?.invoice_no ? ` #${invoiceData.invoice_no}` : '';
@@ -985,23 +1070,9 @@ const POS = {
             pi.focus();
           }
         }
-
-        // Non-blocking asynchronous refresh of stats & inventory in background if online
-        if (!isOfflineCheckout && window.App && window.App.refreshAllData) {
-          setTimeout(() => {
-            window.App.refreshAllData();
-          }, 50);
-        }
       }
     } finally {
-      if (checkoutBtn) {
-        checkoutBtn.disabled = false;
-        checkoutBtn.innerHTML = '<i class="fa-solid fa-receipt"></i> <span>Checkout & Print Bill</span> <span class="text-xs font-mono bg-black/25 px-2 py-0.5 rounded ml-auto">F9</span>';
-      }
-      if (checkoutOnlyBtn) {
-        checkoutOnlyBtn.disabled = false;
-        checkoutOnlyBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> <span>Checkout Only (Save Bill)</span> <span class="text-xs font-mono bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded ml-auto">F10</span>';
-      }
+      this.restoreCheckoutButtons();
     }
   },
 

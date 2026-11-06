@@ -3,8 +3,10 @@ const path = require('path');
 const ExcelJS = require('exceljs');
 const cron = require('node-cron');
 const db = require('./db');
+const { getSupabaseClient } = require('./supabaseAdapter');
+const { getBackupDir } = require('./dataPath');
 
-const BACKUP_DIR = path.join(__dirname, '..', 'backups');
+const BACKUP_DIR = getBackupDir();
 
 // Ensure backups directory exists
 if (!fs.existsSync(BACKUP_DIR)) {
@@ -357,3 +359,4 @@ module.exports = {
   listBackups,
   initAutomatedBackups
 };
+

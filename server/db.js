@@ -1,20 +1,30 @@
-require('dotenv').config();
+const path = require('path');
+const fs = require('fs');
+const { loadAppEnvironment, isPlaceholder } = require('./dataPath');
+loadAppEnvironment();
+
 const pg = require('pg');
-const { executeViaSupabase } = require('./supabaseAdapter');
+const { executeViaSupabase, getSupabaseClient } = require('./supabaseAdapter');
 
 let isDirectPgAvailable = false;
 
-let pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-  connectionTimeoutMillis: 3000,
-  idleTimeoutMillis: 30000,
-  max: 10
-});
+function buildPool() {
+  const connStr = process.env.DATABASE_URL;
+  const isValid = connStr && !isPlaceholder(connStr);
+  const p = new pg.Pool({
+    connectionString: isValid ? connStr : undefined,
+    ssl: { rejectUnauthorized: false },
+    connectionTimeoutMillis: 3000,
+    idleTimeoutMillis: 30000,
+    max: 10
+  });
+  p.on('error', (err, client) => {
+    // Suppress unhandled pool errors when direct pooler is unreachable or unconfigured
+  });
+  return p;
+}
 
-pool.on('error', (err, client) => {
-  console.error('Notice on pool client:', err.message || err);
-});
+let pool = buildPool();
 
 async function reconnectDatabase() {
   try {
@@ -22,19 +32,19 @@ async function reconnectDatabase() {
   } catch (e) {
     // Ignore
   }
-  pool = new pg.Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
-    connectionTimeoutMillis: 3000,
-    idleTimeoutMillis: 30000,
-    max: 10
-  });
-  pool.on('error', (err, client) => {
-    console.error('Notice on pool client:', err.message || err);
-  });
+  pool = buildPool();
 }
 
 async function query(text, params) {
+  const hasPg = process.env.DATABASE_URL && !isPlaceholder(process.env.DATABASE_URL);
+  const hasSupabase = process.env.SUPABASE_URL && !isPlaceholder(process.env.SUPABASE_URL);
+
+  if (!hasPg && !hasSupabase) {
+    const err = new Error('Database is not configured. Please verify database connection credentials.');
+    err.code = 'DATABASE_UNCONFIGURED';
+    throw err;
+  }
+
   if (isDirectPgAvailable) {
     try {
       return await pool.query(text, params);
@@ -65,27 +75,62 @@ async function query(text, params) {
   }
 
   // Execute via Supabase REST Gateway
-  return await executeViaSupabase(text, params);
-}
-
-async function testDatabaseConnection() {
   try {
-    const client = await pool.connect();
-    await client.query('SELECT 1');
-    console.log('✅ Supabase Direct Pooler (Port 6543) Connected Successfully');
-    client.release();
-    isDirectPgAvailable = true;
-    return true;
+    return await executeViaSupabase(text, params);
   } catch (err) {
-    isDirectPgAvailable = false;
-    console.log('ℹ️ Direct port 6543 pooler unreachable on local network (firewall restriction).');
-    console.log('🚀 Supabase HTTPS Gateway (Port 443) Active — All database operations 100% functional!');
-    return true;
+    if (!err.code) {
+      err.code = 'DATABASE_UNAVAILABLE';
+    }
+    throw err;
   }
 }
 
+async function testDatabaseConnection() {
+  const hasPg = process.env.DATABASE_URL && !isPlaceholder(process.env.DATABASE_URL);
+  const hasSupabase = process.env.SUPABASE_URL && !isPlaceholder(process.env.SUPABASE_URL) &&
+                      process.env.SUPABASE_SERVICE_ROLE_KEY && !isPlaceholder(process.env.SUPABASE_SERVICE_ROLE_KEY);
+
+  if (!hasPg && !hasSupabase) {
+    console.warn('⚠️ No database connection configured (DATABASE_URL and SUPABASE_URL are missing or placeholders).');
+    isDirectPgAvailable = false;
+    return false;
+  }
+
+  if (hasPg) {
+    try {
+      const client = await pool.connect();
+      await client.query('SELECT 1');
+      console.log('✅ Supabase Direct Pooler (Port 6543) Connected Successfully');
+      client.release();
+      isDirectPgAvailable = true;
+      return true;
+    } catch (err) {
+      isDirectPgAvailable = false;
+      console.log('ℹ️ Direct port 6543 pooler unreachable on local network (firewall restriction).');
+    }
+  }
+
+  if (hasSupabase) {
+    try {
+      const sb = getSupabaseClient();
+      const { error } = await sb.from('products').select('id', { head: true, count: 'exact' });
+      if (!error) {
+        console.log('🚀 Supabase HTTPS Gateway (Port 443) Active — All database operations 100% functional!');
+        return true;
+      }
+      console.warn('⚠️ Supabase HTTPS Gateway ping returned error:', error.message);
+      return false;
+    } catch (err) {
+      console.warn('⚠️ Supabase HTTPS Gateway unreachable:', err.message);
+      return false;
+    }
+  }
+
+  return false;
+}
+
 async function initDatabase() {
-  if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.trim()) {
+  if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.trim() || isPlaceholder(process.env.DATABASE_URL)) {
     return;
   }
 
@@ -227,7 +272,9 @@ const db = {
   testDatabaseConnection,
   initDatabase,
   getClient,
-  connect: getClient
+  connect: getClient,
+  isDirectPgAvailable: () => isDirectPgAvailable,
+  get isDirectPg() { return isDirectPgAvailable; }
 };
 
 const dbProxy = new Proxy(db, {

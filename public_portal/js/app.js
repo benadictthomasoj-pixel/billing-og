@@ -48,6 +48,18 @@ const Portal = {
 
     if (token) {
       this.token = token;
+      // Extract cached customer if available
+      try {
+        const rawCustomer = localStorage.getItem('portal_customer');
+        if (rawCustomer) {
+          const cached = JSON.parse(rawCustomer);
+          this.user = cached;
+          this.hydrateCustomerUI(cached);
+        }
+      } catch (e) {
+        console.warn('Failed to parse cached portal_customer:', e);
+      }
+
       // If a token exists, remove .hidden from #main-app-view and load the user's data
       if (authView) authView.classList.add('hidden');
       if (mainAppView) mainAppView.classList.remove('hidden');
@@ -63,72 +75,7 @@ const Portal = {
   },
 
   bindEvents() {
-    // 1. Send OTP Button
-    const btnSendOtp = document.getElementById('btn-send-otp');
-    if (btnSendOtp) {
-      btnSendOtp.addEventListener('click', () => this.handleSendOtp());
-    }
-
-    // Quick Demo Login Button (Benadict)
-    const btnQuickDemo = document.getElementById('btn-quick-demo-login');
-    if (btnQuickDemo) {
-      btnQuickDemo.addEventListener('click', () => this.handleQuickDemoLogin());
-    }
-
-    // 2. Mobile Input Enter Key
-    const mobileInput = document.getElementById('login-mobile');
-    if (mobileInput) {
-      mobileInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          this.handleSendOtp();
-        }
-      });
-    }
-
-    // 3. Back to Mobile Step Button
-    const btnBack = document.getElementById('btn-back-to-mobile');
-    if (btnBack) {
-      btnBack.addEventListener('click', () => this.handleBackToMobile());
-    }
-
-    // 4. Verify & Login Button
-    const btnVerifyOtp = document.getElementById('btn-verify-otp');
-    if (btnVerifyOtp) {
-      btnVerifyOtp.addEventListener('click', () => this.submitLogin());
-    }
-
-    // 5. OTP Input Enter Key
-    const otpInput = document.getElementById('login-otp');
-    if (otpInput) {
-      otpInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          this.submitLogin();
-        }
-      });
-    }
-
-    // 6. Auto-fill Test OTP helper
-    const otpFillBtn = document.getElementById('btn-fill-otp');
-    if (otpFillBtn) {
-      otpFillBtn.addEventListener('click', () => {
-        const inp = document.getElementById('login-otp');
-        if (inp) inp.value = '1234';
-      });
-    }
-
-    // 7. Resend OTP Button
-    const btnResend = document.getElementById('btn-resend-otp');
-    if (btnResend) {
-      btnResend.addEventListener('click', () => {
-        const inp = document.getElementById('login-otp');
-        if (inp) inp.value = '1234';
-        this.showToast('New OTP sent: 1234', 'info');
-      });
-    }
-
-    // 8. Bottom Navigation Bar Tabs (#nav-home, #nav-rewards, #nav-network, #nav-profile)
+    // Bottom Navigation Bar Tabs (#nav-home, #nav-rewards, #nav-network, #nav-profile)
     const navItems = [
       { id: 'nav-home', tab: 'home' },
       { id: 'nav-rewards', tab: 'rewards' },
@@ -180,101 +127,7 @@ const Portal = {
     this.switchTab(this.currentTab || 'home');
   },
 
-  async handleSendOtp() {
-    const mobileInput = document.getElementById('login-mobile');
-    const mobile = mobileInput ? mobileInput.value.trim() : '';
 
-    if (!mobile || mobile.length < 10) {
-      this.showToast('Please enter a valid 10-digit mobile number', 'warning');
-      if (mobileInput) mobileInput.focus();
-      return;
-    }
-
-    const btn = document.getElementById('btn-send-otp');
-    if (btn) {
-      btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Sending OTP...';
-    }
-
-    try {
-      const res = await fetch('/api/otp/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mobile })
-      });
-      const data = await res.json();
-      if (!res.ok || data.success === false) {
-        throw new Error(data.message || 'Failed to send OTP');
-      }
-
-      // Update phone display in Step 2
-      const displayEl = document.getElementById('otp-phone-display');
-      if (displayEl) {
-        displayEl.textContent = `+91 ${mobile}`;
-      }
-
-      // Transition: Step 1 -> Step 2
-      const stepMobile = document.getElementById('auth-step-mobile');
-      const stepOtp = document.getElementById('auth-step-otp');
-
-      if (stepMobile) stepMobile.classList.add('hidden');
-      if (stepOtp) stepOtp.classList.remove('hidden');
-
-      const otpInput = document.getElementById('login-otp');
-      if (otpInput) {
-        if (data.debug_otp) otpInput.value = data.debug_otp;
-        otpInput.focus();
-        otpInput.select();
-      }
-
-      this.showToast(`6-digit OTP sent to +91 ${mobile}`, 'success');
-    } catch (err) {
-      this.showToast(err.message || 'Failed to send OTP code', 'error');
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = 'Send OTP Code <i class="fa-solid fa-arrow-right ml-1"></i>';
-      }
-    }
-  },
-
-  handleQuickDemoLogin() {
-    const mobileInput = document.getElementById('login-mobile');
-    if (mobileInput) {
-      mobileInput.value = '6374236700';
-    }
-
-    const displayEl = document.getElementById('otp-phone-display');
-    if (displayEl) {
-      displayEl.textContent = '+91 6374236700';
-    }
-
-    // Instantly transition to OTP step
-    const stepMobile = document.getElementById('auth-step-mobile');
-    const stepOtp = document.getElementById('auth-step-otp');
-
-    if (stepMobile) stepMobile.classList.add('hidden');
-    if (stepOtp) stepOtp.classList.remove('hidden');
-
-    const otpInput = document.getElementById('login-otp');
-    if (otpInput) {
-      otpInput.value = '123456';
-    }
-
-    // Automatically trigger login verification
-    this.submitLogin();
-  },
-
-  handleBackToMobile() {
-    const stepMobile = document.getElementById('auth-step-mobile');
-    const stepOtp = document.getElementById('auth-step-otp');
-
-    if (stepMobile) stepMobile.classList.remove('hidden');
-    if (stepOtp) stepOtp.classList.add('hidden');
-
-    const mobileInput = document.getElementById('login-mobile');
-    if (mobileInput) mobileInput.focus();
-  },
 
   switchTab(tabName) {
     this.currentTab = tabName;
@@ -366,64 +219,65 @@ const Portal = {
     }
   },
 
-  async submitLogin() {
-    const mobile = document.getElementById('login-mobile').value.trim();
-    const otp = document.getElementById('login-otp').value.trim();
-    const btn = document.getElementById('btn-verify-otp');
 
-    if (!mobile || mobile.length < 10) {
-      this.showToast('Please enter a valid 10-digit mobile number', 'warning');
-      this.handleBackToMobile();
-      return;
-    }
 
-    if (!otp) {
-      this.showToast('Please enter the 6-digit OTP code', 'warning');
-      return;
-    }
+  hydrateCustomerUI(customer) {
+    if (!customer) return;
 
-    if (btn) {
-      btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Verifying...';
-    }
+    const name = customer.name || 'Shopper';
+    const mobile = customer.mobile_number || customer.mobile || '';
 
-    try {
-      const res = await fetch('/api/auth/login-verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mobile_number: mobile,
-          otp_code: otp
-        })
-      });
+    // Update customer name displays
+    const nameEls = document.querySelectorAll('.portal-customer-name, #customer-name-display, #dash-user-name, #header-user-name, #profile-name');
+    nameEls.forEach(el => {
+      el.textContent = name;
+    });
 
-      const data = await res.json();
-      if (!res.ok || data.success === false) {
-        throw new Error(data.message || 'Invalid or expired OTP.');
-      }
+    // Update mobile number displays
+    const mobileEls = document.querySelectorAll('.portal-customer-mobile, #customer-mobile-display, #wallet-user-mobile, #profile-mobile');
+    const formattedMobile = mobile ? (mobile.startsWith('+91') ? mobile : `+91 ${mobile.slice(-10)}`) : '--';
+    mobileEls.forEach(el => {
+      el.textContent = formattedMobile;
+    });
 
-      this.token = data.token;
-      this.user = data.customer;
-      localStorage.setItem('portal_token', data.token);
-      localStorage.setItem('portal_customer', JSON.stringify(data.customer));
+    // Format INR helper: converts integer paise to ₹XX.XX
+    const formatINR = (paise) => {
+      const rupees = (Number(paise || 0) / 100).toFixed(2);
+      return `₹${Number(rupees).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    };
 
-      this.showToast(`Welcome back, ${data.customer.name}!`, 'success');
+    // Update Wallet Balance (in Rupees)
+    const walletPaise = Number(customer.wallet_balance || 0);
+    const formattedWallet = formatINR(walletPaise);
+    const walletEls = document.querySelectorAll('.portal-wallet-balance, #customer-wallet-display, #wallet-balance-amount, #ledger-wallet-balance');
+    walletEls.forEach(el => {
+      el.textContent = formattedWallet;
+    });
 
-      // Transition to Main App View
-      this.showMainApp();
-      this.loadDashboard();
-    } catch (err) {
-      this.showToast(err.message || 'Invalid or expired OTP.', 'error');
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = 'Verify & Login <i class="fa-solid fa-shield-check ml-1"></i>';
+    // Update Pending Khata Dues (in Rupees)
+    const duesPaise = Number(customer.pending_dues || 0);
+    const formattedDues = formatINR(duesPaise);
+    const duesEls = document.querySelectorAll('.portal-pending-dues, #customer-dues-display, #pending-dues-amount');
+    duesEls.forEach(el => {
+      el.textContent = formattedDues;
+    });
+
+    // Update Khata Dues Badge
+    const duesBadge = document.getElementById('pending-dues-badge');
+    if (duesBadge) {
+      if (duesPaise > 0) {
+        duesBadge.textContent = 'Active Credit Due';
+        duesBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800';
+      } else {
+        duesBadge.textContent = 'Clear / No Dues';
+        duesBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800';
       }
     }
   },
 
   logout() {
     localStorage.removeItem('portal_token');
+    localStorage.removeItem('portal_customer');
     this.token = null;
     this.user = null;
     this.stats = null;
@@ -443,13 +297,25 @@ const Portal = {
 
       // Update Top Header
       const headerName = document.getElementById('header-user-name');
-      if (headerName) headerName.textContent = this.user.name.split(' ')[0] || 'Shopper';
+      if (headerName) headerName.textContent = this.user.name || 'Shopper';
 
       // Update Wallet Card
       const walletAmt = document.getElementById('wallet-balance-amount');
       const walletMob = document.getElementById('wallet-user-mobile');
-      if (walletAmt) walletAmt.textContent = `₹${res.profile.wallet_balance.toFixed(2)}`;
+      if (walletAmt) walletAmt.textContent = `₹${Number(res.profile.wallet_balance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       if (walletMob) walletMob.textContent = `+91 ${res.profile.mobile}`;
+
+      // Update Profile Screen
+      const profName = document.getElementById('profile-name');
+      const profMob = document.getElementById('profile-mobile');
+      const profSponsor = document.getElementById('profile-sponsor');
+      const profJoined = document.getElementById('profile-joined');
+      if (profName) profName.textContent = this.user.name;
+      if (profMob) profMob.textContent = `+91 ${this.user.mobile}`;
+      if (profSponsor) profSponsor.textContent = this.user.sponsor_name || 'Root / None';
+      if (profJoined && this.user.created_at) {
+        profJoined.textContent = new Date(this.user.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      }
 
       // Update 4 Metrics
       const statEarned = document.getElementById('stat-total-earned');
@@ -457,16 +323,15 @@ const Portal = {
       const statUpline = document.getElementById('stat-upline-bonus');
       const statRedeemed = document.getElementById('stat-total-redeemed');
 
-      if (statEarned) statEarned.textContent = `₹${res.stats.total_earned.toFixed(2)}`;
-      if (statCashback) statCashback.textContent = `₹${res.stats.self_cashback.toFixed(2)}`;
-      if (statUpline) statUpline.textContent = `₹${res.stats.upline_bonus.toFixed(2)}`;
-      if (statRedeemed) statRedeemed.textContent = `₹${res.stats.total_redeemed.toFixed(2)}`;
+      if (statEarned) statEarned.textContent = `₹${Number(res.stats.total_earned || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      if (statCashback) statCashback.textContent = `₹${Number(res.stats.self_cashback || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      if (statUpline) statUpline.textContent = `₹${Number(res.stats.upline_bonus || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      if (statRedeemed) statRedeemed.textContent = `₹${Number(res.stats.total_redeemed || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
       // Load Recent Transactions on Home
       this.loadRecentHomeTransactions();
     } catch (err) {
-      console.error('Failed to load dashboard:', err);
-      this.logout();
+      console.warn('Background portal load notice:', err.message);
     }
   },
 

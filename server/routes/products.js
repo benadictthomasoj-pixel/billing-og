@@ -1,9 +1,17 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { authenticateStaff, requireRole, ROLES } = require('../middleware/auth');
+
+// Helper to validate positive integer product IDs
+function parseProductId(id) {
+  const parsed = parseInt(id, 10);
+  if (!parsed || isNaN(parsed) || parsed <= 0) return null;
+  return parsed;
+}
 
 // GET /api/products/search or /api/v1/products/search - live product search
-router.get('/search', async (req, res) => {
+router.get('/search', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
     const { q } = req.query;
     if (!q || !q.trim()) {
@@ -30,12 +38,12 @@ router.get('/search', async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
 // GET /api/products - list all products or filter
-router.get('/', async (req, res) => {
+router.get('/', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
     const { q } = req.query;
     let result;
@@ -61,14 +69,17 @@ router.get('/', async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
 // GET /api/products/sku/:sku - lookup by exact barcode/SKU
-router.get('/sku/:sku', async (req, res) => {
+router.get('/sku/:sku', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
-    const sku = req.params.sku.trim();
+    const sku = (req.params.sku || '').trim();
+    if (!sku) {
+      return res.status(400).json({ success: false, message: 'Valid SKU is required.' });
+    }
     const result = await db.query('SELECT * FROM products WHERE sku = $1', [sku]);
     const product = result.rows[0];
     if (!product) {
@@ -77,14 +88,17 @@ router.get('/sku/:sku', async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
 // GET /api/products/:id - lookup single product by ID
-router.get('/:id', async (req, res) => {
+router.get('/:id', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
-    const productId = req.params.id;
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+    }
     const result = await db.query('SELECT * FROM products WHERE id = $1', [productId]);
     const product = result.rows[0];
     if (!product) {
@@ -93,12 +107,12 @@ router.get('/:id', async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
-// POST /api/products - add a new product
-router.post('/', async (req, res) => {
+// POST /api/products - add a new product (Manager or Admin only)
+router.post('/', authenticateStaff, requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
     const { 
       name, 
@@ -152,14 +166,17 @@ router.post('/', async (req, res) => {
     res.json(insertRes.rows[0]);
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
-// PUT /api/products/:id - update product
-router.put('/:id', async (req, res) => {
+// PUT /api/products/:id - update product (Manager or Admin only)
+router.put('/:id', authenticateStaff, requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
-    const productId = req.params.id;
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+    }
     const { 
       name, 
       sku, 
@@ -219,14 +236,17 @@ router.put('/:id', async (req, res) => {
     res.json(updateRes.rows[0]);
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
-// POST /api/products/:id/adjust-stock - quick stock update
-router.post('/:id/adjust-stock', async (req, res) => {
+// POST /api/products/:id/adjust-stock - quick stock update (Manager or Admin only)
+router.post('/:id/adjust-stock', authenticateStaff, requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
-    const productId = req.params.id;
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
+      return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+    }
     const { adjustment } = req.body;
     const delta = parseInt(adjustment);
     if (isNaN(delta)) {
@@ -248,15 +268,15 @@ router.post('/:id/adjust-stock', async (req, res) => {
     res.json(updateRes.rows[0]);
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
-// DELETE /api/products/:id
-router.delete('/:id', async (req, res) => {
+// DELETE /api/products/:id - delete product (Admin only)
+router.delete('/:id', authenticateStaff, requireRole([ROLES.ADMIN]), async (req, res) => {
   try {
-    const productId = parseInt(req.params.id, 10);
-    if (!productId || isNaN(productId)) {
+    const productId = parseProductId(req.params.id);
+    if (!productId) {
       return res.status(400).json({ success: false, message: 'Valid product ID is required' });
     }
 

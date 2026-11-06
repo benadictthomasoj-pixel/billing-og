@@ -53,65 +53,17 @@
 
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-sm p-6 flex flex-col gap-4">
           <div>
-            <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Mobile Number</label>
+            <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Customer Mobile Number</label>
             <div class="relative">
               <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-mono font-bold">+91</span>
-              <input type="tel" id="login-mobile" class="portal-input pl-14 font-mono font-bold text-base tracking-wide text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="6374236700" value="6374236700" maxlength="10" required>
+              <input type="tel" id="login-mobile" class="portal-input pl-14 font-mono font-bold text-base tracking-wide text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="Enter 10-digit number" maxlength="10" required>
             </div>
-            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-2 px-0.5">
-              <span>Try demo customer:</span>
-              <button type="button" class="text-blue-600 dark:text-blue-400 font-mono font-semibold hover:underline" onclick="document.getElementById('login-mobile').value='6374236700'">
-                6374236700 (Benadict)
-              </button>
-            </div>
+            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-2">Customer portal login is disabled in Retail POS V1.</p>
           </div>
-
-          <button type="button" id="btn-send-otp" class="portal-btn portal-btn-primary bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all rounded-lg mt-2">
-            Send OTP Code <i class="fa-solid fa-arrow-right ml-1"></i>
-          </button>
-          <button type="button" id="btn-quick-demo-login" class="portal-btn portal-btn-outline text-sm py-2.5">
-            <i class="fa-solid fa-bolt text-blue-600 dark:text-blue-400 mr-1"></i> Quick Demo Login (Benadict)
-          </button>
         </div>
 
         <div class="text-center text-[11px] text-slate-400 dark:text-slate-500">
           Powered by Offline-First POS Engine
-        </div>
-      </div>
-
-      <!-- Step 2: OTP Input (Initially Hidden) -->
-      <div id="auth-step-otp" class="w-full max-w-sm flex flex-col gap-6 hidden transition-all duration-300">
-        <div class="flex items-center gap-3">
-          <button type="button" id="btn-back-to-mobile" class="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 flex items-center justify-center transition active:scale-95 shadow-sm">
-            <i class="fa-solid fa-arrow-left"></i>
-          </button>
-          <div>
-            <h2 class="text-lg font-extrabold text-slate-800 dark:text-white">Enter OTP Code</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">
-              OTP sent to <span id="otp-phone-display" class="text-blue-600 dark:text-blue-400 font-mono font-bold">+91 9876543215</span>
-            </p>
-          </div>
-        </div>
-
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-sm p-6 flex flex-col gap-4">
-          <div>
-            <div class="flex items-center justify-between mb-2">
-              <label class="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">6-Digit Security OTP</label>
-              <button type="button" id="btn-fill-otp" class="text-[11px] text-blue-600 dark:text-blue-400 hover:underline font-semibold flex items-center gap-1">
-                <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-fill (123456)
-              </button>
-            </div>
-            <input type="text" id="login-otp" class="portal-input text-center font-mono text-2xl tracking-[0.3em] font-bold text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="123456" value="123456" maxlength="6">
-            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-2 text-center">SMS OTP / Demo PIN: <code class="text-blue-600 dark:text-blue-400 font-mono font-bold">123456</code></p>
-          </div>
-
-          <button type="button" id="btn-verify-otp" class="portal-btn portal-btn-primary bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all rounded-lg mt-2">
-            Verify & Login <i class="fa-solid fa-shield-check ml-1"></i>
-          </button>
-        </div>
-
-        <div class="text-center text-xs text-slate-500 dark:text-slate-400">
-          Didn't receive code? <button type="button" id="btn-resend-otp" class="text-blue-600 dark:text-blue-400 hover:underline font-semibold">Resend OTP</button>
         </div>
       </div>
 
@@ -167,6 +119,22 @@
           <button class="w-full mt-3 py-2.5 px-4 bg-white hover:bg-blue-50 text-blue-900 font-extrabold rounded-xl text-xs flex items-center justify-center gap-2 shadow transition active:scale-95" onclick="Portal.openWithdrawModal()">
             <i class="fa-solid fa-building-columns"></i> Withdraw to Bank / UPI
           </button>
+        </div>
+
+        <!-- Khata Credit Status / Pending Dues Card -->
+        <div id="khata-status-card" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-4 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center text-amber-600 dark:text-amber-400 text-lg">
+              <i class="fa-solid fa-book-bookmark"></i>
+            </div>
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Khata Pending Dues</div>
+              <div id="pending-dues-amount" class="portal-pending-dues text-xl font-extrabold font-mono text-slate-800 dark:text-white">₹0.00</div>
+            </div>
+          </div>
+          <span id="pending-dues-badge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+            Clear / No Dues
+          </span>
         </div>
 
         <!-- Quick 4 Earnings Metrics Grid -->

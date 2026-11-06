@@ -7,7 +7,12 @@ const Reports = {
 
   init() {
     this.bindEvents();
-    this.loadCurrentTab();
+    const staff = API.getCurrentStaff();
+    if (staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER')) {
+      if (window.App && window.App.currentTab === 'reports') {
+        this.loadCurrentTab();
+      }
+    }
   },
 
   bindEvents() {
@@ -122,8 +127,7 @@ const Reports = {
 
     try {
       labels.forEach(l => l.textContent = 'Loading...');
-      const res = await fetch('/api/v1/reports/settings/storage');
-      const data = await res.json();
+      const data = await API.request('/api/v1/reports/settings/storage');
 
       const usedBytes = parseInt(data.used_bytes) || 0;
       const limitBytes = parseInt(data.limit_bytes) || 524288000;
@@ -177,37 +181,69 @@ const Reports = {
       const res = await API.getBackups();
       this.renderBackupsTable(res.backups || []);
     } catch (err) {
-      POS.showToast('Failed to list backups', 'error');
+      if (err.status === 403) {
+        const tbody = document.getElementById('report-export-tbody');
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 40px; color: #ef4444; font-weight: 600;">
+            <i class="fa-solid fa-lock text-2xl mb-2 block"></i>
+            Access Restricted: Database backups and exports require Admin privileges.
+          </td></tr>`;
+        }
+        POS.showToast('Backups require Administrator privileges', 'warning');
+      } else {
+        POS.showToast('Failed to list backups', 'error');
+      }
+    }
+  },
+
+  async downloadFile(url, defaultFilename) {
+    try {
+      const token = API.getStaffToken();
+      const res = await fetch(url, {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+      });
+      if (!res.ok) throw new Error(`Download failed with status ${res.status}`);
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = defaultFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      POS.showToast(err.message || 'Download failed', 'error');
     }
   },
 
   async triggerManualExport() {
     const btn = document.getElementById('btn-trigger-export');
+    const originalHtml = btn ? btn.innerHTML : '';
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating Snapshots...';
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Creating Backup...';
     }
-
     try {
-      const res = await API.triggerExport();
-      POS.showToast('Excel Workbook & JSON Dump created successfully!', 'success');
-      this.loadExportPanel();
+      await API.triggerExport();
+      POS.showToast('Full backup generated successfully!', 'success');
+      await this.loadExportPanel();
     } catch (err) {
-      POS.showToast(err.message || 'Export failed', 'error');
+      POS.showToast(err.message || 'Failed to create backup', 'error');
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down"></i> Create Full Backup Now';
+        btn.innerHTML = originalHtml;
       }
     }
   },
 
   downloadExcelNow() {
-    window.open('/api/v1/export/excel', '_blank');
+    this.downloadFile('/api/v1/export/excel', 'pos_export.xlsx');
   },
 
   downloadJsonNow() {
-    window.open('/api/v1/export/json', '_blank');
+    this.downloadFile('/api/v1/export/json', 'pos_backup.json');
   },
 
   renderBackupsTable(backups) {
@@ -218,16 +254,13 @@ const Reports = {
     if (countEl) countEl.textContent = `${backups.length} Backup Files`;
 
     if (!backups || backups.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 30px; color: #64748b;">No local backup files generated yet. Click "Create Full Backup Now" above.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 30px; color: #64748b;">No local backup files generated yet. Click "Create Full Backup Now" above.</td></tr>`;
       return;
     }
 
     tbody.innerHTML = backups.map((b, idx) => {
       const isExcel = b.type === 'excel';
       const icon = isExcel ? 'fa-file-excel text-emerald-400' : 'fa-file-code text-cyan-400';
-      const badgeStyle = isExcel 
-        ? 'background: rgba(16, 185, 129, 0.1); color: #34d399; border-color: rgba(16, 185, 129, 0.3);' 
-        : 'background: rgba(6, 182, 212, 0.1); color: #38bdf8; border-color: rgba(6, 182, 212, 0.3);';
 
       return `
         <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
@@ -246,9 +279,9 @@ const Reports = {
           <td class="mono font-semibold text-slate-700 dark:text-slate-300">${b.size_formatted}</td>
           <td class="text-slate-500 dark:text-slate-400 text-xs">${new Date(b.created_at).toLocaleString('en-IN')}</td>
           <td>
-            <a href="${b.download_url}" class="btn btn-secondary py-1 px-2.5 text-xs" download>
+            <button onclick="Reports.downloadFile('${b.download_url}', '${b.filename}')" class="btn btn-secondary py-1 px-2.5 text-xs">
               <i class="fa-solid fa-download"></i> Download
-            </a>
+            </button>
           </td>
         </tr>
       `;
@@ -308,7 +341,19 @@ const Reports = {
         </tr>
       `).join('');
     } catch (err) {
-      POS.showToast('Failed to load sales report', 'error');
+      if (err.status === 403) {
+        const tbody = document.getElementById('report-sales-tbody');
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 40px; color: #ef4444; font-weight: 600;">
+            <i class="fa-solid fa-lock text-2xl mb-2 block"></i>
+            Access Restricted: Sales reports and revenue analytics are restricted to Store Manager and Admin roles.<br>
+            <span class="text-xs text-slate-400 font-normal">Click your profile in the top bar to switch to a Manager or Admin account.</span>
+          </td></tr>`;
+        }
+        POS.showToast('Sales reports require Manager or Admin privileges', 'warning');
+      } else {
+        POS.showToast(err.message || 'Failed to load sales report', 'error');
+      }
     }
   },
 
@@ -358,7 +403,18 @@ const Reports = {
         `;
       }).join('');
     } catch (err) {
-      POS.showToast('Failed to load commissions', 'error');
+      if (err.status === 403) {
+        const tbody = document.getElementById('report-comm-tbody');
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 40px; color: #ef4444; font-weight: 600;">
+            <i class="fa-solid fa-lock text-2xl mb-2 block"></i>
+            Access Restricted: Commission reports are restricted to Store Manager and Admin roles.
+          </td></tr>`;
+        }
+        POS.showToast('Commission reports require Manager or Admin privileges', 'warning');
+      } else {
+        POS.showToast('Failed to load commissions', 'error');
+      }
     }
   },
 
@@ -400,7 +456,18 @@ const Reports = {
         </tr>
       `).join('');
     } catch (err) {
-      POS.showToast('Failed to load GST report', 'error');
+      if (err.status === 403) {
+        const tbody = document.getElementById('report-gst-tbody');
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 40px; color: #ef4444; font-weight: 600;">
+            <i class="fa-solid fa-lock text-2xl mb-2 block"></i>
+            Access Restricted: GST reports are restricted to Store Manager and Admin roles.
+          </td></tr>`;
+        }
+        POS.showToast('GST reports require Manager or Admin privileges', 'warning');
+      } else {
+        POS.showToast('Failed to load GST report', 'error');
+      }
     }
   },
 

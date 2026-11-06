@@ -1,0 +1,17 @@
+{
+  "platform": "darwin",
+  "defaultSource": "mac_specific",
+  "allowedSources": [
+    "general",
+    "mac_specific"
+  ],
+  "channel": "stable",
+  "packageFormats": [
+    ".dmg",
+    ".tar.gz",
+    ".zip"
+  ],
+  "expectedArch": "arm64",
+  "releasesRepository": "https://github.com/benadictthomasoj-pixel/ONAM-updates-for-Mac"
+}
+

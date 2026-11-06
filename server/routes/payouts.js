@@ -1,13 +1,18 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { authenticateStaff, requireRole, ROLES } = require('../middleware/auth');
 
 function paiseToRupees(paise) {
   return Number(((paise || 0) / 100).toFixed(2));
 }
 
+// CRITICAL SECURITY CONTROL:
+// All payout inspection endpoints require staff authentication (STORE_MANAGER or ADMIN)
+router.use(authenticateStaff);
+
 // GET /api/v1/payouts - list all payout requests
-router.get('/', async (req, res) => {
+router.get('/', requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
     const { status } = req.query;
     let query = `
@@ -37,9 +42,13 @@ router.get('/', async (req, res) => {
 });
 
 // GET /api/v1/payouts/:id - lookup single payout request
-router.get('/:id', async (req, res) => {
+router.get('/:id', requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
-    const payoutId = req.params.id;
+    const payoutId = Number(req.params.id);
+    if (!payoutId || isNaN(payoutId) || payoutId <= 0) {
+      return res.status(400).json({ success: false, error: 'Invalid payout ID.', message: 'Invalid payout ID.' });
+    }
+
     const result = await db.query(`
       SELECT 
         p.*,
@@ -50,6 +59,7 @@ router.get('/:id', async (req, res) => {
       JOIN users u ON p.user_id = u.id
       WHERE p.id = $1
     `, [payoutId]);
+
     const payout = result.rows[0];
     if (!payout) {
       return res.status(404).json({ success: false, error: 'Payout request not found.', message: 'Payout request not found.' });
@@ -62,9 +72,14 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/v1/payouts/:id/complete - Mark payout as PAID / COMPLETED
-router.post('/:id/complete', async (req, res) => {
+// Strictly requires ADMIN role.
+router.post('/:id/complete', requireRole([ROLES.ADMIN]), async (req, res) => {
   try {
-    const payoutId = req.params.id;
+    const payoutId = Number(req.params.id);
+    if (!payoutId || isNaN(payoutId) || payoutId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid payout ID.' });
+    }
+
     const { transaction_ref } = req.body;
 
     const payoutRes = await db.query('SELECT * FROM payouts WHERE id = $1', [payoutId]);
@@ -73,20 +88,23 @@ router.post('/:id/complete', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Payout request not found.' });
     }
 
+    // Enforce strict state transition: only PENDING payouts can be completed
     if (payout.status !== 'PENDING') {
       return res.status(400).json({ 
         success: false, 
-        message: `Payout is already marked as ${payout.status}.` 
+        message: `Invalid state transition: payout #${payoutId} is already marked as ${payout.status}. Duplicate completion is rejected.` 
       });
     }
 
-    const ref = transaction_ref ? transaction_ref.trim() : `UPI-MANUAL-${Date.now().toString().slice(-6)}`;
+    const operator = req.user?.username || 'admin';
+    const cleanRef = transaction_ref ? transaction_ref.trim() : `UPI-MANUAL-${Date.now().toString().slice(-6)}`;
+    const auditRef = `${cleanRef} [Approved by ${operator}]`;
 
     await db.query(`
       UPDATE payouts 
       SET status = 'COMPLETED', transaction_ref = $1, processed_at = CURRENT_TIMESTAMP
       WHERE id = $2
-    `, [ref, payoutId]);
+    `, [auditRef, payoutId]);
 
     const updatedRes = await db.query(`
       SELECT p.*, u.name as customer_name, u.mobile as customer_mobile
@@ -111,10 +129,15 @@ router.post('/:id/complete', async (req, res) => {
 });
 
 // POST /api/v1/payouts/:id/reject - Reject & Refund wallet balance
-router.post('/:id/reject', async (req, res) => {
+// Strictly requires ADMIN role.
+router.post('/:id/reject', requireRole([ROLES.ADMIN]), async (req, res) => {
   const client = await db.getClient();
   try {
-    const payoutId = req.params.id;
+    const payoutId = Number(req.params.id);
+    if (!payoutId || isNaN(payoutId) || payoutId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid payout ID.' });
+    }
+
     const { reason } = req.body;
 
     await client.query('BEGIN');
@@ -125,18 +148,24 @@ router.post('/:id/reject', async (req, res) => {
       throw new Error('Payout request not found.');
     }
 
+    // Enforce strict state transition: only PENDING payouts can be rejected
     if (payout.status !== 'PENDING') {
-      throw new Error(`Payout is already marked as ${payout.status}.`);
+      throw new Error(`Invalid state transition: payout #${payoutId} is already marked as ${payout.status}. Unauthorized duplicate rejection is rejected.`);
     }
 
-    // 1. Update payout status
+    const operator = req.user?.username || 'admin';
+    const auditNote = reason 
+      ? `REJECTED: ${reason.trim()} [By ${operator}]` 
+      : `REJECTED_BY_${operator.toUpperCase()}`;
+
+    // 1. Update payout status atomically
     await client.query(`
       UPDATE payouts 
       SET status = 'REJECTED', transaction_ref = $1, processed_at = CURRENT_TIMESTAMP
       WHERE id = $2
-    `, [reason ? `REJECTED: ${reason.trim()}` : 'REJECTED_BY_ADMIN', payoutId]);
+    `, [auditNote, payoutId]);
 
-    // 2. Refund requested_amount to user wallet
+    // 2. Refund requested_amount to user wallet atomically
     await client.query(`
       UPDATE users 
       SET wallet_balance = wallet_balance + $1
@@ -163,7 +192,8 @@ router.post('/:id/reject', async (req, res) => {
   } catch (error) {
     console.error("Route Error:", error);
     await client.query('ROLLBACK');
-    res.status(400).json({ success: false, error: error.message, message: error.message });
+    const isStateOrNotFound = error.message.includes('Invalid state transition') || error.message.includes('not found');
+    res.status(isStateOrNotFound ? 400 : 500).json({ success: false, error: error.message, message: error.message });
   } finally {
     client.release();
   }

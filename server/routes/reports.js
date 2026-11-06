@@ -1,6 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { authenticateStaff, requireRole, ROLES } = require('../middleware/auth');
+
+// CRITICAL SECURITY CONTROL:
+// All reports endpoints expose sensitive profit margins, revenue figures, and tax data.
+// Restrict to STORE_MANAGER and ADMIN roles.
+router.use(authenticateStaff, requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]));
 
 // GET /api/reports/dashboard or /api/v1/reports - KPI overview
 router.get(['/dashboard', '/'], async (req, res) => {
@@ -10,8 +16,11 @@ router.get(['/dashboard', '/'], async (req, res) => {
       SELECT 
         COUNT(*)::int AS total_orders,
         COALESCE(SUM(final_total), 0)::bigint AS today_sales,
+        COALESCE(SUM(final_total), 0)::bigint AS total_sales,
         COALESCE(SUM(net_profit), 0)::bigint AS today_profit,
+        COALESCE(SUM(net_profit), 0)::bigint AS total_profit,
         COALESCE(SUM(dividend_pool), 0)::bigint AS today_dividend_pool,
+        COALESCE(SUM(dividend_pool), 0)::bigint AS mlm_pool_35,
         COALESCE(SUM(wallet_deducted), 0)::bigint AS today_wallet_deducted
       FROM invoices 
       WHERE DATE(created_at) = CURRENT_DATE
@@ -19,8 +28,11 @@ router.get(['/dashboard', '/'], async (req, res) => {
     const todayStats = todayStatsRes.rows[0] || {
       total_orders: 0,
       today_sales: 0,
+      total_sales: 0,
       today_profit: 0,
+      total_profit: 0,
       today_dividend_pool: 0,
+      mlm_pool_35: 0,
       today_wallet_deducted: 0
     };
 
@@ -106,7 +118,7 @@ router.get(['/dashboard', '/'], async (req, res) => {
     });
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
@@ -141,7 +153,7 @@ router.get('/sales', async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
@@ -173,7 +185,7 @@ router.get('/commissions', async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
@@ -197,7 +209,7 @@ router.get('/gst', async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
@@ -209,7 +221,7 @@ router.get('/settings/storage', async (req, res) => {
     res.json({ used_bytes: parseInt(result.rows[0].used_bytes), limit_bytes: 524288000 });
   } catch (err) {
     console.error("Storage Query Error:", err);
-    res.status(500).json({ success: false, error: err.message, message: err.message });
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 

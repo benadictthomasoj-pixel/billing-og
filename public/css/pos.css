@@ -355,6 +355,31 @@ html.dark .badge-offline {
   overflow-y: auto;
 }
 
+/* POS Customer Selection Bar Layout - Prevents overlap across desktop resolutions */
+.pos-customer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pos-customer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 280px;
+  min-width: 280px;
+}
+
+#pos-customer-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
 /* Buttons (Azure Blue Minimalist Actions) */
 .btn {
   display: inline-flex;
@@ -581,6 +606,31 @@ html.dark .modal-backdrop {
   max-height: 90vh;
   overflow-y: auto;
   color: #1e293b;
+}
+
+#bill-design-modal {
+  z-index: 99999;
+}
+
+#bill-design-modal .modal-card {
+  width: 96% !important;
+  max-width: 1120px !important;
+  max-height: 92vh !important;
+}
+
+#customer-history-modal {
+  z-index: 10000;
+}
+
+#customer-history-modal .modal-card {
+  width: 96% !important;
+  max-width: 1200px !important;
+  max-height: 92vh !important;
+}
+
+.hist-status-btn.active-filter {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
 }
 
 html.dark .modal-card {

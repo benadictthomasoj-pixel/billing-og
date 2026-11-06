@@ -82,6 +82,7 @@ async function getSponsorLineage(db, userId, initialCustomer = null) {
  * @param {Array<{ product_id: number, quantity: number, selling_price: number, purchase_price: number }>} items
  * @param {number} [discountAmount=0] Invoice-level discount in paise
  * @param {object} [initialCustomer=null] Optional pre-loaded customer object
+ * @param {string} [paymentStatus='PAID'] Invoice payment status ('PAID', 'PARTIAL', 'UNPAID')
  * @returns {Promise<{
  *   grossProfit: number,
  *   netProfit: number,
@@ -89,10 +90,12 @@ async function getSponsorLineage(db, userId, initialCustomer = null) {
  *   dividendPool: number,
  *   totalDistributed: number,
  *   companyRetained: number,
+ *   isLocked: boolean,
+ *   commissionPaid: number,
  *   distributions: Array<{ level: number, user_id: number, name: string, mobile: string, percentage: number, amount: number }>
  * }>}
  */
-async function calculateCommissions(db, userId, items, discountAmount = 0, initialCustomer = null) {
+async function calculateCommissions(db, userId, items, discountAmount = 0, initialCustomer = null, paymentStatus = 'PAID') {
   // 1. Calculate Gross Profit across items
   let totalGrossProfit = 0;
   for (const item of items) {
@@ -100,7 +103,7 @@ async function calculateCommissions(db, userId, items, discountAmount = 0, initi
     totalGrossProfit += profitPerUnit * item.quantity;
   }
 
-  // 2. Discount reduces company's net profit (cannot drop below zero)
+  // 2. Discount directly reduces company's net profit (cannot drop below zero)
   const discountPaise = Math.max(0, Math.round(Number(discountAmount) || 0));
   const netProfit = Math.max(0, totalGrossProfit - discountPaise);
 
@@ -133,7 +136,12 @@ async function calculateCommissions(db, userId, items, discountAmount = 0, initi
     }
   }
 
+  // 6. If a generation is missing, company retains that percentage
   const companyRetained = dividendPool - totalDistributed;
+
+  // 7. Khata Guard: Lock commissions if invoice is unpaid or partially paid
+  const isLocked = paymentStatus !== 'PAID';
+  const commissionPaid = isLocked ? 0 : 1;
 
   return {
     grossProfit: totalGrossProfit,
@@ -142,6 +150,8 @@ async function calculateCommissions(db, userId, items, discountAmount = 0, initi
     dividendPool,
     totalDistributed,
     companyRetained,
+    isLocked,
+    commissionPaid,
     distributions
   };
 }

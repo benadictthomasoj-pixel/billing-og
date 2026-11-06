@@ -8,7 +8,12 @@ const Payouts = {
 
   init() {
     this.bindEvents();
-    this.loadPayouts();
+    const staff = API.getCurrentStaff();
+    if (staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER')) {
+      if (window.App && window.App.currentTab === 'payouts') {
+        this.loadPayouts();
+      }
+    }
   },
 
   bindEvents() {
@@ -29,6 +34,18 @@ const Payouts = {
   },
 
   async loadPayouts() {
+    const staff = API.getCurrentStaff();
+    if (!staff || (staff.role !== 'ADMIN' && staff.role !== 'STORE_MANAGER')) {
+      const tbody = document.getElementById('payouts-table-tbody');
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; padding: 40px; color: #ef4444; font-weight: 600;">
+          <i class="fa-solid fa-lock text-2xl mb-2 block"></i>
+          Access Restricted: Payouts and withdrawal management require Store Manager or Admin privileges.
+        </td></tr>`;
+      }
+      return;
+    }
+
     try {
       const res = await API.getPayouts(this.currentFilter === 'ALL' ? '' : this.currentFilter);
       this.payouts = Array.isArray(res) ? res : (res.payouts || []);

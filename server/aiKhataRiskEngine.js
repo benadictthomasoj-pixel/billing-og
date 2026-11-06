@@ -265,12 +265,14 @@ class AIKhataRiskEngine {
     const invStats = invStatsRes.rows[0] || {};
 
     // Repayment delay statistics (time between invoice creation and payment completion)
+    // Exclude zero-value idempotency markers (amount_received > 0) to avoid skewing repayment delay
     const delayRes = await dbClient.query(`
       SELECT 
-        AVG(julianday(ip.created_at) - julianday(i.created_at)) as avg_delay_days
+        AVG(julianday(COALESCE(ip.payment_date, ip.created_at)) - julianday(i.created_at)) as avg_delay_days
       FROM invoice_payments ip
       JOIN invoices i ON ip.invoice_id = i.id
       WHERE ip.user_id = $1
+        AND ip.amount_received > 0
     `, [customerId]);
 
     const avgDelay = delayRes.rows[0]?.avg_delay_days ? Math.max(0, parseFloat(delayRes.rows[0].avg_delay_days)) : 0;

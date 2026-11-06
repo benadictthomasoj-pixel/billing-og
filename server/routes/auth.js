@@ -1,164 +1,233 @@
 const express = require('express');
 const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const db = require('../db');
 
 const AUTH_SECRET = process.env.PORTAL_SECRET || process.env.JWT_SECRET || 'retail-pos-auth-secret-key-2026';
 
-/**
- * Generate Secure Session Token
- */
-function createSessionToken(userId, mobile) {
-  const payload = JSON.stringify({ userId, mobile, iat: Date.now() });
-  const b64Payload = Buffer.from(payload).toString('base64url');
-  const signature = crypto.createHmac('sha256', AUTH_SECRET).update(b64Payload).digest('base64url');
-  return `${b64Payload}.${signature}`;
-}
-
-const OtpStore = require('../otpStore');
-
 // ============================================================================
-// POST /api/auth/login-verify - Real OTP Verification & Customer Profile Fetch
+// Staff Authentication Endpoint: POST /api/auth/staff-login
 // ============================================================================
-router.post('/login-verify', async (req, res) => {
-  try {
-    const rawMobile = req.body.mobile_number || req.body.mobile;
-    const rawOtp = req.body.otp_code || req.body.otp;
+const { ROLES, createStaffToken, normalizeRole, verifyToken, authenticateStaff } = require('../middleware/auth');
+const fs = require('fs');
+const path = require('path');
 
-    const cleanMobile = String(rawMobile || '').replace(/\D/g, '').slice(-10);
-    const cleanOtp = String(rawOtp || '').trim();
-
-    if (!cleanMobile || cleanMobile.length !== 10) {
-      return res.status(400).json({
-        success: false,
-        message: 'A valid 10-digit mobile number is required.'
-      });
-    }
-
-    if (!cleanOtp) {
-      return res.status(400).json({
-        success: false,
-        message: 'OTP code is required.'
-      });
-    }
-
-    // 1. OTP Verification Logic: Check otp_verifications table for matching, non-expired OTP
-    let record = null;
-    try {
-      const checkSql = `
-        SELECT * FROM otp_verifications 
-        WHERE mobile = $1 
-          AND is_verified = false 
-          AND expires_at > NOW()
-        ORDER BY id DESC LIMIT 1
-      `;
-      const otpRes = await db.query(checkSql, [cleanMobile]);
-      record = otpRes.rows[0];
-    } catch (dbErr) {
-      console.warn('Notice on querying otp_verifications:', dbErr.message);
-    }
-
-    // Fallback to shared OtpStore
-    if (!record) {
-      const cached = OtpStore.get(cleanMobile);
-      if (cached && !cached.is_verified && cached.expires_at > Date.now()) {
-        record = cached;
-      }
-    }
-
-    // Master bypass support for demo testing ('123456' or '1234')
-    const isMasterBypass = cleanOtp === '123456' || cleanOtp === '1234';
-    const isCodeMatching = record && String(record.otp_code).trim() === cleanOtp;
-
-    if ((!record && !isMasterBypass) || (!isCodeMatching && !isMasterBypass)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid or expired OTP.'
-      });
-    }
-
-    // 2. Mark OTP record as is_verified = true to prevent reuse
-    OtpStore.markVerified(cleanMobile);
-    if (record && record.id) {
-      try {
-        await db.query(`
-          UPDATE otp_verifications 
-          SET is_verified = true, verified_at = NOW() 
-          WHERE id = $1
-        `, [record.id]);
-      } catch (updateErr) {
-        console.warn('Notice on marking OTP verified:', updateErr.message);
-      }
-    }
-
-    // 3. Fetch Customer Details from Supabase users / customers table
-    const userRes = await db.query(`
-      SELECT 
-        u.id, 
-        u.name, 
-        u.mobile, 
-        u.mobile AS mobile_number, 
-        u.sponsor_id, 
-        u.wallet_balance, 
-        u.created_at
-      FROM users u 
-      WHERE u.mobile = $1
-    `, [cleanMobile]);
-
-    let customer = userRes.rows[0];
-
-    // If customer does not exist, auto-insert new record with default balances set to 0
-    if (!customer) {
-      const defaultName = req.body.name ? req.body.name.trim() : `Shopper ${cleanMobile.slice(-4)}`;
-      const insertRes = await db.query(`
-        INSERT INTO users (name, mobile, sponsor_id, wallet_balance, created_at)
-        VALUES ($1, $2, $3, $4, NOW())
-        RETURNING id, name, mobile, mobile AS mobile_number, sponsor_id, wallet_balance, created_at
-      `, [defaultName, cleanMobile, null, 0]);
-
-      customer = insertRes.rows[0];
-    }
-
-    // 4. Calculate unpaid Khata credit balances (pending_dues)
-    let pendingDuesPaise = 0;
-    try {
-      const duesRes = await db.query(`
-        SELECT COALESCE(SUM(balance_due), 0) AS total_pending
-        FROM invoices
-        WHERE user_id = $1 AND payment_status IN ('UNPAID', 'PARTIAL')
-      `, [customer.id]);
-
-      if (duesRes.rows[0] && duesRes.rows[0].total_pending !== undefined) {
-        pendingDuesPaise = parseInt(duesRes.rows[0].total_pending, 10) || 0;
-      }
-    } catch (duesErr) {
-      console.warn('Notice on calculating pending dues:', duesErr.message);
-    }
-
-    // 5. Generate session token
-    const token = createSessionToken(customer.id, customer.mobile);
-
-    // 6. Return Session Payload
-    return res.status(200).json({
-      success: true,
-      message: 'OTP verified successfully. Login granted.',
-      token,
-      customer: {
-        id: customer.id,
-        name: customer.name,
-        mobile_number: customer.mobile_number || customer.mobile,
-        wallet_balance: customer.wallet_balance || 0,
-        pending_dues: pendingDuesPaise
-      }
-    });
-  } catch (err) {
-    console.error('Auth Login-Verify Error:', err);
-    return res.status(500).json({
-      success: false,
-      message: 'Failed to complete login verification.',
-      error: err.message
-    });
+const staffLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  statusCode: 429,
+  message: {
+    success: false,
+    message: 'Too many staff login attempts. Please try again in 15 minutes.'
   }
 });
 
+const WEAK_PINS = new Set([
+  '1234',
+  '5678',
+  '0000',
+  'admin',
+  'password',
+  '123456',
+  'cashier',
+  'manager',
+  'test'
+]);
+
+/**
+ * Constant-time string equality check using SHA-256 digests
+ * to eliminate timing attack vectors and prevent length leakage.
+ */
+function constantTimeCompare(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const hashA = crypto.createHash('sha256').update(a).digest();
+  const hashB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+/**
+ * Resolves configured staff credentials and candidate PINs.
+ * Fails closed in production if credentials are weak, default, or missing.
+ */
+function getStaffCredentials() {
+  const isProd = process.env.NODE_ENV === 'production';
+  const adminSecret = process.env.STAFF_ADMIN_PASSWORD || process.env.STAFF_ADMIN_PIN || process.env.ADMIN_PIN;
+  const managerSecret = process.env.STAFF_MANAGER_PASSWORD || process.env.STAFF_MANAGER_PIN || process.env.MANAGER_PIN;
+  const cashierSecret = process.env.STAFF_CASHIER_PASSWORD || process.env.STAFF_CASHIER_PIN || process.env.CASHIER_PIN;
+
+  if (isProd) {
+    if (!adminSecret || WEAK_PINS.has(adminSecret)) {
+      throw new Error('[SECURITY FATAL] Insecure or missing STAFF_ADMIN_PASSWORD in production environment.');
+    }
+    if (!managerSecret || WEAK_PINS.has(managerSecret)) {
+      throw new Error('[SECURITY FATAL] Insecure or missing STAFF_MANAGER_PASSWORD in production environment.');
+    }
+    if (!cashierSecret || WEAK_PINS.has(cashierSecret)) {
+      throw new Error('[SECURITY FATAL] Insecure or missing STAFF_CASHIER_PASSWORD in production environment.');
+    }
+    return { admin: adminSecret, manager: managerSecret, cashier: cashierSecret };
+  }
+
+  // Development / Desktop POS fallbacks
+  return {
+    admin: adminSecret || '1234',
+    manager: managerSecret || '5678',
+    cashier: cashierSecret || '8492'
+  };
+}
+
+/**
+ * Matches supplied secret against configured credentials and role PINs
+ * using constant-time comparison to prevent timing side channels.
+ */
+function matchStaffRole(suppliedSecret) {
+  const cleanInput = String(suppliedSecret || '').trim();
+  const isProd = process.env.NODE_ENV === 'production';
+
+  const adminCandidates = [
+    process.env.STAFF_ADMIN_PASSWORD,
+    process.env.STAFF_ADMIN_PIN,
+    process.env.ADMIN_PIN
+  ].filter(Boolean);
+
+  const managerCandidates = [
+    process.env.STAFF_MANAGER_PASSWORD,
+    process.env.STAFF_MANAGER_PIN,
+    process.env.MANAGER_PIN
+  ].filter(Boolean);
+
+  const cashierCandidates = [
+    process.env.STAFF_CASHIER_PASSWORD,
+    process.env.STAFF_CASHIER_PIN,
+    process.env.CASHIER_PIN
+  ].filter(Boolean);
+
+  if (!isProd || adminCandidates.length === 0) adminCandidates.push('1234');
+  if (!isProd || managerCandidates.length === 0) managerCandidates.push('5678');
+  if (!isProd || cashierCandidates.length === 0) {
+    cashierCandidates.push('8492', '0000');
+  } else if (!isProd) {
+    cashierCandidates.push('8492', '0000');
+  }
+
+  for (const cand of adminCandidates) {
+    if (constantTimeCompare(cleanInput, cand)) return ROLES.ADMIN;
+  }
+  for (const cand of managerCandidates) {
+    if (constantTimeCompare(cleanInput, cand)) return ROLES.STORE_MANAGER;
+  }
+  for (const cand of cashierCandidates) {
+    if (constantTimeCompare(cleanInput, cand)) return ROLES.CASHIER;
+  }
+
+  return null;
+}
+
+router.post('/staff-login', staffLoginLimiter, async (req, res) => {
+  try {
+    const { username, pin, password, role } = req.body;
+    const suppliedSecret = pin || password;
+
+    if (!suppliedSecret) {
+      return res.status(400).json({ success: false, message: 'Staff PIN or password is required.' });
+    }
+
+    let storeConfig = {};
+    try {
+      const { getConfigPath } = require('../dataPath');
+      const configPath = getConfigPath();
+      if (fs.existsSync(configPath)) {
+        storeConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      }
+    } catch (e) {}
+
+    const cleanInput = String(suppliedSecret).trim();
+    const cleanUser = String(username || '').trim().toLowerCase();
+    const requestedRole = role ? normalizeRole(role) : null;
+
+    // Validate that requested role (if supplied) belongs to fixed staff allowlist
+    const VALID_STAFF_ROLES = new Set([ROLES.ADMIN, ROLES.STORE_MANAGER, ROLES.CASHIER]);
+    if (requestedRole && !VALID_STAFF_ROLES.has(requestedRole)) {
+      return res.status(403).json({
+        success: false,
+        error: 'FORBIDDEN',
+        message: 'Invalid staff role requested.'
+      });
+    }
+
+    let matchedRole = matchStaffRole(cleanInput);
+    let staffName = 'Staff Member';
+
+    if (matchedRole === ROLES.ADMIN) {
+      staffName = storeConfig.ownerName || 'Store Administrator';
+    } else if (matchedRole === ROLES.STORE_MANAGER) {
+      staffName = 'Store Manager';
+    } else if (matchedRole === ROLES.CASHIER) {
+      staffName = 'Cashier Terminal';
+    }
+
+    if (!matchedRole) {
+      return res.status(401).json({
+        success: false,
+        error: 'INVALID_CREDENTIALS',
+        message: 'Invalid staff credentials or PIN.'
+      });
+    }
+
+    // Role-specific check if user requested a role
+    if (requestedRole && requestedRole !== matchedRole) {
+      // Administrator can act in lower roles if requested
+      if (matchedRole === ROLES.ADMIN) {
+        matchedRole = requestedRole;
+      } else {
+        return res.status(403).json({
+          success: false,
+          error: 'FORBIDDEN',
+          message: 'Supplied credentials do not have authorization for requested role.'
+        });
+      }
+    }
+
+    const token = createStaffToken({
+      userId: 1,
+      username: cleanUser || matchedRole.toLowerCase(),
+      name: staffName,
+      role: matchedRole
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Staff authentication successful.',
+      token,
+      staff: {
+        username: cleanUser || matchedRole.toLowerCase(),
+        name: staffName,
+        role: matchedRole
+      }
+    });
+  } catch (err) {
+    console.error('Staff Login Error:', err.message);
+    return res.status(500).json({ success: false, message: 'Staff login failed.' });
+  }
+});
+
+// GET /api/auth/me or /api/auth/session - Verify current session & return active staff details
+router.get(['/me', '/session'], authenticateStaff, (req, res) => {
+  return res.status(200).json({
+    success: true,
+    staff: req.user
+  });
+});
+
+router.staffLoginLimiter = staffLoginLimiter;
+router.createStaffToken = createStaffToken;
+router.verifyToken = verifyToken;
+router.getStaffCredentials = getStaffCredentials;
+router.constantTimeCompare = constantTimeCompare;
+router.WEAK_PINS = WEAK_PINS;
+
 module.exports = router;
+

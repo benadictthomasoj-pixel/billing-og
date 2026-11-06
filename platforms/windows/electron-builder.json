@@ -1,0 +1,59 @@
+{
+  "appId": "com.retailpos.app",
+  "productName": "ONAM",
+  "npmRebuild": false,
+  "directories": {
+    "output": "dist/windows"
+  },
+  "files": [
+    "**/*",
+    "!dist/*",
+    "!**/*.log",
+    "!.env*",
+    "!**/.env*",
+    "!backups/*",
+    "!.wwebjs*",
+    "!**/.wwebjs*",
+    "!platforms/macos/*"
+  ],
+  "extraResources": [
+    ".env.example"
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "zip",
+        "arch": [
+          "x64"
+        ]
+      },
+      {
+        "target": "dir",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "build/icon.png",
+    "signtoolOptions": {
+      "rfc3161TimeStampServer": "http://timestamp.digicert.com"
+    }
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "ONAM",
+    "uninstallDisplayName": "ONAM Retail POS",
+    "deleteAppDataOnUninstall": false
+  }
+}
+

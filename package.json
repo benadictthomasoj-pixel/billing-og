@@ -1,12 +1,98 @@
 {
   "name": "retail-pos-inventory-system",
-  "version": "1.0.0",
+  "version": "1.0.10",
   "description": "Offline-first POS & Inventory Management with 5-Generation MLM Dividend Commission Engine and Barcode Integration",
-  "main": "server.js",
+  "main": "electron/main.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test/commissionTest.js && node test/payoutTest.js && node test/discountTest.js && node test/inventoryTest.js && node test/khataTest.js && node test/aiKhataRiskTest.js && node test/offlineSyncTest.js && node test/otpTest.js && node test/authLoginVerifyTest.js"
+    "dev:desktop": "concurrently -k \"node server.js\" \"wait-on tcp:3000 && electron .\"",
+    "build:win": "node scripts/buildSafe.js --win --x64",
+    "build:win:authorized": "CONFIRM_BUILD=1 node scripts/buildSafe.js --win --x64",
+    "build:mac": "node scripts/buildSafe.js --mac --arm64",
+    "build:mac:authorized": "CONFIRM_BUILD=1 node scripts/buildSafe.js --mac --arm64",
+    "test": "node test/v1StabilizationTest.js && node test/v1NoOtpRegressionTest.js && node test/disposableOtpMigrationTest.js && node test/disposableBackupRestoreTest.js && node test/rlsMigrationStaticTest.js && node test/commissionTest.js && node test/payoutTest.js && node test/discountTest.js && node test/inventoryTest.js && node test/khataTest.js && node test/aiKhataRiskTest.js && node test/offlineSyncTest.js && node test/customerDuesRegressionTest.js && node test/checkoutRegressionTest.js && node test/billDesignRegressionTest.js && node test/customerHistoryRegressionTest.js && node test/securityRemediationTest.js && node test/checkoutAuditFailureInjectionTest.js && node test/databaseFallbackIsolationTest.js && node test/postgresConcurrencyIntegrationTest.js && node database/verify_staging_rls.js && node test/softwareUpdateSystemTest.js && node test/staffAuthDataLoadingRegressionTest.js && node test/macPackagedAppVerificationTest.js && node test/milestone1PersistentCoordinationTest.js && node test/applicationEvolutionTestSuite.js && node test/updateWorkflowIntegrationTest.js && node test/endToEndEvolutionVerificationTest.js && node test/macPackagedAppIndependentInstallTest.js && node test/securityWorkflowTest.js && node test/updateDownloaderRegressionTest.js && node test/windowsPlatformTest.js"
+  },
+  "build": {
+    "appId": "com.retailpos.app",
+    "productName": "ONAM",
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "**/*",
+      "!dist/*",
+      "!**/*.log",
+      "!.env*",
+      "!**/.env*",
+      "!backups/*",
+      "!.wwebjs*",
+      "!**/.wwebjs*"
+    ],
+    "extraResources": [
+      ".env.example"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ONAM"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.business",
+      "icon": "build/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "dmg": {
+      "title": "${productName} ${version}",
+      "icon": "build/icon.icns",
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "window": {
+        "width": 540,
+        "height": 380
+      }
+    }
   },
   "keywords": [
     "pos",
@@ -26,7 +112,14 @@
     "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.0",
     "node-cron": "^4.6.0",
     "pg": "^8.23.0"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.5",
+    "electron": "^44.4.3",
+    "electron-builder": "^26.15.3",
+    "wait-on": "^9.1.0"
   }
 }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ONAM - Retail POS & Inventory Management System</title>
+  <title>ONAM - POS & Inventory Management System</title>
   <!-- Tailwind CSS CDN Configuration -->
   <script>
     tailwind = {
@@ -30,10 +30,89 @@
   </script>
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- QRCode.js Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- Custom Retail Minimalist SaaS POS Styling -->
   <link rel="stylesheet" href="css/pos.css">
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex h-screen overflow-hidden select-none">
+
+  <!-- FIRST-RUN ONBOARDING WIZARD OVERLAY -->
+  <div id="onboarding-wizard" class="hidden fixed inset-0 z-[99999] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <!-- Modal Card Container -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col transition-all duration-300">
+      
+      <!-- Wizard Header -->
+      <div class="bg-gradient-to-r from-blue-600 to-indigo-700 p-6 text-white text-center relative">
+        <div class="w-14 h-14 bg-white/10 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-inner border border-white/20">
+          <i class="fa-solid fa-store text-2xl text-white"></i>
+        </div>
+        <h2 class="text-2xl font-black tracking-tight">Welcome to ONAM</h2>
+        <p class="text-blue-100 text-xs mt-1">Complete initial store setup to unlock your billing dashboard</p>
+      </div>
+
+      <!-- Step 1: Store & Owner Details -->
+      <div id="wizard-step-1" class="p-6 md:p-8 space-y-4">
+        <div class="flex items-center space-x-2 text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-1">
+          <span class="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center">1</span>
+          <span>Step 1: Store Profile</span>
+        </div>
+
+        <form id="wizard-setup-form" class="space-y-4">
+          <div id="wizard-error-msg" class="hidden p-3 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs font-semibold"></div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Store / Business Name *</label>
+            <div class="relative">
+              <i class="fa-solid fa-shop absolute left-3 top-3 text-slate-400 text-sm"></i>
+              <input type="text" id="wizard-shop-name" required placeholder="e.g., ONAM Supermarket" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none transition">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Owner Name *</label>
+              <div class="relative">
+                <i class="fa-solid fa-user absolute left-3 top-3 text-slate-400 text-sm"></i>
+                <input type="text" id="wizard-owner-name" required placeholder="Owner Name" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none transition">
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Mobile Contact No *</label>
+              <div class="relative">
+                <i class="fa-solid fa-phone absolute left-3 top-3 text-slate-400 text-sm"></i>
+                <input type="tel" id="wizard-phone-number" required placeholder="10-digit number" maxlength="10" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none transition">
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Store Address (Optional)</label>
+            <div class="relative">
+              <i class="fa-solid fa-location-dot absolute left-3 top-3 text-slate-400 text-sm"></i>
+              <input type="text" id="wizard-shop-address" placeholder="Store street address or city" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none transition">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">GSTIN Number (Optional)</label>
+            <div class="relative">
+              <i class="fa-solid fa-file-invoice absolute left-3 top-3 text-slate-400 text-sm"></i>
+              <input type="text" id="wizard-shop-gstin" placeholder="15-digit GSTIN" class="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none transition uppercase">
+            </div>
+          </div>
+
+          <div class="pt-2">
+            <button type="submit" id="wizard-save-btn" class="w-full py-3 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold rounded-xl shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center text-sm">
+              <i class="fa-solid fa-check mr-2"></i> Complete Setup &amp; Launch POS
+            </button>
+          </div>
+        </form>
+      </div>
+
+    </div>
+  </div>
 
   <!-- Left Navigation Sidebar (Pure White / Dark Slate) -->
   <aside id="sidebar" class="bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 flex flex-col flex-shrink-0 select-none">
@@ -99,11 +178,15 @@
           <span id="live-clock" class="text-slate-700 dark:text-slate-200 font-semibold">--:--:--</span>
         </div>
         <div class="h-4 w-[1px] bg-slate-200 dark:bg-slate-800"></div>
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-full bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 flex items-center justify-center font-bold text-xs text-blue-600 dark:text-blue-400">
-            AG
+        <div id="topbar-staff-btn" class="flex items-center gap-2 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 py-1 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 transition" onclick="StaffAuthModal.open()" title="Click to switch staff role / lock terminal">
+          <div id="topbar-staff-avatar" class="w-7 h-7 rounded-full bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 flex items-center justify-center font-bold text-xs text-blue-600 dark:text-blue-400">
+            AD
           </div>
-          <span class="font-medium text-slate-700 dark:text-slate-200 text-xs">Terminal #1</span>
+          <div class="flex flex-col text-left leading-tight">
+            <span id="topbar-staff-name" class="font-semibold text-slate-800 dark:text-slate-200 text-xs">Admin</span>
+            <span id="topbar-staff-role" class="text-[9px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-wider">ADMIN</span>
+          </div>
+          <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 ml-0.5"></i>
         </div>
         <div class="h-4 w-[1px] bg-slate-200 dark:bg-slate-800"></div>
         <button id="topbar-settings-btn" class="btn bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs flex items-center gap-1.5 py-1 px-3 rounded-lg border border-slate-200 dark:border-slate-700" onclick="App.openSettings()" title="Settings">
@@ -130,9 +213,9 @@
           </div>
 
           <!-- Customer Selection Bar -->
-          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-sm p-3 flex items-center justify-between gap-3 relative z-40">
-            <div class="flex items-center gap-2.5 flex-1 min-w-0">
-              <div class="relative flex-1 min-w-[160px] max-w-sm" style="position: relative;">
+          <div class="pos-customer-bar bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-sm p-3 flex flex-wrap items-center justify-between gap-3 relative z-40">
+            <div class="pos-customer-actions flex items-center gap-2.5 flex-1 min-w-[280px]">
+              <div class="relative flex-1 min-w-[140px] max-w-sm" style="position: relative;">
                 <i class="fa-solid fa-user-tag absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs z-10 pointer-events-none"></i>
                 <input type="text" id="pos-customer-search" class="form-input pl-9 pr-8 text-sm w-full h-10 font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="Search Customer Name / Mobile (F2)..." autocomplete="off">
                 <button type="button" id="pos-customer-clear-btn" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs hidden transition" onclick="POS.clearCustomer()" title="Reset to Walk-in">
@@ -141,13 +224,13 @@
                 <!-- Live Customer Suggestions Dropdown -->
                 <div id="pos-customer-suggestions" class="autocomplete-dropdown absolute left-0 right-0 top-full mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl z-[100] max-h-72 overflow-y-auto hidden"></div>
               </div>
-              <button class="btn btn-secondary text-xs h-10 px-3.5 flex items-center justify-center gap-1.5 flex-shrink-0 whitespace-nowrap min-w-max" onclick="POS.promptCustomerRegistration()">
+              <button type="button" id="pos-btn-new-customer" class="btn btn-secondary text-xs h-10 px-3.5 flex items-center justify-center gap-1.5 flex-shrink-0 whitespace-nowrap min-w-max" onclick="POS.promptCustomerRegistration()">
                 <i class="fa-solid fa-user-plus text-xs"></i> <span>+ New Customer</span>
               </button>
             </div>
 
             <!-- Customer Details Card Badge -->
-            <div id="pos-customer-card" class="flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3.5 h-10 rounded-lg flex-shrink-0 whitespace-nowrap">
+            <div id="pos-customer-card" class="pos-customer-card flex items-center gap-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3.5 h-10 rounded-lg flex-shrink-0 whitespace-nowrap max-w-full overflow-x-auto">
               <div class="flex items-center gap-1.5">
                 <span class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Active:</span>
                 <span id="pos-customer-name" class="font-bold text-slate-800 dark:text-slate-100 text-sm whitespace-nowrap">Walk-in / None</span>
@@ -320,7 +403,7 @@
               </div>
             </div>
 
-            <!-- Checkout Action Buttons (Azure Blue) -->
+            <!-- Checkout Action Buttons -->
             <div class="flex flex-col gap-2.5">
               <!-- Primary: Checkout & Print Bill (F9) -->
               <button id="pos-checkout-btn" class="btn btn-success btn-checkout bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all rounded-lg flex items-center justify-center gap-2">
@@ -422,7 +505,7 @@
               <th>Direct Sponsor (Upline)</th>
               <th>Wallet Balance</th>
               <th>Pending Balance</th>
-              <th style="width: 250px;">Actions</th>
+              <th style="width: 330px;">Actions</th>
             </tr>
           </thead>
           <tbody id="cust-table-tbody" class="text-slate-800 dark:text-slate-200">
@@ -927,7 +1010,7 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <!-- Card 1: Store & Business Profile -->
           <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-sm p-5 flex flex-col gap-4">
             <div class="border-b border-slate-200 dark:border-slate-800 pb-3 flex items-center gap-2">
@@ -1003,6 +1086,204 @@
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- Card 3: Receipt & Bill Print Customization -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-sm p-5 flex flex-col gap-4">
+            <div class="border-b border-slate-200 dark:border-slate-800 pb-3 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-receipt text-blue-600 dark:text-blue-400"></i>
+                <h3 class="font-bold text-sm text-slate-800 dark:text-white">Receipt & Bill Print Design</h3>
+              </div>
+              <span class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-900">Customizable</span>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Tailor customer receipts to match your brand: customize header, format (58mm, 80mm, A4), HSN display, tax breakdown, typography, alignment, and payment summaries.
+            </p>
+            <div class="space-y-2 text-xs text-slate-500 dark:text-slate-400 pt-1">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-check text-emerald-500 text-[10px]"></i>
+                <span>Thermal 58 mm, 80 mm & A4 formats</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-check text-emerald-500 text-[10px]"></i>
+                <span>Guided 25-point customization modal</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-check text-emerald-500 text-[10px]"></i>
+                <span>Real-time instant live preview</span>
+              </div>
+            </div>
+            <div class="mt-auto pt-3">
+              <button id="btn-open-bill-design" type="button" class="btn btn-primary text-xs font-bold py-2.5 w-full flex items-center justify-center gap-2 shadow-sm" onclick="BillDesignManager.openModal()">
+                <i class="fa-solid fa-sliders"></i> Edit Bill Design
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SECTION: SYSTEM INFORMATION & SOFTWARE UPDATES -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-sm p-6 flex flex-col gap-6">
+          <div class="border-b border-slate-200 dark:border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg border border-indigo-200 dark:border-slate-700">
+                <i class="fa-solid fa-microchip"></i>
+              </div>
+              <div>
+                <h3 class="font-extrabold text-base text-slate-800 dark:text-white">System Information & Software Updates</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Dynamic OS & architecture detection, connectivity probes, and secure cross-platform updates</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-check-updates" type="button" class="btn btn-secondary text-xs flex items-center gap-1.5" onclick="UpdateManager.checkForUpdates(true)">
+                <i class="fa-solid fa-arrows-rotate"></i> Check for Updates
+              </button>
+            </div>
+          </div>
+
+          <!-- 3-Column Diagnostic Summary -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- Col 1: Application Information -->
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
+              <div class="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 pb-2">
+                <i class="fa-solid fa-cube text-blue-600 dark:text-blue-400"></i> Application Information
+              </div>
+              <div class="text-xs space-y-1.5 pt-1">
+                <div class="flex justify-between"><span class="text-slate-500">App Name:</span> <span id="sys-app-name" class="font-semibold text-slate-700 dark:text-slate-200">ONAM</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">Installed Version:</span> <span id="sys-installed-version" class="font-mono font-bold text-blue-600 dark:text-blue-400">v1.0.0</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">Build Number:</span> <span id="sys-build-id" class="font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[150px]">20261028.1</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">Release Channel:</span> <span id="sys-channel" class="font-semibold text-emerald-600 dark:text-emerald-400">STABLE</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">Active Channel:</span> <span id="sys-selected-source" class="font-medium text-slate-600 dark:text-slate-300">Detecting...</span></div>
+                <div class="flex justify-between items-center"><span class="text-slate-500">Update Repository:</span> <a id="sys-source-url" href="#" target="_blank" class="font-mono text-[11px] text-blue-600 dark:text-blue-400 hover:underline truncate max-w-[170px]" title="Repository being checked">Detecting...</a></div>
+              </div>
+            </div>
+
+            <!-- Col 2: Computer & Environment -->
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
+              <div class="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 pb-2">
+                <i class="fa-solid fa-laptop text-indigo-600 dark:text-indigo-400"></i> Computer Environment
+              </div>
+              <div class="text-xs space-y-1.5 pt-1">
+                <div class="flex justify-between"><span class="text-slate-500">Operating System:</span> <span id="sys-os-name" class="font-semibold text-slate-700 dark:text-slate-200">Detecting...</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">OS Kernel / Release:</span> <span id="sys-os-platform" class="font-mono text-[11px] text-slate-600 dark:text-slate-300">Detecting...</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">CPU Architecture:</span> <span id="sys-cpu-arch" class="font-mono font-semibold text-slate-700 dark:text-slate-200">Detecting...</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">Process Arch:</span> <span id="sys-app-arch" class="font-mono text-slate-700 dark:text-slate-200">Detecting...</span></div>
+                <div class="flex justify-between"><span class="text-slate-500">Node / Electron:</span> <span class="font-mono text-[11px] text-slate-600 dark:text-slate-300"><span id="sys-node-ver">v26.5</span> / <span id="sys-electron-ver">N/A</span></span></div>
+                <div class="flex justify-between"><span class="text-slate-500">RAM Allocation:</span> <span id="sys-memory" class="font-mono text-[11px] text-slate-600 dark:text-slate-300">Calculating...</span></div>
+              </div>
+            </div>
+
+            <!-- Col 3: Network & Connectivity -->
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
+              <div class="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 pb-2">
+                <i class="fa-solid fa-network-wired text-emerald-600 dark:text-emerald-400"></i> Real-Time Connectivity
+              </div>
+              <div class="text-xs space-y-2 pt-1">
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-500">Internet:</span>
+                  <span id="conn-internet-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded border">Checking...</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-500">Update Service:</span>
+                  <span id="conn-update-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded border">Checking...</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-500">Database Connection:</span>
+                  <span id="conn-database-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded border">Checking...</span>
+                </div>
+                <div class="pt-1 border-t border-slate-200 dark:border-slate-700 text-[11px]">
+                  <div class="text-slate-500">Last Check: <span id="sys-last-check" class="font-mono text-slate-600 dark:text-slate-300">Never</span></div>
+                  <div class="text-slate-500 mt-0.5">Last Install: <span id="sys-last-install" class="font-mono text-slate-600 dark:text-slate-300">None</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Software Update Controls & Status Banner -->
+          <div class="flex flex-col gap-4 border-t border-slate-200 dark:border-slate-800 pt-5">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label for="update-source-select" class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Update Channel</label>
+                <select id="update-source-select" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                  <option value="windows_specific">Windows Updates</option>
+                  <option value="mac_specific">Mac Updates</option>
+                </select>
+                <p id="update-source-repo-url" class="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-1">Repository: https://github.com/benadictthomasoj-pixel/ONAM-updates-for-Windows</p>
+              </div>
+
+              <div>
+                <label for="update-channel-select" class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Release Channel</label>
+                <select id="update-channel-select" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                  <option value="stable">Stable Channel (Production releases recommended for daily POS operations)</option>
+                  <option value="beta">Beta Channel (Pre-release features & upcoming improvements)</option>
+                </select>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Automatic checks only download stable releases unless beta is explicitly selected.</p>
+              </div>
+            </div>
+
+            <!-- Dynamic State Banner -->
+            <div id="update-status-banner" class="p-4 rounded-xl border bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 flex items-center gap-3">
+              <i id="update-status-icon" class="fa-solid fa-circle-info text-blue-500 text-base"></i>
+              <div class="flex-1 text-xs font-medium" id="update-status-text">Click "Check for Updates" to query the configured release service.</div>
+              <button id="btn-update-now" type="button" class="btn btn-primary text-xs font-bold py-2 px-4 hidden flex items-center gap-2 shadow-sm" onclick="UpdateManager.startUpdateProcess()">
+                <i class="fa-solid fa-cloud-arrow-down"></i> Update Now
+              </button>
+            </div>
+
+            <!-- Progress Bar (Initially Hidden) -->
+            <div id="update-progress-container" class="hidden flex flex-col gap-1.5 p-3 rounded-lg bg-blue-50/50 dark:bg-slate-800/80 border border-blue-200 dark:border-slate-700">
+              <div class="flex justify-between items-center text-xs">
+                <span id="update-progress-label" class="font-semibold text-blue-700 dark:text-blue-300">Downloading package... 0%</span>
+                <span class="text-slate-500 font-mono text-[11px]">Safe Transfer (SHA-256 Verified)</span>
+              </div>
+              <progress id="update-progress-bar" max="100" value="0" class="w-full h-2.5 rounded overflow-hidden"></progress>
+            </div>
+
+            <!-- Release Notes Box (Initially Hidden) -->
+            <div id="update-release-notes-container" class="hidden flex flex-col gap-2 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-2">
+                <div class="flex items-center gap-2">
+                  <i class="fa-solid fa-file-lines text-blue-600 dark:text-blue-400 text-xs"></i>
+                  <span class="text-xs font-bold text-slate-800 dark:text-white">Release Notes: <span id="update-target-version" class="text-blue-600 dark:text-blue-400 font-mono">v1.0.0</span></span>
+                </div>
+                <span id="update-target-date" class="text-[11px] font-mono text-slate-500">Date</span>
+              </div>
+              <div id="update-release-notes-body" class="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap max-h-48 overflow-y-auto leading-relaxed pt-1">
+                No notes provided.
+              </div>
+            </div>
+          </div>
+
+          <!-- Update History Section -->
+          <div class="flex flex-col gap-3 border-t border-slate-200 dark:border-slate-800 pt-5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-clock-rotate-left text-blue-600 dark:text-blue-400 text-xs"></i>
+                <h4 class="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider">Update History</h4>
+              </div>
+              <button class="text-[11px] text-blue-600 hover:text-blue-700 dark:text-blue-400 font-medium flex items-center gap-1" onclick="UpdateManager.loadHistory()">
+                <i class="fa-solid fa-arrows-rotate"></i> Refresh History
+              </button>
+            </div>
+            <div class="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold border-b border-slate-200 dark:border-slate-700">
+                    <th class="py-2.5 px-3">Date & Time</th>
+                    <th class="py-2.5 px-3">Versions</th>
+                    <th class="py-2.5 px-3">Source</th>
+                    <th class="py-2.5 px-3">Platform</th>
+                    <th class="py-2.5 px-3">Result</th>
+                    <th class="py-2.5 px-3">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="update-history-tbody">
+                  <tr>
+                    <td colspan="6" class="text-center py-4 text-xs text-slate-400">Loading history...</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -1276,10 +1557,13 @@
         <div class="flex items-center gap-3">
           <h3 class="font-bold text-slate-800 dark:text-white text-base">Invoice Receipt Preview</h3>
           <div class="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 border border-slate-200 dark:border-slate-700">
-            <button id="btn-receipt-thermal" class="px-3 py-1 text-xs font-semibold rounded-md text-white bg-blue-600 shadow-sm" onclick="ReceiptManager.switchFormat('thermal')">
-              80mm Thermal
+            <button id="btn-receipt-58mm" class="px-2.5 py-1 text-xs font-semibold rounded-md text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white" onclick="ReceiptManager.switchFormat('thermal_58')">
+              58mm
             </button>
-            <button id="btn-receipt-a4" class="px-3 py-1 text-xs font-semibold rounded-md text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white" onclick="ReceiptManager.switchFormat('a4')">
+            <button id="btn-receipt-thermal" class="px-2.5 py-1 text-xs font-semibold rounded-md text-white bg-blue-600 shadow-sm" onclick="ReceiptManager.switchFormat('thermal_80')">
+              80mm
+            </button>
+            <button id="btn-receipt-a4" class="px-2.5 py-1 text-xs font-semibold rounded-md text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white" onclick="ReceiptManager.switchFormat('a4')">
               A4 Tax Invoice
             </button>
           </div>
@@ -1298,6 +1582,314 @@
         <button class="btn btn-success bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all rounded-lg" onclick="ReceiptManager.print()">
           <i class="fa-solid fa-print"></i> Print Invoice
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5B: Guided Edit Bill Design Modal -->
+  <div id="bill-design-modal" class="modal-backdrop">
+    <div class="modal-card max-w-6xl w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-2xl flex flex-col max-h-[92vh]">
+      <!-- Modal Header -->
+      <div class="modal-header border-b border-slate-200 dark:border-slate-800 p-4 px-6 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-lg shadow-sm">
+            <i class="fa-solid fa-sliders"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-slate-800 dark:text-white text-base">Edit Bill & Receipt Design</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Answer guided questions to customize your customer receipts and live-preview changes in real time.</p>
+          </div>
+        </div>
+        <button id="btn-close-bill-design" type="button" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 text-lg" onclick="BillDesignManager.cancel()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body (2-Column: Left Guided Form, Right Live Preview) -->
+      <div class="modal-body p-6 overflow-y-auto flex-1 bg-slate-50/60 dark:bg-slate-950/60">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          
+          <!-- Column 1: Guided Customization Form (lg:col-span-7) -->
+          <div class="lg:col-span-7 space-y-5">
+            <form id="bill-design-form" onsubmit="return false;" class="space-y-5">
+              
+              <!-- Section A — Business Information -->
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
+                <div class="border-b border-slate-100 dark:border-slate-800 pb-2.5 mb-3 flex items-center gap-2">
+                  <span class="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center">A</span>
+                  <h4 class="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">Business Information</h4>
+                </div>
+
+                <div class="space-y-3">
+                  <!-- 1. Bill Header / Shop Display Name -->
+                  <div>
+                    <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">1. Bill Header / Shop Display Name</label>
+                    <input type="text" id="bill-design-shop-name" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. ONAM RETAIL MART">
+                  </div>
+
+                  <!-- 2. Shop Address -->
+                  <div>
+                    <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">2. Shop Address</label>
+                    <input type="text" id="bill-design-shop-address" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. 123 Main Commercial Street, Metro City">
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- 3. Contact Number -->
+                    <div>
+                      <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">3. Contact Number</label>
+                      <input type="text" id="bill-design-contact-number" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. 9876500000">
+                    </div>
+                    <!-- 4. GSTIN Number -->
+                    <div>
+                      <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">4. GSTIN Number</label>
+                      <input type="text" id="bill-design-gstin-number" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 font-mono" placeholder="e.g. 29ABCDE1234F1Z5">
+                    </div>
+                  </div>
+
+                  <!-- 5. Show or Hide Shop Logo -->
+                  <div class="pt-1 flex items-center justify-between">
+                    <div>
+                      <label for="bill-design-show-logo" class="text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">5. Show Shop Logo / Icon</label>
+                      <p class="text-[11px] text-slate-500 dark:text-slate-400">Display store icon at top of receipt</p>
+                    </div>
+                    <input type="checkbox" id="bill-design-show-logo" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                  </div>
+
+                  <!-- 6. Bill Footer Text -->
+                  <div>
+                    <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">6. Bill Footer Text (Thank-You Message)</label>
+                    <input type="text" id="bill-design-footer-text" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. Thank you for shopping with us! Visit again.">
+                  </div>
+                </div>
+              </div>
+
+              <!-- Section B — Bill Layout -->
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
+                <div class="border-b border-slate-100 dark:border-slate-800 pb-2.5 mb-3 flex items-center gap-2">
+                  <span class="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 font-bold text-xs flex items-center justify-center">B</span>
+                  <h4 class="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">Bill Layout & Field Visibility</h4>
+                </div>
+
+                <div class="space-y-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- 7. Bill Format -->
+                    <div>
+                      <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">7. Bill Format</label>
+                      <select id="bill-design-format" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                        <option value="thermal_58">Thermal 58 mm (Condensed roll)</option>
+                        <option value="thermal_80">Thermal 80 mm (Standard POS roll)</option>
+                        <option value="a4">A4 Full Sheet (Tax Invoice)</option>
+                      </select>
+                    </div>
+
+                    <!-- 8. Layout Style -->
+                    <div>
+                      <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">8. Layout Style</label>
+                      <select id="bill-design-layout-style" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                        <option value="compact">Compact (Tighter Spacing)</option>
+                        <option value="standard">Standard (Balanced Spacing)</option>
+                        <option value="detailed">Detailed (Comprehensive Spacing)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <!-- Field Toggles Grid -->
+                  <div class="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <!-- 9. Store address & contact -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                      <input type="checkbox" id="bill-design-show-store-info" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                      <span>9. Show Store Address & Contact</span>
+                    </label>
+
+                    <!-- 10. GST breakdown -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                      <input type="checkbox" id="bill-design-show-gst-breakdown" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                      <span>10. Show GST Breakdown</span>
+                    </label>
+
+                    <!-- 11. HSN code -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                      <input type="checkbox" id="bill-design-show-hsn" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                      <span>11. Show HSN Code</span>
+                    </label>
+
+                    <!-- 12. Item description -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                      <input type="checkbox" id="bill-design-show-item-description" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                      <span>12. Show Item Description</span>
+                    </label>
+
+                    <!-- 13. Line calculation -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                      <input type="checkbox" id="bill-design-show-line-calc" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                      <span>13. Show Qty, Price & Line Total</span>
+                    </label>
+
+                    <!-- 14. Cashier & Terminal -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                      <input type="checkbox" id="bill-design-show-cashier-terminal" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                      <span>14. Show Cashier & Terminal</span>
+                    </label>
+
+                    <!-- 15. Customer Name & Mobile -->
+                    <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 sm:col-span-2">
+                      <input type="checkbox" id="bill-design-show-customer-info" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                      <span>15. Show Customer Name & Mobile Number</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Section C — Payment Details -->
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
+                <div class="border-b border-slate-100 dark:border-slate-800 pb-2.5 mb-3 flex items-center gap-2">
+                  <span class="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 font-bold text-xs flex items-center justify-center">C</span>
+                  <h4 class="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">Payment Details</h4>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <!-- 16. Payment Method -->
+                  <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <input type="checkbox" id="bill-design-show-payment-method" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                    <span>16. Show Payment Method</span>
+                  </label>
+
+                  <!-- 17. Amount Received -->
+                  <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <input type="checkbox" id="bill-design-show-amount-received" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                    <span>17. Show Amount Received</span>
+                  </label>
+
+                  <!-- 18. Outstanding Balance -->
+                  <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <input type="checkbox" id="bill-design-show-balance-due" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                    <span>18. Show Outstanding Balance (Partial Bills)</span>
+                  </label>
+
+                  <!-- 19. Payment Status -->
+                  <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <input type="checkbox" id="bill-design-show-payment-status" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                    <span>19. Show Payment Status (PAID / PARTIAL)</span>
+                  </label>
+
+                  <!-- 20. Invoice Number & DateTime -->
+                  <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <input type="checkbox" id="bill-design-show-invoice-datetime" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                    <span>20. Show Invoice Number & Date/Time</span>
+                  </label>
+
+                  <!-- 21. Wallet Deduction -->
+                  <label class="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <input type="checkbox" id="bill-design-show-wallet-deduction" class="w-4 h-4 text-blue-600 rounded border-slate-300">
+                    <span>21. Show Wallet Deduction</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Section D — Appearance -->
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
+                <div class="border-b border-slate-100 dark:border-slate-800 pb-2.5 mb-3 flex items-center gap-2">
+                  <span class="w-5 h-5 rounded-full bg-purple-100 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400 font-bold text-xs flex items-center justify-center">D</span>
+                  <h4 class="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">Typography & Appearance</h4>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+                  <!-- 22. Font Size -->
+                  <div>
+                    <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">22. Font Size</label>
+                    <select id="bill-design-font-size" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                      <option value="small">Small</option>
+                      <option value="medium">Medium (Standard)</option>
+                      <option value="large">Large</option>
+                    </select>
+                  </div>
+
+                  <!-- 23. Text Alignment -->
+                  <div>
+                    <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">23. Text Alignment</label>
+                    <select id="bill-design-text-alignment" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                      <option value="left">Left Aligned</option>
+                      <option value="center">Centered</option>
+                      <option value="mixed">Mixed (Recommended)</option>
+                    </select>
+                  </div>
+
+                  <!-- 24. Header Style -->
+                  <div>
+                    <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">24. Header Style</label>
+                    <select id="bill-design-header-style" class="form-input text-xs w-full text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                      <option value="simple">Simple</option>
+                      <option value="bold">Bold</option>
+                      <option value="centered">Centered Prominent</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- 25. Show Logo & Decorative Separator Lines -->
+                <div class="pt-2 flex items-center justify-between border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <label for="bill-design-show-decorations" class="text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">25. Decorative Separator Lines</label>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">Render dashed borders separating sections and line items</p>
+                  </div>
+                  <input type="checkbox" id="bill-design-show-decorations" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                </div>
+              </div>
+
+            </form>
+          </div>
+
+          <!-- Column 2: Live Bill Preview (lg:col-span-5) -->
+          <div class="lg:col-span-5 sticky top-0">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 flex flex-col gap-3">
+              <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center gap-2">
+                  <span class="inline-flex w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <h4 class="font-bold text-xs uppercase tracking-wider text-slate-800 dark:text-white">Live Bill Preview</h4>
+                </div>
+                <!-- Format Quick-Toggles -->
+                <div class="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 border border-slate-200 dark:border-slate-700">
+                  <button type="button" id="btn-preview-fmt-thermal_58" class="px-2 py-0.5 text-[11px] font-semibold rounded text-slate-600 dark:text-slate-300">58mm</button>
+                  <button type="button" id="btn-preview-fmt-thermal_80" class="px-2 py-0.5 text-[11px] font-bold rounded bg-blue-600 text-white">80mm</button>
+                  <button type="button" id="btn-preview-fmt-a4" class="px-2 py-0.5 text-[11px] font-semibold rounded text-slate-600 dark:text-slate-300">A4</button>
+                </div>
+              </div>
+
+              <!-- Preview Scroll Container -->
+              <div class="p-3 bg-slate-100 dark:bg-slate-950/80 rounded-lg border border-slate-200 dark:border-slate-800 max-h-[58vh] overflow-y-auto flex justify-center items-start">
+                <div id="bill-design-preview-container" class="w-full">
+                  <!-- Injected dynamically via BillDesignManager.updateLivePreview() -->
+                </div>
+              </div>
+
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 text-center flex items-center justify-center gap-1.5 pt-1">
+                <i class="fa-solid fa-circle-info text-blue-500 text-[10px]"></i>
+                <span>Preview changes update automatically as you adjust options.</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Modal Footer (The 4 action buttons: Reset, Cancel, Preview, Save) -->
+      <div class="modal-footer border-t border-slate-200 dark:border-slate-800 p-4 px-6 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900">
+        <div>
+          <button id="btn-reset-bill-design" type="button" class="btn text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 py-2 px-3.5 rounded-lg flex items-center gap-1.5 transition-all" onclick="BillDesignManager.resetToDefault()">
+            <i class="fa-solid fa-rotate-left"></i> Reset to Default
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="btn-cancel-bill-design" type="button" class="btn btn-secondary text-xs py-2 px-4 rounded-lg" onclick="BillDesignManager.cancel()">
+            Cancel
+          </button>
+          <button id="btn-preview-bill-design" type="button" class="btn btn-secondary text-xs py-2 px-4 rounded-lg flex items-center gap-1.5" onclick="BillDesignManager.updateLivePreview()">
+            <i class="fa-solid fa-eye"></i> Preview Bill
+          </button>
+          <button id="btn-save-bill-design" type="button" class="btn btn-primary text-xs font-bold py-2 px-5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm flex items-center gap-1.5" onclick="BillDesignManager.saveDesign()">
+            <i class="fa-solid fa-floppy-disk"></i> Save Design
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1368,6 +1960,310 @@
     </div>
   </div>
 
+  <!-- Modal 7: Customer Purchase History Modal -->
+  <div id="customer-history-modal" class="modal-backdrop">
+    <div class="modal-card max-w-6xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      
+      <!-- Modal Header -->
+      <div class="modal-header border-b border-slate-200 dark:border-slate-800 flex items-center justify-between p-4 bg-slate-50/70 dark:bg-slate-800/70">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg font-bold">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 id="history-modal-customer-name" class="font-extrabold text-slate-800 dark:text-white text-lg">Customer Name</h3>
+              <span id="history-modal-customer-id" class="badge-offline bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-mono font-bold">ID: #0</span>
+            </div>
+            <div class="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <span><i class="fa-solid fa-phone mr-1 text-blue-500"></i><span id="history-modal-customer-mobile" class="font-mono">--</span></span>
+              <span>•</span>
+              <span><i class="fa-solid fa-calendar mr-1 text-slate-400"></i>Registered: <span id="history-modal-customer-joined">--</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button class="btn btn-secondary text-xs py-1.5 px-3 rounded-lg flex items-center gap-1.5" onclick="Customers.refreshCurrentHistory()" title="Refresh History Data">
+            <i class="fa-solid fa-arrows-rotate text-blue-500"></i> Refresh
+          </button>
+          <button class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 text-xl leading-none" onclick="Customers.closePurchaseHistoryModal()">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal Body (Scrollable) -->
+      <div class="modal-body p-5 flex flex-col gap-5 overflow-y-auto max-h-[calc(90vh-130px)]">
+
+        <!-- 6 Summary KPI Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <!-- Total Bills -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 shadow-sm">
+            <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center justify-between">
+              <span>Total Bills</span>
+              <i class="fa-solid fa-receipt text-slate-400"></i>
+            </div>
+            <div id="hist-stat-bills" class="text-xl font-extrabold text-slate-800 dark:text-white mt-1 font-mono">0</div>
+          </div>
+
+          <!-- Total Purchase Value -->
+          <div class="bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 rounded-xl p-3 shadow-sm">
+            <div class="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center justify-between">
+              <span>Purchase Value</span>
+              <i class="fa-solid fa-bag-shopping text-blue-500"></i>
+            </div>
+            <div id="hist-stat-value" class="text-xl font-extrabold text-blue-600 dark:text-blue-400 mt-1 font-mono">₹0.00</div>
+          </div>
+
+          <!-- Total Amount Paid -->
+          <div class="bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 rounded-xl p-3 shadow-sm">
+            <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center justify-between">
+              <span>Amount Paid</span>
+              <i class="fa-solid fa-circle-check text-emerald-500"></i>
+            </div>
+            <div id="hist-stat-paid" class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">₹0.00</div>
+          </div>
+
+          <!-- Total Outstanding Balance -->
+          <div class="bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/60 rounded-xl p-3 shadow-sm">
+            <div class="text-[11px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider flex items-center justify-between">
+              <span>Outstanding Due</span>
+              <i class="fa-solid fa-hand-holding-dollar text-rose-500"></i>
+            </div>
+            <div id="hist-stat-due" class="text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-1 font-mono">₹0.00</div>
+          </div>
+
+          <!-- Pending Bills Count -->
+          <div class="bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 rounded-xl p-3 shadow-sm">
+            <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center justify-between">
+              <span>Pending Bills</span>
+              <i class="fa-solid fa-hourglass-half text-amber-500"></i>
+            </div>
+            <div id="hist-stat-pending-bills" class="text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-1 font-mono">0</div>
+          </div>
+
+          <!-- Last Purchase Date -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 shadow-sm">
+            <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center justify-between">
+              <span>Last Purchase</span>
+              <i class="fa-solid fa-calendar-day text-slate-400"></i>
+            </div>
+            <div id="hist-stat-last-date" class="text-xs font-bold text-slate-700 dark:text-slate-300 mt-2 truncate">Never</div>
+          </div>
+        </div>
+
+        <!-- Filter Controls Toolbar -->
+        <div class="bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <!-- Left: Search & Filters -->
+          <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
+            <!-- Search by Invoice Number -->
+            <div class="relative w-56">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input type="text" id="hist-filter-search" class="form-input pl-8 py-1.5 text-xs w-full bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700" placeholder="Search Invoice No...">
+            </div>
+
+            <!-- Status Filter -->
+            <div class="flex items-center gap-1 bg-white dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-700 rounded-lg text-xs">
+              <button type="button" class="hist-status-btn px-2.5 py-1 rounded font-semibold text-xs transition active-filter bg-blue-600 text-white" data-status="ALL">All</button>
+              <button type="button" class="hist-status-btn px-2.5 py-1 rounded font-semibold text-xs transition text-slate-600 dark:text-slate-300 hover:text-blue-600" data-status="PAID">Paid</button>
+              <button type="button" class="hist-status-btn px-2.5 py-1 rounded font-semibold text-xs transition text-slate-600 dark:text-slate-300 hover:text-amber-600" data-status="PARTIAL">Partial</button>
+              <button type="button" class="hist-status-btn px-2.5 py-1 rounded font-semibold text-xs transition text-slate-600 dark:text-slate-300 hover:text-rose-600" data-status="UNPAID">Unpaid</button>
+            </div>
+
+            <!-- Date Range Filter -->
+            <div class="relative">
+              <select id="hist-filter-daterange" class="form-input py-1.5 px-3 text-xs bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 rounded-lg font-medium">
+                <option value="all">All Time</option>
+                <option value="today">Today</option>
+                <option value="7days">Last 7 Days</option>
+                <option value="30days">Last 30 Days</option>
+                <option value="custom">Custom Range</option>
+              </select>
+            </div>
+
+            <!-- Custom Date Inputs (hidden by default) -->
+            <div id="hist-custom-date-container" class="hidden flex items-center gap-1.5">
+              <input type="date" id="hist-start-date" class="form-input py-1 px-2 text-xs bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 rounded-lg">
+              <span class="text-xs text-slate-400">to</span>
+              <input type="date" id="hist-end-date" class="form-input py-1 px-2 text-xs bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 rounded-lg">
+              <button type="button" id="hist-apply-custom-date" class="btn btn-secondary text-xs py-1 px-2.5 rounded-lg">Apply</button>
+            </div>
+          </div>
+
+          <!-- Right: Clear Filters -->
+          <div class="flex items-center gap-2">
+            <button id="hist-reset-filters-btn" class="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline font-medium" onclick="Customers.resetHistoryFilters()">
+              Clear Filters
+            </button>
+          </div>
+        </div>
+
+        <!-- Invoices Table Container -->
+        <div class="border border-slate-200 dark:border-slate-700/80 rounded-xl overflow-hidden shadow-sm bg-white dark:bg-slate-900">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase text-[11px] font-bold border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th class="p-3">Invoice Number</th>
+                  <th class="p-3">Purchase Date</th>
+                  <th class="p-3">Items</th>
+                  <th class="p-3">Subtotal</th>
+                  <th class="p-3">GST</th>
+                  <th class="p-3">Discount</th>
+                  <th class="p-3">Bill Total</th>
+                  <th class="p-3">Amount Paid</th>
+                  <th class="p-3">Balance Due</th>
+                  <th class="p-3">Status</th>
+                  <th class="p-3 text-center" style="min-width: 230px;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="history-table-tbody" class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-200">
+                <!-- Injected dynamically via customers.js -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Table Footer / Pagination -->
+          <div id="history-pagination-container" class="p-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/40 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <div id="history-page-info">Showing 0 of 0 invoices</div>
+            <div class="flex items-center gap-2">
+              <button id="hist-prev-page-btn" class="btn btn-secondary py-1 px-3 text-xs rounded-lg disabled:opacity-40" onclick="Customers.prevHistoryPage()">
+                <i class="fa-solid fa-chevron-left mr-1"></i> Previous
+              </button>
+              <span id="hist-page-number" class="font-bold text-slate-700 dark:text-slate-200 px-1">Page 1 of 1</span>
+              <button id="hist-next-page-btn" class="btn btn-secondary py-1 px-3 text-xs rounded-lg disabled:opacity-40" onclick="Customers.nextHistoryPage()">
+                Next <i class="fa-solid fa-chevron-right ml-1"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Detail Sub-panel: Inline Invoice Items / Products View -->
+        <div id="history-invoice-detail-view" class="hidden bg-slate-50 dark:bg-slate-800/80 border border-blue-200 dark:border-blue-900 rounded-xl p-4 shadow-md transition-all">
+          <div class="flex items-center justify-between mb-3 border-b border-slate-200 dark:border-slate-700 pb-2">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-file-invoice text-blue-600 text-base"></i>
+              <h4 id="detail-invoice-title" class="font-bold text-slate-800 dark:text-white text-sm">Invoice Details: INV-...</h4>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="detail-print-btn" class="btn btn-primary text-xs py-1 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg flex items-center gap-1.5 shadow-sm">
+                <i class="fa-solid fa-print"></i> Print Invoice
+              </button>
+              <button class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1" onclick="Customers.closeInvoiceDetailView()">
+                <i class="fa-solid fa-xmark text-base"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Product Items List -->
+          <div id="detail-items-container" class="overflow-x-auto">
+            <!-- Injected table of purchased products -->
+          </div>
+
+          <!-- Financial Breakdown Summary -->
+          <div id="detail-summary-container" class="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 flex flex-wrap justify-between items-center text-xs">
+            <!-- Injected subtotal, GST, total, payments, balance -->
+          </div>
+        </div>
+
+        <!-- Detail Sub-panel: Inline Payment History Log -->
+        <div id="history-payments-detail-view" class="hidden bg-slate-50 dark:bg-slate-800/80 border border-emerald-200 dark:border-emerald-900 rounded-xl p-4 shadow-md transition-all">
+          <div class="flex items-center justify-between mb-3 border-b border-slate-200 dark:border-slate-700 pb-2">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-money-bill-transfer text-emerald-600 text-base"></i>
+              <h4 id="payments-detail-title" class="font-bold text-slate-800 dark:text-white text-sm">Payment History: INV-...</h4>
+            </div>
+            <button class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1" onclick="Customers.closePaymentsDetailView()">
+              <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+          </div>
+
+          <!-- Payment Records Table -->
+          <div id="payments-records-container" class="overflow-x-auto">
+            <!-- Injected payment records -->
+          </div>
+
+          <!-- Reconciliation Summary -->
+          <div id="payments-reconciliation-container" class="mt-3 pt-3 border-t border-slate-200 dark:border-slate-700 text-xs">
+            <!-- Injected reconciliation and status info -->
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="modal-footer border-t border-slate-200 dark:border-slate-800 p-3 bg-slate-50/70 dark:bg-slate-800/70 flex justify-end">
+        <button class="btn btn-secondary text-xs py-1.5 px-4 rounded-lg font-semibold" onclick="Customers.closePurchaseHistoryModal()">
+          Close
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- STAFF TERMINAL AUTHENTICATION MODAL -->
+  <div id="staff-login-modal" class="modal-backdrop hidden" style="z-index: 100000;">
+    <div class="modal-card max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-2xl overflow-hidden">
+      <!-- Modal Header -->
+      <div class="bg-gradient-to-r from-blue-600 to-indigo-700 p-6 text-white text-center relative">
+        <div class="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center mx-auto mb-2.5 shadow-inner border border-white/20">
+          <i class="fa-solid fa-id-badge text-2xl text-white"></i>
+        </div>
+        <h3 class="text-xl font-black tracking-tight">Staff Terminal Authentication</h3>
+        <p id="staff-modal-subtitle" class="text-blue-100 text-xs mt-1">Select staff role or enter your authorization PIN</p>
+      </div>
+
+      <div class="p-6 flex flex-col gap-4">
+        <!-- Error Notice -->
+        <div id="staff-login-error" class="hidden p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs font-semibold flex items-center gap-2">
+          <i class="fa-solid fa-circle-exclamation text-sm flex-shrink-0"></i>
+          <span id="staff-login-error-text">Invalid staff PIN. Please try again.</span>
+        </div>
+
+        <!-- Quick Role Selector Buttons -->
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Quick Switch Role</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" class="btn border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950 hover:border-blue-300 dark:hover:border-blue-700 text-slate-700 dark:text-slate-200 p-2.5 rounded-xl flex flex-col items-center gap-1 transition" onclick="StaffAuthModal.quickLogin('1234')">
+              <i class="fa-solid fa-user-shield text-blue-600 text-sm"></i>
+              <span class="text-xs font-bold">Admin</span>
+              <span class="text-[10px] text-slate-400 font-mono">PIN: 1234</span>
+            </button>
+            <button type="button" class="btn border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950 hover:border-indigo-300 dark:hover:border-indigo-700 text-slate-700 dark:text-slate-200 p-2.5 rounded-xl flex flex-col items-center gap-1 transition" onclick="StaffAuthModal.quickLogin('5678')">
+              <i class="fa-solid fa-user-tie text-indigo-600 text-sm"></i>
+              <span class="text-xs font-bold">Manager</span>
+              <span class="text-[10px] text-slate-400 font-mono">PIN: 5678</span>
+            </button>
+            <button type="button" class="btn border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950 hover:border-emerald-300 dark:hover:border-emerald-700 text-slate-700 dark:text-slate-200 p-2.5 rounded-xl flex flex-col items-center gap-1 transition" onclick="StaffAuthModal.quickLogin('0000')">
+              <i class="fa-solid fa-cash-register text-emerald-600 text-sm"></i>
+              <span class="text-xs font-bold">Cashier</span>
+              <span class="text-[10px] text-slate-400 font-mono">PIN: 0000</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Custom PIN Input -->
+        <form id="staff-login-form" onsubmit="event.preventDefault(); StaffAuthModal.submit();" class="space-y-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Or Enter Custom PIN / Password</label>
+            <div class="relative">
+              <i class="fa-solid fa-key absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+              <input type="password" id="staff-pin-input" class="form-input w-full pl-9 pr-3 py-2.5 font-mono text-center text-lg tracking-widest font-bold bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 rounded-xl" placeholder="••••" maxlength="32" autofocus>
+            </div>
+          </div>
+
+          <div class="flex gap-2 pt-1">
+            <button type="button" id="staff-modal-cancel-btn" class="btn btn-secondary flex-1 py-2 text-xs font-semibold rounded-xl" onclick="StaffAuthModal.close()">Cancel</button>
+            <button type="submit" id="staff-modal-submit-btn" class="btn btn-primary flex-1 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-md transition">
+              <i class="fa-solid fa-unlock mr-1.5"></i> Unlock Terminal
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden container for window.print() -->
   <div id="printable-receipt" style="display: none;"></div>
 
@@ -1425,6 +2321,7 @@
   <script src="js/api.js"></script>
   <script src="js/barcode.js"></script>
   <script src="js/receipt.js"></script>
+  <script src="js/billDesign.js"></script>
   <script src="js/offlineQueue.js"></script>
   <script src="js/offlineSync.js"></script>
   <script src="js/pos.js"></script>
@@ -1434,6 +2331,9 @@
   <script src="js/reports.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/updates.js"></script>
+  <script src="js/setup.js"></script>
+  <script src="js/staffAuth.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

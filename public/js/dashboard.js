@@ -4,23 +4,46 @@
 
 const Dashboard = {
   init() {
-    this.loadStats();
+    const staff = API.getCurrentStaff();
+    if (staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER')) {
+      if (window.App && window.App.currentTab === 'dashboard') {
+        this.loadStats();
+      }
+    }
   },
 
   async loadStats() {
+    const staff = API.getCurrentStaff();
+    if (!staff || (staff.role !== 'ADMIN' && staff.role !== 'STORE_MANAGER')) {
+      return;
+    }
     try {
       const data = await API.getDashboardStats();
       if (!data) return;
 
+      const today = data.today || {};
+      const users = data.users || {};
+
+      const todaySales = today.total_sales !== undefined ? today.total_sales : (today.today_sales || 0);
+      const todayProfit = today.total_profit !== undefined ? today.total_profit : (today.today_profit || 0);
+      const todayPool = today.mlm_pool_35 !== undefined ? today.mlm_pool_35 : (today.today_dividend_pool || 0);
+      const todayOrders = today.total_orders || 0;
+
       // Update Today's Metrics
-      document.getElementById('dash-today-sales').textContent = API.formatINR(data.today.total_sales);
-      document.getElementById('dash-today-profit').textContent = API.formatINR(data.today.total_profit);
-      document.getElementById('dash-today-pool').textContent = API.formatINR(data.today.mlm_pool_35);
-      document.getElementById('dash-today-orders').textContent = `${data.today.total_orders} Orders`;
+      const salesEl = document.getElementById('dash-today-sales');
+      if (salesEl) salesEl.textContent = API.formatINR(todaySales);
+      const profitEl = document.getElementById('dash-today-profit');
+      if (profitEl) profitEl.textContent = API.formatINR(todayProfit);
+      const poolEl = document.getElementById('dash-today-pool');
+      if (poolEl) poolEl.textContent = API.formatINR(todayPool);
+      const ordersEl = document.getElementById('dash-today-orders');
+      if (ordersEl) ordersEl.textContent = `${todayOrders} Orders`;
 
       // Customer stats
-      document.getElementById('dash-customer-count').textContent = data.users.customer_count;
-      document.getElementById('dash-wallet-liability').textContent = API.formatINR(data.users.total_wallet_liability);
+      const custCountEl = document.getElementById('dash-customer-count');
+      if (custCountEl) custCountEl.textContent = users.customer_count || 0;
+      const liabilityEl = document.getElementById('dash-wallet-liability');
+      if (liabilityEl) liabilityEl.textContent = API.formatINR(users.total_wallet_liability || 0);
 
       // Low stock items
       const lowStockTbody = document.getElementById('dash-low-stock-tbody');

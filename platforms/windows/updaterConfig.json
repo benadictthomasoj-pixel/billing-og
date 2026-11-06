@@ -1,0 +1,15 @@
+{
+  "platform": "win32",
+  "defaultSource": "windows_specific",
+  "allowedSources": [
+    "general",
+    "windows_specific"
+  ],
+  "channel": "stable",
+  "packageFormats": [
+    ".exe",
+    ".zip"
+  ],
+  "expectedArch": "x64",
+  "releasesRepository": "https://github.com/benadictthomasoj-pixel/ONAM-updates-for-Windows"
+}

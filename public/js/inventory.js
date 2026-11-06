@@ -10,7 +10,9 @@ const Inventory = {
 
   init() {
     this.bindEvents();
-    this.loadProducts();
+    if (API.getStaffToken()) {
+      this.loadProducts();
+    }
   },
 
   bindEvents() {
@@ -61,6 +63,9 @@ const Inventory = {
   },
 
   async loadProducts() {
+    if (!API.getStaffToken()) {
+      return;
+    }
     try {
       const res = await API.getProducts();
       const rawList = Array.isArray(res) ? res : (res.products || []);
@@ -69,7 +74,27 @@ const Inventory = {
       this.products = rawList.filter(p => !pendingIds.includes(Number(p.id)));
       this.renderTable(this.products);
     } catch (err) {
-      POS.showToast('Failed to load inventory', 'error');
+      if (err.status === 401) {
+        if (window.StaffAuthModal) {
+          StaffAuthModal.open('Session expired. Please log in.');
+        }
+      } else {
+        const isDbErr = err.data && (err.data.code === 'DATABASE_UNCONFIGURED' || err.data.code === 'DATABASE_UNAVAILABLE');
+        const msg = isDbErr ? 'Database offline or configuration missing' : 'Failed to load inventory';
+        POS.showToast(msg, 'error');
+        const tbody = document.getElementById('inv-table-tbody');
+        if (tbody) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="9" style="text-align: center; padding: 40px; color: #ef4444;">
+                <i class="fa-solid fa-triangle-exclamation" style="font-size: 24px; margin-bottom: 8px; display: block;"></i>
+                ${isDbErr ? 'Database Offline or Not Configured' : 'Failed to load inventory'}<br/>
+                <span style="font-size: 12px; color: #94a3b8;">${err.message || 'Please check database credentials or network connectivity.'}</span>
+              </td>
+            </tr>
+          `;
+        }
+      }
     }
   },
 
@@ -394,22 +419,11 @@ const Inventory = {
     }
 
     try {
-      // Conditional check: if an editProductId exists, MUST use method: 'PUT' targeting /api/v1/products/${editProductId}
       const editProductId = this.editProductId || this.selectedProductId;
-      const targetUrl = editProductId ? `/api/v1/products/${editProductId}` : '/api/v1/products';
-      const targetMethod = editProductId ? 'PUT' : 'POST';
-
-      const res = await fetch(targetUrl, {
-        method: targetMethod,
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(payload)
-      });
-
-      const data = await res.json();
-      if (!res.ok || data.success === false) {
-        throw new Error(data.error || data.message || `Request failed with status ${res.status}`);
+      if (editProductId) {
+        await API.updateProduct(editProductId, payload);
+      } else {
+        await API.createProduct(payload);
       }
 
       POS.showToast(editProductId ? 'Product updated successfully!' : 'Product created successfully!', 'success');
@@ -417,11 +431,19 @@ const Inventory = {
       this.loadProducts();
 
       // Refresh Dashboard in background
-      if (window.App) {
+      if (window.App && typeof window.App.refreshAllData === 'function') {
         window.App.refreshAllData();
       }
     } catch (err) {
-      POS.showToast(err.message || 'Failed to save product', 'error');
+      console.error('Error saving product:', err);
+      let errMsg = err.message || 'Failed to save product';
+      if (err.status === 403) {
+        errMsg = 'Access Denied: Product creation/editing requires Store Manager or Admin privileges.';
+      } else if (err.status === 401) {
+        errMsg = 'Authentication required. Please unlock the terminal as Manager or Admin.';
+        if (window.StaffAuthModal) window.StaffAuthModal.open('Re-authentication required (Manager or Admin)');
+      }
+      POS.showToast(errMsg, 'error');
     } finally {
       if (saveBtn) {
         saveBtn.disabled = false;

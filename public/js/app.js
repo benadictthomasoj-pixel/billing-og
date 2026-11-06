@@ -5,9 +5,14 @@
 window.App = {
   currentTab: 'pos',
 
-  init() {
+  async init() {
     this.bindNavigation();
     this.startLiveClock();
+
+    // 1. Initialize Staff Session first
+    if (window.StaffAuthModal) {
+      await StaffAuthModal.init();
+    }
 
     // Initialize Barcode Scanner Wedge listener
     BarcodeScanner.init((scannedCode) => {
@@ -25,12 +30,19 @@ window.App = {
     if (window.SettingsManager) {
       SettingsManager.init();
     }
+    if (window.BillDesignManager) {
+      BillDesignManager.init();
+    }
     if (window.OfflineSync) {
       OfflineSync.init();
     }
 
     // Default to POS Billing screen
     this.switchTab('pos');
+  },
+
+  refreshCurrentView() {
+    this.switchTab(this.currentTab);
   },
 
   bindNavigation() {

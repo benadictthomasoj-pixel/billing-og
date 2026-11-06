@@ -18,16 +18,107 @@ const API = {
     return isNaN(num) ? 0 : Math.round(num * 100);
   },
 
+  // Staff session token management
+  getStaffToken() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        return localStorage.getItem('staff_token') || sessionStorage.getItem('staff_token') || null;
+      }
+    } catch (e) {}
+    return null;
+  },
+
+  setStaffToken(token) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('staff_token', token);
+      }
+    } catch (e) {}
+  },
+
+  clearStaffToken() {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem('staff_token');
+      if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('staff_token');
+      if (typeof localStorage !== 'undefined') localStorage.removeItem('staff_user');
+    } catch (e) {}
+  },
+
+  getCurrentStaff() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const u = localStorage.getItem('staff_user');
+        return u ? JSON.parse(u) : null;
+      }
+    } catch (e) {}
+    return null;
+  },
+
+  async loginStaff(username, pin, role) {
+    const res = await this.request('/api/auth/staff-login', {
+      method: 'POST',
+      body: JSON.stringify({ username, pin, role })
+    });
+    if (res && res.token) {
+      this.setStaffToken(res.token);
+      if (res.staff) {
+        try {
+          localStorage.setItem('staff_user', JSON.stringify(res.staff));
+        } catch (e) {}
+      }
+    }
+    return res;
+  },
+
+  async verifyStaffSession() {
+    const token = this.getStaffToken();
+    if (!token) return null;
+    try {
+      const res = await this.request('/api/auth/session', { timeout: 3000 });
+      if (res && res.success && res.staff) {
+        try {
+          localStorage.setItem('staff_user', JSON.stringify(res.staff));
+        } catch (e) {}
+        return res.staff;
+      }
+    } catch (e) {
+      this.clearStaffToken();
+    }
+    return null;
+  },
+
+  async initStaffSession() {
+    // 1. Check existing stored token
+    let staff = await this.verifyStaffSession();
+    if (staff) return staff;
+
+    // 2. Desktop POS Terminal Auto-Session Bootstrap:
+    // If running on local terminal and no credentials exist, bootstrap terminal session with default Admin PIN (1234)
+    try {
+      const res = await this.loginStaff('admin', '1234', 'ADMIN');
+      if (res && res.token && res.staff) {
+        return res.staff;
+      }
+    } catch (e) {
+      // In production or when custom staff credentials are set, default PIN will fail closed
+    }
+    return null;
+  },
+
   // Base fetch wrapper
   async request(endpoint, options = {}) {
     const timeoutMs = options.timeout || 8000;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+    const token = this.getStaffToken();
+    const authHeader = token ? { 'Authorization': `Bearer ${token}` } : {};
+
     try {
       const res = await fetch(endpoint, {
         headers: {
           'Content-Type': 'application/json',
+          ...authHeader,
           ...(options.headers || {})
         },
         signal: options.signal || controller.signal,
@@ -36,7 +127,16 @@ const API = {
       clearTimeout(timer);
       const data = await res.json();
       if (!res.ok || data.success === false) {
-        throw new Error(data.error || data.message || `Request failed with status ${res.status}`);
+        if (res.status === 401 && endpoint !== '/api/auth/staff-login') {
+          this.clearStaffToken();
+          if (window.StaffAuthModal && typeof window.StaffAuthModal.open === 'function') {
+            window.StaffAuthModal.open('Authentication required. Please enter your staff PIN.');
+          }
+        }
+        const error = new Error(data.error || data.message || `Request failed with status ${res.status}`);
+        error.status = res.status;
+        error.data = data;
+        throw error;
       }
       return data;
     } catch (err) {
@@ -102,6 +202,10 @@ const API = {
     return this.request(`/api/customers/mobile/${encodeURIComponent(mobile)}`);
   },
 
+  getCustomerById(id) {
+    return this.request(`/api/customers/${id}`);
+  },
+
   createCustomer(customer) {
     return this.request('/api/customers', {
       method: 'POST',
@@ -121,14 +225,40 @@ const API = {
     return this.request(`/api/customers/${customerId}/unpaid-invoices`);
   },
 
-  payCustomerDues(customerId, amountReceived, paymentNote = '') {
+  payCustomerDues(customerId, amountReceived, paymentNote = '', clientTxnId = '') {
     return this.request(`/api/customers/${customerId}/pay-dues`, {
       method: 'POST',
       body: JSON.stringify({
         amount_received: amountReceived,
-        payment_note: paymentNote
+        payment_note: paymentNote,
+        client_txn_id: clientTxnId
       })
     });
+  },
+
+  getCustomerHistorySummary(customerId) {
+    return this.request(`/api/customers/${customerId}/history/summary`);
+  },
+
+  getCustomerHistory(customerId, params = {}) {
+    const q = new URLSearchParams();
+    if (params.page) q.set('page', params.page);
+    if (params.limit) q.set('limit', params.limit);
+    if (params.search) q.set('search', params.search);
+    if (params.status) q.set('status', params.status);
+    if (params.dateRange) q.set('dateRange', params.dateRange);
+    if (params.startDate) q.set('startDate', params.startDate);
+    if (params.endDate) q.set('endDate', params.endDate);
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return this.request(`/api/customers/${customerId}/history${qs}`);
+  },
+
+  getCustomerHistoryInvoice(customerId, invoiceId) {
+    return this.request(`/api/customers/${customerId}/history/${invoiceId}`);
+  },
+
+  getCustomerHistoryPayments(customerId, invoiceId) {
+    return this.request(`/api/customers/${customerId}/history/${invoiceId}/payments`);
   },
 
   // Billing

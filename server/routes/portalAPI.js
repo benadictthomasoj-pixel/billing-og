@@ -1,47 +1,102 @@
 const express = require('express');
 const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const db = require('../db');
 const { getSponsorLineage, COMMISSION_RULES } = require('../commissionEngine');
 
-const PORTAL_SECRET = process.env.PORTAL_SECRET || 'retail-pos-portal-jwt-secret-key-2026';
+const WEAK_PORTAL_SECRETS = new Set([
+  'retail-pos-portal-jwt-secret-key-2026',
+  'retail-pos-auth-secret-key-2026',
+  'secret',
+  'password',
+  '123456',
+  'change-me'
+]);
+
+function resolvePortalSecret() {
+  const isProd = process.env.NODE_ENV === 'production';
+  const configured = process.env.PORTAL_SECRET || process.env.CUSTOMER_PORTAL_SECRET;
+
+  if (isProd) {
+    if (!configured || configured.length < 32 || WEAK_PORTAL_SECRETS.has(configured)) {
+      throw new Error(
+        '[SECURITY FATAL] Insecure or missing PORTAL_SECRET in production environment. ' +
+        'A dedicated, cryptographically random secret of at least 32 bytes must be configured.'
+      );
+    }
+    return configured;
+  }
+
+  if (configured && configured.length >= 16 && !WEAK_PORTAL_SECRETS.has(configured)) {
+    return configured;
+  }
+
+  return 'retail-pos-dev-only-portal-secret-do-not-use-in-production-2026';
+}
+
+const PORTAL_SECRET = resolvePortalSecret();
 
 // Helper: Convert integer paise to decimal rupees number
 function paiseToRupees(paise) {
   return Number(((paise || 0) / 100).toFixed(2));
 }
 
-// Generate simple HMAC token
+// Generate secure HMAC token for customer portal
 function createToken(userId, mobile) {
-  const payload = JSON.stringify({ userId, mobile, iat: Date.now() });
+  const now = Date.now();
+  const payload = JSON.stringify({
+    userId,
+    mobile,
+    role: 'CUSTOMER',
+    type: 'customer',
+    iat: now,
+    exp: now + (7 * 24 * 60 * 60 * 1000) // 7-day expiration
+  });
   const b64Payload = Buffer.from(payload).toString('base64url');
   const signature = crypto.createHmac('sha256', PORTAL_SECRET).update(b64Payload).digest('base64url');
   return `${b64Payload}.${signature}`;
 }
 
-// Verify token middleware
+// Verify customer portal token middleware
 async function authenticatePortalUser(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.startsWith('Bearer ') 
-    ? authHeader.split(' ')[1] 
-    : req.query.token;
+    ? authHeader.slice(7).trim() 
+    : (req.headers['x-portal-token'] ? String(req.headers['x-portal-token']).trim() : null);
 
   if (!token) {
     return res.status(401).json({ success: false, message: 'Authentication required. Please login with your mobile number.' });
   }
 
   try {
-    const [b64Payload, signature] = token.split('.');
+    const parts = token.split('.');
+    if (parts.length !== 2) {
+      return res.status(401).json({ success: false, message: 'Invalid session token format.' });
+    }
+
+    const [b64Payload, signature] = parts;
     if (!b64Payload || !signature) {
       return res.status(401).json({ success: false, message: 'Invalid session token format.' });
     }
 
     const expectedSig = crypto.createHmac('sha256', PORTAL_SECRET).update(b64Payload).digest('base64url');
-    if (signature !== expectedSig) {
+
+    // Constant-time signature verification using SHA-256 digests
+    const sigHash = crypto.createHash('sha256').update(signature).digest();
+    const expectedHash = crypto.createHash('sha256').update(expectedSig).digest();
+    if (!crypto.timingSafeEqual(sigHash, expectedHash)) {
       return res.status(401).json({ success: false, message: 'Session expired or invalid signature.' });
     }
 
     const payload = JSON.parse(Buffer.from(b64Payload, 'base64url').toString('utf-8'));
+    const now = Date.now();
+
+    // Check expiration if present
+    if (payload.exp && now > payload.exp) {
+      return res.status(401).json({ success: false, message: 'Customer session token has expired. Please re-login.' });
+    }
+
     const result = await db.query('SELECT id, name, mobile, sponsor_id, wallet_balance, created_at FROM users WHERE id = $1', [payload.userId]);
     const user = result.rows[0];
 
@@ -49,7 +104,11 @@ async function authenticatePortalUser(req, res, next) {
       return res.status(401).json({ success: false, message: 'Customer record no longer exists.' });
     }
 
-    req.user = user;
+    req.user = {
+      ...user,
+      role: 'CUSTOMER',
+      type: 'customer'
+    };
     next();
   } catch (err) {
     return res.status(401).json({ success: false, message: 'Invalid authentication token.' });
@@ -57,78 +116,7 @@ async function authenticatePortalUser(req, res, next) {
 }
 
 // ============================================================================
-// 1. AUTH: POST /api/v1/portal/login (Mobile + Mock OTP '1234')
-// ============================================================================
-router.post('/login', async (req, res) => {
-  try {
-    const { mobile, otp, name } = req.body;
-
-    if (!mobile || !mobile.trim()) {
-      return res.status(400).json({ success: false, message: 'Mobile number is required.' });
-    }
-
-    const cleanMobile = mobile.trim();
-
-    // Verify OTP (Mock OTP is '1234')
-    if (otp !== '1234') {
-      return res.status(400).json({ success: false, message: 'Invalid OTP. For test portal, enter 1234.' });
-    }
-
-    const result = await db.query(`
-      SELECT 
-        u.id, u.name, u.mobile, u.sponsor_id, 
-        s.name AS sponsor_name, s.mobile AS sponsor_mobile,
-        u.wallet_balance, u.created_at
-      FROM users u
-      LEFT JOIN users s ON u.sponsor_id = s.id
-      WHERE u.mobile = $1
-    `, [cleanMobile]);
-
-    let user = result.rows[0];
-
-    // If new user entering portal for the first time, auto-register them
-    if (!user) {
-      const defaultName = (name && name.trim()) || `Shopper ${cleanMobile.slice(-4)}`;
-      const insertRes = await db.query(`
-        INSERT INTO users (name, mobile, sponsor_id, wallet_balance)
-        VALUES ($1, $2, NULL, 0)
-        RETURNING id
-      `, [defaultName, cleanMobile]);
-
-      const newUserId = insertRes.rows[0].id;
-      const newUserRes = await db.query(`
-        SELECT 
-          u.id, u.name, u.mobile, u.sponsor_id, 
-          NULL AS sponsor_name, NULL AS sponsor_mobile,
-          u.wallet_balance, u.created_at
-        FROM users u WHERE u.id = $1
-      `, [newUserId]);
-      user = newUserRes.rows[0];
-    }
-
-    const token = createToken(user.id, user.mobile);
-
-    res.json({
-      success: true,
-      message: 'Login successful',
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        mobile: user.mobile,
-        sponsor_name: user.sponsor_name || 'Root / None',
-        sponsor_mobile: user.sponsor_mobile || '-',
-        wallet_balance: paiseToRupees(user.wallet_balance),
-        created_at: user.created_at
-      }
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
-// ============================================================================
-// 2. DASHBOARD: GET /api/v1/portal/me
+// 1. DASHBOARD: GET /api/v1/portal/me
 // ============================================================================
 router.get('/me', authenticatePortalUser, async (req, res) => {
   try {
@@ -523,5 +511,10 @@ router.get('/network', authenticatePortalUser, async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 });
+
+router.resolvePortalSecret = resolvePortalSecret;
+router.WEAK_PORTAL_SECRETS = WEAK_PORTAL_SECRETS;
+router.PORTAL_SECRET = PORTAL_SECRET;
+router.createToken = createToken;
 
 module.exports = router;

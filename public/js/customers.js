@@ -9,7 +9,10 @@ const Customers = {
 
   init() {
     this.bindEvents();
-    this.loadCustomers();
+    this.bindHistoryEvents();
+    if (API.getStaffToken()) {
+      this.loadCustomers();
+    }
   },
 
   bindEvents() {
@@ -143,6 +146,22 @@ const Customers = {
       this.customers = Array.from(mergedMap.values());
       this.applyFilters();
     } catch (err) {
+      const isDbErr = err.data && (err.data.code === 'DATABASE_UNCONFIGURED' || err.data.code === 'DATABASE_UNAVAILABLE');
+      if (isDbErr) {
+        POS.showToast('Database offline or configuration missing', 'error');
+        const tbody = document.getElementById('cust-table-tbody');
+        if (tbody) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="7" style="text-align: center; padding: 40px; color: #ef4444;">
+                <i class="fa-solid fa-triangle-exclamation" style="font-size: 24px; margin-bottom: 8px; display: block;"></i>
+                Database Offline or Not Configured<br/>
+                <span style="font-size: 12px; color: #94a3b8;">${err.message || 'Please check database credentials or network connectivity.'}</span>
+              </td>
+            </tr>
+          `;
+        }
+      }
       // Offline fallback: use local queue and existing memory list
       if (window.OfflineQueue) {
         try {
@@ -180,7 +199,7 @@ const Customers = {
   applyFilters() {
     let filtered = this.customers || [];
     if (this.showUnpaidOnly) {
-      filtered = filtered.filter(c => c && (c.pending_balance || 0) > 0);
+      filtered = filtered.filter(c => c && (Number(c.pending_balance) || 0) > 0);
     }
     if (this.searchQuery) {
       const q = String(this.searchQuery || '').toLowerCase();
@@ -223,7 +242,7 @@ const Customers = {
 
     tbody.innerHTML = list.map((c, idx) => {
       if (!c) return '';
-      const pendingPaise = c.pending_balance || 0;
+      const pendingPaise = Number(c.pending_balance) || 0;
       const hasDues = pendingPaise > 0;
       const safeName = (c.name || 'Customer').replace(/'/g, "\\'");
 
@@ -261,6 +280,10 @@ const Customers = {
           </td>
           <td>
             <div class="flex gap-1.5 flex-wrap">
+              <!-- Customer Purchase History Button -->
+              <button class="btn btn-secondary py-1 px-2.5 text-xs font-semibold text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-blue-50 dark:hover:bg-slate-700" onclick="Customers.openPurchaseHistoryModal(${typeof c.id === 'number' ? c.id : `'${c.id}'`})" title="View Customer Purchase History & Bills">
+                <i class="fa-solid fa-clock-rotate-left mr-1 text-blue-600 dark:text-blue-400"></i> History
+              </button>
               <!-- Permanent Khata / Ledger Button -->
               <button class="btn py-1 px-2.5 text-xs font-bold ${hasDues ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700'}" onclick="Customers.openCollectDuesModal(${typeof c.id === 'number' ? c.id : `'${c.id}'`})" title="${hasDues ? 'Collect Pending Dues' : 'View Customer Khata / Ledger'}">
                 <i class="fa-solid fa-book-open mr-1 ${hasDues ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}"></i> Khata
@@ -526,7 +549,20 @@ const Customers = {
         ? Number(res.total_pending_rupees)
         : parseFloat((totalPendingPaise / 100).toFixed(2));
 
-      const customer = this.customers.find(c => c.id === customerId) || (POS.customer?.id === customerId ? POS.customer : null);
+      if (totalPendingPaise === 0) {
+        const custInList = this.customers.find(c => Number(c.id) === Number(customerId));
+        if (custInList && Number(custInList.pending_balance || 0) !== 0) {
+          custInList.pending_balance = 0;
+          this.applyFilters();
+        }
+        if (POS.customer && Number(POS.customer.id) === Number(customerId)) {
+          POS.customer.pending_balance = 0;
+          const dueAlert = document.getElementById('pos-customer-due-alert');
+          if (dueAlert) dueAlert.classList.add('hidden');
+        }
+      }
+
+      const customer = this.customers.find(c => Number(c.id) === Number(customerId)) || (Number(POS.customer?.id) === Number(customerId) ? POS.customer : null);
 
       const modal = document.getElementById('collect-dues-modal');
       const nameEl = document.getElementById('collect-dues-customer-name');
@@ -588,7 +624,9 @@ const Customers = {
   },
 
   async submitDuesPayment() {
+    if (this.isSubmittingDues) return;
     if (!this.activeDuesCustomerId) return;
+    const customerId = this.activeDuesCustomerId;
     const amountInput = document.getElementById('collect-dues-amount-input');
     const noteInput = document.getElementById('collect-dues-note-input');
     const submitBtn = document.getElementById('collect-dues-submit-btn');
@@ -600,41 +638,826 @@ const Customers = {
       return;
     }
 
+    this.isSubmittingDues = true;
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
     }
 
+    const clientTxnId = `PAY-${customerId}-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+
     try {
       const res = await API.payCustomerDues(
-        this.activeDuesCustomerId,
+        customerId,
         amount,
-        noteInput ? noteInput.value.trim() : ''
+        noteInput ? noteInput.value.trim() : '',
+        clientTxnId
       );
 
-      POS.showToast(res.message || 'Pending payment recorded successfully!', 'success');
+      if (res && res.duplicate) {
+        POS.showToast('Payment was already processed previously (Idempotent response).', 'info');
+      }
+
+      const remainingPaise = res?.data?.remaining_pending_paise !== undefined
+        ? Number(res.data.remaining_pending_paise)
+        : 0;
+
+      // Close modal now that backend payment succeeded
       this.closeCollectDuesModal();
 
-      // Refresh customers list
-      await this.loadCustomers();
+      // Update in-memory customer in Customers list immediately
+      const targetInList = this.customers.find(c => Number(c.id) === Number(customerId));
+      if (targetInList) {
+        targetInList.pending_balance = remainingPaise;
+      }
 
-      // If active customer in POS matches, update their status
-      if (POS.customer && POS.customer.id === this.activeDuesCustomerId) {
-        const updatedCust = this.customers.find(c => c.id === this.activeDuesCustomerId);
-        if (updatedCust) {
-          POS.setCustomer(updatedCust);
+      // Update active POS customer and warning banner immediately
+      if (POS.customer && Number(POS.customer.id) === Number(customerId)) {
+        POS.customer.pending_balance = remainingPaise;
+        const dueAlert = document.getElementById('pos-customer-due-alert');
+        const dueAmountEl = document.getElementById('pos-customer-due-amount');
+
+        if (dueAlert && dueAmountEl) {
+          if (remainingPaise <= 0) {
+            dueAlert.classList.add('hidden');
+          } else {
+            dueAlert.classList.remove('hidden');
+            dueAmountEl.textContent = API.formatINR(remainingPaise);
+          }
         }
       }
 
-      if (window.App) {
-        window.App.refreshAllData();
+      if (remainingPaise <= 0) {
+        POS.showToast(res.message || '✅ All pending dues cleared for customer!', 'success');
+      } else {
+        POS.showToast(`Partial payment recorded. Remaining dues: ${API.formatINR(remainingPaise)}`, 'info');
+      }
+
+      // Update UI customer list if currently open
+      this.applyFilters();
+
+      // Non-blocking refresh of affected customer's balance from backend to guarantee authoritative consistency
+      if (typeof API !== 'undefined' && API.getCustomerById) {
+        API.getCustomerById(customerId).then(freshCust => {
+          if (freshCust) {
+            const idx = this.customers.findIndex(c => Number(c.id) === Number(customerId));
+            if (idx !== -1) {
+              this.customers[idx] = { 
+                ...this.customers[idx], 
+                ...freshCust,
+                pending_balance: Number(freshCust.pending_balance || 0)
+              };
+            }
+            if (POS.customer && Number(POS.customer.id) === Number(customerId)) {
+              POS.customer.pending_balance = Number(freshCust.pending_balance || 0);
+              const alertEl = document.getElementById('pos-customer-due-alert');
+              const amtEl = document.getElementById('pos-customer-due-amount');
+              if (alertEl && amtEl) {
+                if (POS.customer.pending_balance <= 0) {
+                  alertEl.classList.add('hidden');
+                } else {
+                  alertEl.classList.remove('hidden');
+                  amtEl.textContent = API.formatINR(POS.customer.pending_balance);
+                }
+              }
+            }
+            this.applyFilters();
+          }
+        }).catch(err => {
+          console.warn('Background customer balance refresh error:', err);
+        });
       }
     } catch (err) {
+      // Failed payment must NEVER hide or clear the warning
       POS.showToast(err.message || 'Payment recording failed', 'error');
     } finally {
+      this.isSubmittingDues = false;
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.innerHTML = '<i class="fa-solid fa-check mr-1.5"></i> Record Payment';
+      }
+    }
+  },
+
+  // ==========================================
+  // CUSTOMER PURCHASE HISTORY & BILLS MANAGER
+  // ==========================================
+  historyState: {
+    customerId: null,
+    customer: null,
+    summary: null,
+    invoices: [],
+    pagination: { page: 1, limit: 10, total_count: 0, total_pages: 1 },
+    filters: {
+      search: '',
+      status: 'ALL',
+      dateRange: 'all',
+      startDate: '',
+      endDate: ''
+    },
+    isLoading: false
+  },
+
+  bindHistoryEvents() {
+    if (this._historyEventsBound) return;
+    this._historyEventsBound = true;
+
+    // Search filter with debounce
+    const searchInput = document.getElementById('hist-filter-search');
+    if (searchInput) {
+      let searchTimeout = null;
+      searchInput.addEventListener('input', (e) => {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(() => {
+          this.historyState.filters.search = e.target.value.trim();
+          this.historyState.pagination.page = 1;
+          this.loadHistoryInvoices();
+        }, 250);
+      });
+    }
+
+    // Status filter buttons
+    document.querySelectorAll('.hist-status-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const status = e.currentTarget.getAttribute('data-status') || 'ALL';
+        this.historyState.filters.status = status;
+        this.historyState.pagination.page = 1;
+        document.querySelectorAll('.hist-status-btn').forEach(b => {
+          b.classList.remove('active-filter', 'bg-blue-600', 'text-white');
+          b.classList.add('text-slate-600', 'dark:text-slate-300');
+        });
+        e.currentTarget.classList.add('active-filter', 'bg-blue-600', 'text-white');
+        e.currentTarget.classList.remove('text-slate-600', 'dark:text-slate-300');
+        this.loadHistoryInvoices();
+      });
+    });
+
+    // Date range dropdown
+    const dateSelect = document.getElementById('hist-filter-daterange');
+    if (dateSelect) {
+      dateSelect.addEventListener('change', (e) => {
+        const val = e.target.value;
+        this.historyState.filters.dateRange = val;
+        const customContainer = document.getElementById('hist-custom-date-container');
+        if (val === 'custom') {
+          if (customContainer) customContainer.classList.remove('hidden');
+        } else {
+          if (customContainer) customContainer.classList.add('hidden');
+          this.historyState.pagination.page = 1;
+          this.loadHistoryInvoices();
+        }
+      });
+    }
+
+    // Custom date apply
+    const applyDateBtn = document.getElementById('hist-apply-custom-date');
+    if (applyDateBtn) {
+      applyDateBtn.addEventListener('click', () => {
+        const start = document.getElementById('hist-start-date')?.value;
+        const end = document.getElementById('hist-end-date')?.value;
+        if (!start || !end) {
+          if (typeof POS !== 'undefined' && POS.showToast) {
+            POS.showToast('Please select both start and end dates', 'warning');
+          }
+          return;
+        }
+        this.historyState.filters.startDate = start;
+        this.historyState.filters.endDate = end;
+        this.historyState.pagination.page = 1;
+        this.loadHistoryInvoices();
+      });
+    }
+
+    // Close on backdrop click
+    const modal = document.getElementById('customer-history-modal');
+    if (modal) {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+          this.closePurchaseHistoryModal();
+        }
+      });
+    }
+
+    // Close on Escape key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const histModal = document.getElementById('customer-history-modal');
+        if (histModal && histModal.classList.contains('show')) {
+          this.closePurchaseHistoryModal();
+        }
+      }
+    });
+  },
+
+  async openPurchaseHistoryModal(customerId) {
+    const id = Number(customerId);
+    if (!id || isNaN(id)) return;
+
+    this.historyState.customerId = id;
+    this.historyState.filters = {
+      search: '',
+      status: 'ALL',
+      dateRange: 'all',
+      startDate: '',
+      endDate: ''
+    };
+    this.historyState.pagination.page = 1;
+
+    // Reset filter controls in DOM
+    const searchInput = document.getElementById('hist-filter-search');
+    if (searchInput) searchInput.value = '';
+
+    document.querySelectorAll('.hist-status-btn').forEach(b => {
+      const isAll = b.getAttribute('data-status') === 'ALL';
+      if (isAll) {
+        b.classList.add('active-filter', 'bg-blue-600', 'text-white');
+        b.classList.remove('text-slate-600', 'dark:text-slate-300');
+      } else {
+        b.classList.remove('active-filter', 'bg-blue-600', 'text-white');
+        b.classList.add('text-slate-600', 'dark:text-slate-300');
+      }
+    });
+
+    const dateSelect = document.getElementById('hist-filter-daterange');
+    if (dateSelect) dateSelect.value = 'all';
+
+    const customDateContainer = document.getElementById('hist-custom-date-container');
+    if (customDateContainer) customDateContainer.classList.add('hidden');
+
+    this.closeInvoiceDetailView();
+    this.closePaymentsDetailView();
+
+    // Show modal
+    const modal = document.getElementById('customer-history-modal');
+    if (modal) modal.classList.add('show');
+
+    // Display skeleton loaders
+    document.getElementById('history-modal-customer-name').textContent = 'Loading Customer...';
+    document.getElementById('history-modal-customer-id').textContent = `ID: #${id}`;
+    document.getElementById('history-modal-customer-mobile').textContent = '--';
+    document.getElementById('history-modal-customer-joined').textContent = '--';
+
+    document.getElementById('hist-stat-bills').innerHTML = '<span class="animate-pulse text-slate-400">...</span>';
+    document.getElementById('hist-stat-value').innerHTML = '<span class="animate-pulse text-blue-400">...</span>';
+    document.getElementById('hist-stat-paid').innerHTML = '<span class="animate-pulse text-emerald-400">...</span>';
+    document.getElementById('hist-stat-due').innerHTML = '<span class="animate-pulse text-rose-400">...</span>';
+    document.getElementById('hist-stat-pending-bills').innerHTML = '<span class="animate-pulse text-amber-400">...</span>';
+    document.getElementById('hist-stat-last-date').textContent = 'Loading...';
+
+    const tbody = document.getElementById('history-table-tbody');
+    if (tbody) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="11" class="text-center p-8 text-slate-500 dark:text-slate-400">
+            <i class="fa-solid fa-circle-notch fa-spin mr-2 text-blue-500 text-lg"></i>
+            <span>Loading customer purchase history...</span>
+          </td>
+        </tr>
+      `;
+    }
+
+    // Load summary and first invoice page in parallel
+    await Promise.all([
+      this.loadHistorySummary(),
+      this.loadHistoryInvoices()
+    ]);
+  },
+
+  async loadHistorySummary() {
+    try {
+      const res = await API.getCustomerHistorySummary(this.historyState.customerId);
+      if (!res || !res.success) return;
+
+      const c = res.customer || {};
+      const s = res.summary || {};
+
+      this.historyState.customer = c;
+      this.historyState.summary = s;
+
+      document.getElementById('history-modal-customer-name').textContent = c.name || 'Unnamed Customer';
+      document.getElementById('history-modal-customer-id').textContent = `ID: #${c.id}`;
+      document.getElementById('history-modal-customer-mobile').textContent = c.mobile || 'No Mobile';
+      document.getElementById('history-modal-customer-joined').textContent = c.created_at 
+        ? new Date(c.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+        : 'N/A';
+
+      document.getElementById('hist-stat-bills').textContent = s.total_bills || 0;
+      document.getElementById('hist-stat-value').textContent = API.formatINR(s.total_purchase_value || 0);
+      document.getElementById('hist-stat-paid').textContent = API.formatINR(s.total_paid || 0);
+      document.getElementById('hist-stat-due').textContent = API.formatINR(s.total_outstanding || 0);
+      document.getElementById('hist-stat-pending-bills').textContent = s.total_pending_bills || 0;
+      document.getElementById('hist-stat-last-date').textContent = s.last_purchase_date
+        ? new Date(s.last_purchase_date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+        : 'Never';
+    } catch (err) {
+      console.error('Failed to load customer history summary:', err);
+      document.getElementById('hist-stat-bills').textContent = '0';
+      document.getElementById('hist-stat-value').textContent = '₹0.00';
+      document.getElementById('hist-stat-paid').textContent = '₹0.00';
+      document.getElementById('hist-stat-due').textContent = '₹0.00';
+      document.getElementById('hist-stat-pending-bills').textContent = '0';
+      document.getElementById('hist-stat-last-date').textContent = 'Error';
+    }
+  },
+
+  async loadHistoryInvoices() {
+    this.historyState.isLoading = true;
+    const tbody = document.getElementById('history-table-tbody');
+    if (tbody) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="11" class="text-center p-8 text-slate-500 dark:text-slate-400">
+            <i class="fa-solid fa-circle-notch fa-spin mr-2 text-blue-500 text-lg"></i>
+            <span>Loading invoices...</span>
+          </td>
+        </tr>
+      `;
+    }
+
+    try {
+      const res = await API.getCustomerHistory(this.historyState.customerId, {
+        page: this.historyState.pagination.page,
+        limit: this.historyState.pagination.limit,
+        search: this.historyState.filters.search,
+        status: this.historyState.filters.status,
+        dateRange: this.historyState.filters.dateRange,
+        startDate: this.historyState.filters.startDate,
+        endDate: this.historyState.filters.endDate
+      });
+
+      this.historyState.invoices = (res && res.invoices) ? res.invoices : [];
+      this.historyState.pagination = (res && res.pagination) ? res.pagination : { page: 1, limit: 10, total_count: 0, total_pages: 1 };
+
+      this.renderHistoryTable();
+      this.updateHistoryPagination();
+    } catch (err) {
+      console.error('Failed to load customer history invoices:', err);
+      if (tbody) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="11" class="text-center p-8 text-rose-500">
+              <i class="fa-solid fa-triangle-exclamation mr-2 text-lg"></i>
+              <span>Error loading purchase history: ${escapeHtml(err.message || 'Server error')}</span>
+            </td>
+          </tr>
+        `;
+      }
+    } finally {
+      this.historyState.isLoading = false;
+    }
+  },
+
+  renderHistoryTable() {
+    const tbody = document.getElementById('history-table-tbody');
+    if (!tbody) return;
+
+    const list = this.historyState.invoices || [];
+
+    if (list.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="11" class="text-center p-12 text-slate-500 dark:text-slate-400">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3 text-slate-400 text-xl">
+              <i class="fa-solid fa-receipt"></i>
+            </div>
+            <div class="font-bold text-sm text-slate-700 dark:text-slate-200">No purchase records found</div>
+            <div class="text-xs text-slate-400 mt-1">This customer does not have any invoices matching your selected filters.</div>
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = list.map((inv, idx) => {
+      const duePaise = Number(inv.balance_due || 0);
+      const paidPaise = Number(inv.amount_paid || 0);
+      const isPaid = inv.payment_status === 'PAID' || duePaise <= 0;
+      const isPartial = inv.payment_status === 'PARTIAL' || (duePaise > 0 && paidPaise > 0);
+
+      let statusBadge = '';
+      if (isPaid) {
+        statusBadge = `<span class="badge-offline bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 text-[10px] font-bold">PAID</span>`;
+      } else if (isPartial) {
+        statusBadge = `<span class="badge-offline bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 text-[10px] font-bold">PARTIAL</span>`;
+      } else {
+        statusBadge = `<span class="badge-offline bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800 text-[10px] font-bold">UNPAID</span>`;
+      }
+
+      const itemCount = inv.item_count || (inv.items ? inv.items.length : 0);
+      const totalQty = inv.total_quantity || itemCount;
+
+      const dateStr = inv.created_at
+        ? new Date(inv.created_at).toLocaleString('en-IN', {
+            dateStyle: 'medium',
+            timeStyle: 'short'
+          })
+        : '-';
+
+      return `
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+          <td class="p-3 font-mono font-bold text-blue-600 dark:text-blue-400">
+            ${escapeHtml(inv.invoice_no)}
+          </td>
+          <td class="p-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+            ${dateStr}
+          </td>
+          <td class="p-3 text-slate-600 dark:text-slate-300">
+            <span class="inline-flex items-center gap-1 font-semibold text-[11px] bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
+              <i class="fa-solid fa-box text-[10px] text-slate-400"></i> ${itemCount} items (${totalQty} pcs)
+            </span>
+          </td>
+          <td class="p-3 font-mono text-slate-600 dark:text-slate-300">
+            ${API.formatINR(inv.subtotal || 0)}
+          </td>
+          <td class="p-3 font-mono text-slate-600 dark:text-slate-300">
+            ${API.formatINR(inv.gst_total || 0)}
+          </td>
+          <td class="p-3 font-mono text-slate-500 dark:text-slate-400">
+            ${API.formatINR(inv.discount_amount || 0)}
+          </td>
+          <td class="p-3 font-mono font-bold text-slate-900 dark:text-white">
+            ${API.formatINR(inv.final_total || 0)}
+          </td>
+          <td class="p-3 font-mono font-bold text-emerald-600 dark:text-emerald-400">
+            ${API.formatINR(inv.amount_paid || 0)}
+          </td>
+          <td class="p-3 font-mono font-bold ${duePaise > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'}">
+            ${API.formatINR(duePaise)}
+          </td>
+          <td class="p-3 whitespace-nowrap">
+            ${statusBadge}
+          </td>
+          <td class="p-3 text-center">
+            <div class="flex items-center justify-center gap-1.5 flex-wrap">
+              <button class="btn btn-secondary py-1 px-2.5 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-700" onclick="Customers.viewHistoryInvoice(${inv.id})" title="View Purchased Products & Line Items">
+                <i class="fa-solid fa-eye mr-1"></i> View Bill
+              </button>
+              <button class="btn btn-secondary py-1 px-2.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700" onclick="Customers.printHistoryInvoice(${inv.id})" title="Print Receipt / Bill">
+                <i class="fa-solid fa-print mr-1"></i> Print
+              </button>
+              <button class="btn btn-secondary py-1 px-2.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-700" onclick="Customers.viewHistoryPayments(${inv.id})" title="View Payment History & Khata Reconciliation">
+                <i class="fa-solid fa-receipt mr-1"></i> Payments
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  },
+
+  updateHistoryPagination() {
+    const p = this.historyState.pagination;
+    const total = p.total_count || 0;
+    const page = p.page || 1;
+    const limit = p.limit || 10;
+    const totalPages = p.total_pages || 1;
+
+    const from = total === 0 ? 0 : (page - 1) * limit + 1;
+    const to = Math.min(page * limit, total);
+
+    const infoEl = document.getElementById('history-page-info');
+    if (infoEl) {
+      infoEl.textContent = `Showing ${from} - ${to} of ${total} invoices`;
+    }
+
+    const numEl = document.getElementById('hist-page-number');
+    if (numEl) {
+      numEl.textContent = `Page ${page} of ${totalPages}`;
+    }
+
+    const prevBtn = document.getElementById('hist-prev-page-btn');
+    if (prevBtn) prevBtn.disabled = page <= 1;
+
+    const nextBtn = document.getElementById('hist-next-page-btn');
+    if (nextBtn) nextBtn.disabled = page >= totalPages;
+  },
+
+  prevHistoryPage() {
+    if (this.historyState.pagination.page > 1) {
+      this.historyState.pagination.page--;
+      this.loadHistoryInvoices();
+    }
+  },
+
+  nextHistoryPage() {
+    if (this.historyState.pagination.page < this.historyState.pagination.total_pages) {
+      this.historyState.pagination.page++;
+      this.loadHistoryInvoices();
+    }
+  },
+
+  resetHistoryFilters() {
+    this.historyState.filters = {
+      search: '',
+      status: 'ALL',
+      dateRange: 'all',
+      startDate: '',
+      endDate: ''
+    };
+    this.historyState.pagination.page = 1;
+
+    const searchInput = document.getElementById('hist-filter-search');
+    if (searchInput) searchInput.value = '';
+
+    document.querySelectorAll('.hist-status-btn').forEach(b => {
+      if (b.getAttribute('data-status') === 'ALL') {
+        b.classList.add('active-filter', 'bg-blue-600', 'text-white');
+        b.classList.remove('text-slate-600', 'dark:text-slate-300');
+      } else {
+        b.classList.remove('active-filter', 'bg-blue-600', 'text-white');
+        b.classList.add('text-slate-600', 'dark:text-slate-300');
+      }
+    });
+
+    const dateSelect = document.getElementById('hist-filter-daterange');
+    if (dateSelect) dateSelect.value = 'all';
+
+    const customContainer = document.getElementById('hist-custom-date-container');
+    if (customContainer) customContainer.classList.add('hidden');
+
+    this.loadHistoryInvoices();
+  },
+
+  refreshCurrentHistory() {
+    if (!this.historyState.customerId) return;
+    this.loadHistorySummary();
+    this.loadHistoryInvoices();
+  },
+
+  closePurchaseHistoryModal() {
+    const modal = document.getElementById('customer-history-modal');
+    if (modal) modal.classList.remove('show');
+    this.closeInvoiceDetailView();
+    this.closePaymentsDetailView();
+  },
+
+  async viewHistoryInvoice(invoiceId) {
+    try {
+      this.closePaymentsDetailView();
+      const customerId = this.historyState.customerId;
+      const res = await API.getCustomerHistoryInvoice(customerId, invoiceId);
+      if (!res || !res.success) throw new Error('Could not fetch invoice details');
+
+      const inv = res.invoice;
+      const items = res.items || [];
+
+      const titleEl = document.getElementById('detail-invoice-title');
+      if (titleEl) {
+        titleEl.textContent = `Invoice Details: ${inv.invoice_no} (${items.length} Items)`;
+      }
+
+      const printBtn = document.getElementById('detail-print-btn');
+      if (printBtn) {
+        printBtn.onclick = () => this.printHistoryInvoice(inv.id);
+      }
+
+      const itemsContainer = document.getElementById('detail-items-container');
+      if (itemsContainer) {
+        itemsContainer.innerHTML = `
+          <table class="w-full text-left border-collapse text-xs mt-2">
+            <thead class="bg-slate-200/70 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-300 dark:border-slate-600">
+              <tr>
+                <th class="p-2">#</th>
+                <th class="p-2">Product Name</th>
+                <th class="p-2">SKU / Code</th>
+                <th class="p-2 text-right">Quantity</th>
+                <th class="p-2 text-right">Unit Price</th>
+                <th class="p-2 text-right">GST %</th>
+                <th class="p-2 text-right">GST Amount</th>
+                <th class="p-2 text-right">Line Total</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200/80 dark:divide-slate-700">
+              ${items.map((it, i) => `
+                <tr class="hover:bg-white/80 dark:hover:bg-slate-700/50">
+                  <td class="p-2 text-slate-400">${i + 1}</td>
+                  <td class="p-2 font-semibold text-slate-800 dark:text-white">${escapeHtml(it.product_name)}</td>
+                  <td class="p-2 font-mono text-slate-500">${escapeHtml(it.sku || '-')}</td>
+                  <td class="p-2 text-right font-bold text-slate-800 dark:text-white">${it.quantity}</td>
+                  <td class="p-2 text-right font-mono">${API.formatINR(it.selling_price)}</td>
+                  <td class="p-2 text-right font-mono">${it.gst_rate}%</td>
+                  <td class="p-2 text-right font-mono text-slate-600 dark:text-slate-400">${API.formatINR(it.item_gst)}</td>
+                  <td class="p-2 text-right font-mono font-bold text-slate-900 dark:text-white">${API.formatINR(it.item_total)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+
+      const summaryContainer = document.getElementById('detail-summary-container');
+      if (summaryContainer) {
+        summaryContainer.innerHTML = `
+          <div class="flex items-center gap-4">
+            <div>
+              <span class="text-slate-400">Subtotal:</span>
+              <strong class="ml-1 font-mono">${API.formatINR(inv.subtotal)}</strong>
+            </div>
+            <div>
+              <span class="text-slate-400">Total GST:</span>
+              <strong class="ml-1 font-mono">${API.formatINR(inv.gst_total)}</strong>
+            </div>
+            <div>
+              <span class="text-slate-400">Discount:</span>
+              <strong class="ml-1 font-mono text-amber-600">${API.formatINR(inv.discount_amount || 0)}</strong>
+            </div>
+          </div>
+          <div class="flex items-center gap-4 mt-2 sm:mt-0 font-bold">
+            <div>
+              <span>Final Total:</span>
+              <span class="ml-1 font-mono text-blue-600 text-sm">${API.formatINR(inv.final_total)}</span>
+            </div>
+            <div>
+              <span class="text-emerald-600">Paid:</span>
+              <span class="ml-1 font-mono text-emerald-600">${API.formatINR(inv.amount_paid)}</span>
+            </div>
+            <div>
+              <span class="${Number(inv.balance_due) > 0 ? 'text-rose-600' : 'text-slate-400'}">Balance Due:</span>
+              <span class="ml-1 font-mono ${Number(inv.balance_due) > 0 ? 'text-rose-600' : 'text-slate-400'}">${API.formatINR(inv.balance_due)}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      const detailView = document.getElementById('history-invoice-detail-view');
+      if (detailView) {
+        detailView.classList.remove('hidden');
+        detailView.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    } catch (err) {
+      console.error('Failed to view invoice detail:', err);
+      if (typeof POS !== 'undefined' && POS.showToast) {
+        POS.showToast(err.message || 'Could not load invoice details', 'error');
+      }
+    }
+  },
+
+  closeInvoiceDetailView() {
+    const detailView = document.getElementById('history-invoice-detail-view');
+    if (detailView) detailView.classList.add('hidden');
+  },
+
+  async viewHistoryPayments(invoiceId) {
+    try {
+      this.closeInvoiceDetailView();
+      const customerId = this.historyState.customerId;
+      const res = await API.getCustomerHistoryPayments(customerId, invoiceId);
+      if (!res || !res.success) throw new Error('Could not fetch payment history');
+
+      const inv = res.invoice;
+      const payments = res.payments || [];
+      const recon = res.reconciliation || {};
+
+      const titleEl = document.getElementById('payments-detail-title');
+      if (titleEl) {
+        titleEl.textContent = `Payment History & Khata: ${inv.invoice_no}`;
+      }
+
+      const recContainer = document.getElementById('payments-records-container');
+      if (recContainer) {
+        if (payments.length === 0) {
+          recContainer.innerHTML = `
+            <div class="p-4 text-center text-slate-500 dark:text-slate-400 text-xs">
+              <i class="fa-solid fa-receipt mr-1 text-slate-400"></i> No payment records recorded for this invoice yet.
+            </div>
+          `;
+        } else {
+          recContainer.innerHTML = `
+            <table class="w-full text-left border-collapse text-xs mt-2">
+              <thead class="bg-emerald-100/60 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-bold border-b border-emerald-200 dark:border-emerald-800">
+                <tr>
+                  <th class="p-2">#</th>
+                  <th class="p-2">Payment Date & Time</th>
+                  <th class="p-2 text-right">Amount Received</th>
+                  <th class="p-2">Payment Method</th>
+                  <th class="p-2">Payment Note / Reference</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200/80 dark:divide-slate-700">
+                ${payments.map((p, i) => `
+                  <tr class="hover:bg-white/80 dark:hover:bg-slate-700/50">
+                    <td class="p-2 text-slate-400">${i + 1}</td>
+                    <td class="p-2 text-slate-600 dark:text-slate-300 font-mono">
+                      ${new Date(p.payment_date || p.created_at || Date.now()).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                    </td>
+                    <td class="p-2 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      ${API.formatINR(p.amount_received)}
+                    </td>
+                    <td class="p-2">
+                      <span class="inline-flex items-center gap-1 font-semibold text-[11px] bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
+                        <i class="fa-solid fa-wallet text-slate-400 text-[10px]"></i> Cash / Khata Dues
+                      </span>
+                    </td>
+                    <td class="p-2 text-slate-600 dark:text-slate-300">
+                      ${escapeHtml(p.payment_note || 'Direct payment')}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        }
+      }
+
+      const reconContainer = document.getElementById('payments-reconciliation-container');
+      if (reconContainer) {
+        const isFlagged = recon.flagged_for_investigation;
+        reconContainer.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800 p-3 rounded-lg border border-slate-200 dark:border-slate-700">
+            <div class="flex items-center gap-4">
+              <div>
+                <span class="text-slate-400">Original Total:</span>
+                <strong class="ml-1 font-mono">${API.formatINR(recon.original_bill_total || inv.final_total)}</strong>
+              </div>
+              <div>
+                <span class="text-emerald-600">Total Payments:</span>
+                <strong class="ml-1 font-mono text-emerald-600">${API.formatINR(recon.cumulative_payments || 0)}</strong>
+              </div>
+              <div>
+                <span class="${Number(recon.remaining_balance) > 0 ? 'text-rose-600' : 'text-slate-400'}">Remaining Balance:</span>
+                <strong class="ml-1 font-mono ${Number(recon.remaining_balance) > 0 ? 'text-rose-600' : 'text-slate-400'}">${API.formatINR(recon.remaining_balance || inv.balance_due)}</strong>
+              </div>
+            </div>
+
+            <div>
+              ${isFlagged ? `
+                <span class="badge-offline bg-rose-100 text-rose-700 border-rose-300 text-xs font-bold">
+                  <i class="fa-solid fa-flag mr-1"></i> Discrepancy Flagged for Investigation
+                </span>
+              ` : `
+                <span class="badge-offline bg-emerald-50 text-emerald-700 border-emerald-300 text-xs font-bold">
+                  <i class="fa-solid fa-circle-check mr-1"></i> Payments Reconciled with Khata
+                </span>
+              `}
+            </div>
+          </div>
+        `;
+      }
+
+      const paymentsView = document.getElementById('history-payments-detail-view');
+      if (paymentsView) {
+        paymentsView.classList.remove('hidden');
+        paymentsView.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    } catch (err) {
+      console.error('Failed to view payments detail:', err);
+      if (typeof POS !== 'undefined' && POS.showToast) {
+        POS.showToast(err.message || 'Could not load payment records', 'error');
+      }
+    }
+  },
+
+  closePaymentsDetailView() {
+    const paymentsView = document.getElementById('history-payments-detail-view');
+    if (paymentsView) paymentsView.classList.add('hidden');
+  },
+
+  async printHistoryInvoice(invoiceId) {
+    try {
+      const customerId = this.historyState.customerId;
+      const res = await API.getCustomerHistoryInvoice(customerId, invoiceId);
+      if (!res || !res.success) throw new Error('Could not fetch invoice for printing');
+
+      const inv = res.invoice;
+      const items = res.items || [];
+      const payments = res.payments || [];
+      const customer = res.customer || this.historyState.customer || {};
+
+      const invoiceData = {
+        id: inv.id,
+        invoice_no: inv.invoice_no,
+        created_at: inv.created_at,
+        customer_name: customer.name || 'Customer',
+        customer_mobile: customer.mobile || '',
+        subtotal: inv.subtotal,
+        gst_total: inv.gst_total,
+        discount_amount: inv.discount_amount || 0,
+        final_total: inv.final_total,
+        amount_paid: inv.amount_paid || 0,
+        balance_due: inv.balance_due || 0,
+        payment_status: inv.payment_status || 'PAID',
+        items: items.map(item => ({
+          name: item.product_name,
+          sku: item.sku,
+          quantity: item.quantity,
+          selling_price: item.selling_price,
+          gst_rate: item.gst_rate,
+          item_subtotal: item.item_subtotal,
+          item_gst: item.item_gst,
+          item_total: item.item_total
+        })),
+        payments: payments
+      };
+
+      if (typeof ReceiptManager !== 'undefined' && ReceiptManager.showReceiptModal) {
+        ReceiptManager.showReceiptModal(invoiceData);
+      } else {
+        window.print();
+      }
+    } catch (err) {
+      console.error('Failed to print invoice:', err);
+      if (typeof POS !== 'undefined' && POS.showToast) {
+        POS.showToast(err.message || 'Could not load invoice for printing', 'error');
       }
     }
   }
