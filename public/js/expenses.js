@@ -251,3 +251,4 @@ window.Expenses = {
     }
   }
 };
+

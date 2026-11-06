@@ -161,3 +161,4 @@ window.CashClosing = {
     } catch (_) {}
   }
 };
+

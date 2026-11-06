@@ -142,3 +142,4 @@ window.ProfitLoss = {
     `).join('');
   }
 };
+

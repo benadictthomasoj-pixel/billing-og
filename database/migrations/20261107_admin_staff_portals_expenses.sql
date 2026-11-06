@@ -91,3 +91,4 @@ CREATE TABLE IF NOT EXISTS public.stock_movements (
 
 CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON public.stock_movements (product_id);
 CREATE INDEX IF NOT EXISTS idx_stock_movements_date ON public.stock_movements (created_at);
+
