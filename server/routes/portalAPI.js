@@ -4,6 +4,7 @@ const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const db = require('../db');
 const { getSponsorLineage, COMMISSION_RULES } = require('../commissionEngine');
+const { isMlmEnabled, isCustomerNetworkEnabled } = require('../featureFlags');
 
 const WEAK_PORTAL_SECRETS = new Set([
   'retail-pos-portal-jwt-secret-key-2026',
@@ -331,6 +332,13 @@ router.get('/transactions', authenticatePortalUser, async (req, res) => {
 // 4. BANK WITHDRAWAL: POST /api/v1/portal/withdraw (Atomic Transaction)
 // ============================================================================
 router.post('/withdraw', authenticatePortalUser, async (req, res) => {
+  if (!isMlmEnabled()) {
+    return res.status(403).json({
+      success: false,
+      code: 'FEATURE_DISABLED',
+      message: 'Five-Level MLM System is currently disabled in Settings.'
+    });
+  }
   const client = await db.getClient();
   try {
     const userId = req.user.id;
@@ -426,6 +434,13 @@ router.post('/withdraw', authenticatePortalUser, async (req, res) => {
 // 4. NETWORK: GET /api/v1/portal/network
 // ============================================================================
 router.get('/network', authenticatePortalUser, async (req, res) => {
+  if (!isCustomerNetworkEnabled()) {
+    return res.status(403).json({
+      success: false,
+      code: 'FEATURE_DISABLED',
+      message: 'Customer Network Features are currently disabled in Settings.'
+    });
+  }
   try {
     const userId = req.user.id;
 

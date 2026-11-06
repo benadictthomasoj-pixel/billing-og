@@ -5,6 +5,20 @@ const { calculateCommissions, getSponsorLineage } = require('../commissionEngine
 const AIKhataRiskEngine = require('../aiKhataRiskEngine');
 const { authenticateStaff, requireRole, ROLES } = require('../middleware/auth');
 const financialCoordinator = require('../financialCoordinator');
+const { isMlmEnabled, isCustomerNetworkEnabled } = require('../featureFlags');
+
+function formatCustomerForClient(r) {
+  if (!r) return r;
+  const netEnabled = isCustomerNetworkEnabled();
+  return {
+    ...r,
+    sponsor_id: netEnabled ? r.sponsor_id : null,
+    sponsor_name: netEnabled ? r.sponsor_name : null,
+    sponsor_mobile: netEnabled ? r.sponsor_mobile : null,
+    pending_balance: parseInt(r.pending_balance || 0, 10),
+    wallet_balance: parseInt(r.wallet_balance || 0, 10)
+  };
+}
 
 // CRITICAL SECURITY CONTROL:
 // All customer routes expose sensitive customer PII, phone numbers, and financial balances.
@@ -60,11 +74,7 @@ router.get('/search', async (req, res) => {
       LIMIT 10
     `, [containsTerm, containsTerm, digitTerm, prefixTerm, prefixTerm, containsTerm]);
 
-    const sanitized = (result.rows || []).map(r => ({
-      ...r,
-      pending_balance: parseInt(r.pending_balance || 0, 10),
-      wallet_balance: parseInt(r.wallet_balance || 0, 10)
-    }));
+    const sanitized = (result.rows || []).map(formatCustomerForClient);
     res.json(sanitized);
   } catch (err) {
     console.error("Route Error:", err);
@@ -104,11 +114,7 @@ router.get('/', async (req, res) => {
     query += ` ORDER BY u.id DESC`;
 
     const result = await db.query(query, params);
-    const sanitized = (result.rows || []).map(r => ({
-      ...r,
-      pending_balance: parseInt(r.pending_balance || 0, 10),
-      wallet_balance: parseInt(r.wallet_balance || 0, 10)
-    }));
+    const sanitized = (result.rows || []).map(formatCustomerForClient);
     res.json(sanitized);
   } catch (err) {
     console.error("Route Error:", err);
@@ -144,12 +150,7 @@ router.get('/mobile/:mobile', async (req, res) => {
       return res.status(404).json({ success: false, error: 'Customer not found', message: 'Customer not found' });
     }
 
-    const customer = {
-      ...rawCustomer,
-      pending_balance: parseInt(rawCustomer.pending_balance || 0, 10),
-      wallet_balance: parseInt(rawCustomer.wallet_balance || 0, 10)
-    };
-
+    const customer = formatCustomerForClient(rawCustomer);
     res.json(customer);
   } catch (err) {
     console.error("Route Error:", err);
@@ -184,11 +185,7 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ success: false, error: 'Customer not found', message: 'Customer not found' });
     }
 
-    const customer = {
-      ...result.rows[0],
-      pending_balance: parseInt(result.rows[0].pending_balance || 0, 10),
-      wallet_balance: parseInt(result.rows[0].wallet_balance || 0, 10)
-    };
+    const customer = formatCustomerForClient(result.rows[0]);
 
     res.json(customer);
   } catch (err) {
@@ -655,7 +652,7 @@ router.post('/:id/pay-dues', async (req, res) => {
       const newStatus = newBalance === 0 ? 'PAID' : 'PARTIAL';
       let commissionDists = null;
 
-      if (newStatus === 'PAID' && inv.commission_paid === 0) {
+      if (isMlmEnabled() && newStatus === 'PAID' && inv.commission_paid === 0) {
         const itemRes = await client.query('SELECT * FROM invoice_items WHERE invoice_id = $1', [inv.id]);
         const items = itemRes.rows || [];
         const commissionResult = await calculateCommissions(client, customer.id, items, inv.discount_amount);
@@ -692,8 +689,8 @@ router.post('/:id/pay-dues', async (req, res) => {
       `, [inv.id, customer.id, payForThisInvoice, effectiveNote]);
 
       let commissionPaid = inv.commission_paid;
-      // MLM UNLOCK: When invoice becomes fully PAID, trigger delayed 5-generation commissions!
-      if (commissionDists && commissionDists.length > 0) {
+      // MLM UNLOCK: When invoice becomes fully PAID, trigger delayed 5-generation commissions (if MLM enabled)
+      if (isMlmEnabled() && commissionDists && commissionDists.length > 0) {
         for (const dist of commissionDists) {
           await client.query(`
             INSERT INTO commissions (
@@ -805,7 +802,7 @@ router.post('/', async (req, res) => {
     `, [rawMobile, `%${cleanMobile}%`]);
 
     if (existing.rows.length > 0) {
-      const existingCustomer = existing.rows[0];
+      const existingCustomer = formatCustomerForClient(existing.rows[0]);
       return res.status(200).json({
         success: true,
         customer: existingCustomer,
@@ -814,25 +811,27 @@ router.post('/', async (req, res) => {
     }
 
     let resolvedSponsorId = null;
-    const rawSponsor = (sponsor_mobile || req.body.sponsor || req.body.sponsor_name || '').trim();
+    if (isCustomerNetworkEnabled()) {
+      const rawSponsor = (sponsor_mobile || req.body.sponsor || req.body.sponsor_name || '').trim();
 
-    if (sponsor_id) {
-      try {
-        const sp = await db.query('SELECT id, name, mobile FROM users WHERE id = $1', [sponsor_id]);
-        if (sp.rows.length > 0) {
-          resolvedSponsorId = sp.rows[0].id;
-        }
-      } catch (err) {}
-    } else if (rawSponsor) {
-      try {
-        const sp = await db.query(
-          'SELECT id, name, mobile FROM users WHERE mobile = $1 OR mobile ILIKE $2 OR name ILIKE $3',
-          [rawSponsor, `%${rawSponsor.replace(/\D/g, '')}%`, `%${rawSponsor}%`]
-        );
-        if (sp.rows.length > 0) {
-          resolvedSponsorId = sp.rows[0].id;
-        }
-      } catch (err) {}
+      if (sponsor_id) {
+        try {
+          const sp = await db.query('SELECT id, name, mobile FROM users WHERE id = $1', [sponsor_id]);
+          if (sp.rows.length > 0) {
+            resolvedSponsorId = sp.rows[0].id;
+          }
+        } catch (err) {}
+      } else if (rawSponsor) {
+        try {
+          const sp = await db.query(
+            'SELECT id, name, mobile FROM users WHERE mobile = $1 OR mobile ILIKE $2 OR name ILIKE $3',
+            [rawSponsor, `%${rawSponsor.replace(/\D/g, '')}%`, `%${rawSponsor}%`]
+          );
+          if (sp.rows.length > 0) {
+            resolvedSponsorId = sp.rows[0].id;
+          }
+        } catch (err) {}
+      }
     }
 
     let insertRes;
@@ -863,10 +862,11 @@ router.post('/', async (req, res) => {
         `, [rawMobile, `%${cleanMobile}%`]);
 
         if (fallbackRes.rows.length > 0) {
+          const loadedCust = formatCustomerForClient(fallbackRes.rows[0]);
           return res.status(200).json({
             success: true,
-            customer: fallbackRes.rows[0],
-            message: `Customer "${fallbackRes.rows[0].name}" loaded successfully.`
+            customer: loadedCust,
+            message: `Customer "${loadedCust.name}" loaded successfully.`
           });
         }
       }
@@ -890,7 +890,7 @@ router.post('/', async (req, res) => {
       WHERE u.id = $1
     `, [newCustomerId]);
 
-    res.status(201).json({ success: true, customer: newCustomerRes.rows[0], message: 'Customer registered successfully' });
+    res.status(201).json({ success: true, customer: formatCustomerForClient(newCustomerRes.rows[0]), message: 'Customer registered successfully' });
   } catch (err) {
     console.error("Route Error:", err);
     res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
@@ -899,6 +899,14 @@ router.post('/', async (req, res) => {
 
 // GET /api/customers/:id/lineage - get sponsor tree
 router.get('/:id/lineage', async (req, res) => {
+  if (!isCustomerNetworkEnabled()) {
+    return res.status(403).json({
+      success: false,
+      code: 'FEATURE_DISABLED',
+      error: 'Customer Network Features are currently disabled in Settings.',
+      message: 'Customer Network Features are currently disabled in Settings.'
+    });
+  }
   try {
     const customerId = req.params.id;
     const lineage = await getSponsorLineage(db, customerId);
@@ -911,6 +919,14 @@ router.get('/:id/lineage', async (req, res) => {
 
 // GET /api/customers/:id/commissions - get commission logs for a customer
 router.get('/:id/commissions', async (req, res) => {
+  if (!isMlmEnabled()) {
+    return res.status(403).json({
+      success: false,
+      code: 'FEATURE_DISABLED',
+      error: 'Five-Level MLM System is currently disabled in Settings.',
+      message: 'Five-Level MLM System is currently disabled in Settings.'
+    });
+  }
   try {
     const customerId = req.params.id;
     const result = await db.query(`

@@ -39,6 +39,10 @@ const Dashboard = {
       const ordersEl = document.getElementById('dash-today-orders');
       if (ordersEl) ordersEl.textContent = `${todayOrders} Orders`;
 
+      if (window.FeatureFlags) {
+        FeatureFlags.applyVisibility();
+      }
+
       // Customer stats
       const custCountEl = document.getElementById('dash-customer-count');
       if (custCountEl) custCountEl.textContent = users.customer_count || 0;

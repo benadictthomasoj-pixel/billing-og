@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { authenticateStaff, requireRole, ROLES } = require('../middleware/auth');
+const { requireMlmEnabled } = require('../featureFlags');
 
 function paiseToRupees(paise) {
   return Number(((paise || 0) / 100).toFixed(2));
@@ -13,6 +14,9 @@ router.use(authenticateStaff);
 
 // GET /api/v1/payouts - list all payout requests
 router.get('/', requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
+  if (!require('../featureFlags').isMlmEnabled()) {
+    return res.json([]);
+  }
   try {
     const { status } = req.query;
     let query = `
@@ -42,7 +46,7 @@ router.get('/', requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res
 });
 
 // GET /api/v1/payouts/:id - lookup single payout request
-router.get('/:id', requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
+router.get('/:id', requireMlmEnabled, requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
     const payoutId = Number(req.params.id);
     if (!payoutId || isNaN(payoutId) || payoutId <= 0) {
@@ -73,7 +77,7 @@ router.get('/:id', requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, 
 
 // POST /api/v1/payouts/:id/complete - Mark payout as PAID / COMPLETED
 // Strictly requires ADMIN role.
-router.post('/:id/complete', requireRole([ROLES.ADMIN]), async (req, res) => {
+router.post('/:id/complete', requireMlmEnabled, requireRole([ROLES.ADMIN]), async (req, res) => {
   try {
     const payoutId = Number(req.params.id);
     if (!payoutId || isNaN(payoutId) || payoutId <= 0) {
@@ -130,7 +134,7 @@ router.post('/:id/complete', requireRole([ROLES.ADMIN]), async (req, res) => {
 
 // POST /api/v1/payouts/:id/reject - Reject & Refund wallet balance
 // Strictly requires ADMIN role.
-router.post('/:id/reject', requireRole([ROLES.ADMIN]), async (req, res) => {
+router.post('/:id/reject', requireMlmEnabled, requireRole([ROLES.ADMIN]), async (req, res) => {
   const client = await db.getClient();
   try {
     const payoutId = Number(req.params.id);

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { authenticateStaff, requireRole, ROLES } = require('../middleware/auth');
+const { isMlmEnabled } = require('../featureFlags');
 
 // CRITICAL SECURITY CONTROL:
 // All reports endpoints expose sensitive profit margins, revenue figures, and tax data.
@@ -51,6 +52,13 @@ router.get(['/dashboard', '/'], async (req, res) => {
       total_profit: 0,
       total_dividend_distributed: 0
     };
+
+    if (!isMlmEnabled()) {
+      todayStats.today_dividend_pool = 0;
+      todayStats.mlm_pool_35 = 0;
+      todayStats.today_wallet_deducted = 0;
+      totalStats.total_dividend_distributed = 0;
+    }
 
     // Total active customers and aggregate wallet balance
     const userStatsRes = await db.query(`
@@ -159,6 +167,14 @@ router.get('/sales', async (req, res) => {
 
 // GET /api/reports/commissions - commission logs
 router.get('/commissions', async (req, res) => {
+  if (!isMlmEnabled()) {
+    return res.status(403).json({
+      success: false,
+      code: 'FEATURE_DISABLED',
+      error: 'Five-Level MLM System is currently disabled in Settings.',
+      message: 'Five-Level MLM System is currently disabled in Settings.'
+    });
+  }
   try {
     const result = await db.query(`
       SELECT 

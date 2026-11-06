@@ -4,6 +4,7 @@ const db = require('../db');
 const { calculateCommissions, getSponsorLineage } = require('../commissionEngine');
 const { authenticateStaff, requireRole, ROLES } = require('../middleware/auth');
 const financialCoordinator = require('../financialCoordinator');
+const { isMlmEnabled } = require('../featureFlags');
 
 // Helper to validate positive integer IDs
 function parsePositiveInt(val) {
@@ -117,6 +118,7 @@ function _setInvoiceTxnIdColCache(val) {
 // POST /api/billing/checkout - High-Speed Atomic POS Checkout & Commission Distribution
 router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   const { user_id, items, redeem_wallet, client_txn_id } = req.body;
+  const effectiveUserId = user_id !== undefined && user_id !== null ? user_id : req.body.customer_id;
 
   // Maintenance guard: reject new checkouts during active system update maintenance window
   if (financialCoordinator.isMaintenanceWindowActive()) {
@@ -158,7 +160,7 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
   let inTransaction = false;
 
   try {
-    if (!user_id) {
+    if (!effectiveUserId) {
       return res.status(400).json({ success: false, message: 'Customer selection is required.' });
     }
 
@@ -220,11 +222,11 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
 
     // 1. Fetch Customer, Cart Products, and Invoice Number in parallel
     const productIds = [...new Set(items.map(i => Number(i.product_id)).filter(id => !isNaN(id)))];
-    const isNumericId = typeof user_id === 'number' || (typeof user_id === 'string' && /^\d+$/.test(user_id));
+    const isNumericId = typeof effectiveUserId === 'number' || (typeof effectiveUserId === 'string' && /^\d+$/.test(effectiveUserId));
 
     const [customerRes, productsRes, invoice_no] = await Promise.all([
       isNumericId
-        ? client.query('SELECT id, name, mobile, sponsor_id, wallet_balance FROM users WHERE id = $1', [parseInt(user_id, 10)])
+        ? client.query('SELECT id, name, mobile, sponsor_id, wallet_balance FROM users WHERE id = $1', [parseInt(effectiveUserId, 10)])
         : (req.body.customer_mobile
             ? client.query('SELECT id, name, mobile, sponsor_id, wallet_balance FROM users WHERE mobile = $1', [String(req.body.customer_mobile).replace(/\D/g, '').slice(-10)])
             : Promise.resolve({ rows: [] })),
@@ -242,7 +244,7 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
     }
 
     if (!customer) {
-      throw new Error(`Customer with ID ${user_id} does not exist.`);
+      throw new Error(`Customer with ID ${effectiveUserId} does not exist.`);
     }
 
     const productMap = new Map((productsRows || []).map(p => [p.id, p]));
@@ -293,11 +295,11 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
     const discount_amount_paise = Math.max(0, Math.round(Number(req.body.discount_amount || 0) * 100));
     const gross_after_discount = Math.max(0, subtotal + gst_total - discount_amount_paise);
 
-    // 3. Handle Wallet Redemption
+    // 3. Handle Wallet Redemption (Available only when Five-Level MLM System is enabled)
     let wallet_deducted = 0;
     let currentCustomerWallet = customer.wallet_balance;
 
-    if (redeem_wallet && currentCustomerWallet > 0) {
+    if (isMlmEnabled() && redeem_wallet && currentCustomerWallet > 0) {
       wallet_deducted = Math.min(currentCustomerWallet, gross_after_discount);
       currentCustomerWallet -= wallet_deducted;
     }
@@ -317,9 +319,29 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
       payment_status = amount_paid_paise === 0 ? 'UNPAID' : 'PARTIAL';
     }
 
-    // 4. Fast Net Profit & MLM Dividend Distributions (with customer lineage optimized)
-    const commissionResult = await calculateCommissions(client, customer.id, preparedItems, discount_amount_paise, customer);
-    const { grossProfit, netProfit, dividendPool, distributions, companyRetained } = commissionResult;
+    // 4. Net Profit & MLM Dividend Distributions (Standard Retail mode vs 5-Gen MLM mode)
+    let grossProfit = 0;
+    let netProfit = 0;
+    let dividendPool = 0;
+    let distributions = [];
+    let companyRetained = 0;
+
+    if (isMlmEnabled()) {
+      const commissionResult = await calculateCommissions(client, customer.id, preparedItems, discount_amount_paise, customer);
+      grossProfit = commissionResult.grossProfit;
+      netProfit = commissionResult.netProfit;
+      dividendPool = commissionResult.dividendPool;
+      distributions = commissionResult.distributions || [];
+      companyRetained = commissionResult.companyRetained;
+    } else {
+      for (const item of preparedItems) {
+        grossProfit += (item.selling_price - item.purchase_price) * item.quantity;
+      }
+      netProfit = Math.max(0, grossProfit - discount_amount_paise);
+      dividendPool = 0;
+      distributions = [];
+      companyRetained = netProfit;
+    }
 
     // 5. Parallel Stock Deductions and Wallet deduction
     const updatePromises = [];
@@ -337,7 +359,7 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
     await Promise.all(updatePromises);
 
     // 6. Generate Invoice
-    const commission_paid = payment_status === 'PAID' ? 1 : 0;
+    const commission_paid = (isMlmEnabled() && payment_status === 'PAID') ? 1 : 0;
     const hasCol = await hasInvoiceTxnIdColumn(client);
 
     let invoiceRes;
@@ -418,9 +440,9 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
 
     await Promise.all(postInvoiceInserts);
 
-    // Distribute Commissions & Credit Wallets ONLY IF INVOICE IS FULLY 'PAID'
+    // Distribute Commissions & Credit Wallets ONLY IF INVOICE IS FULLY 'PAID' AND MLM IS ENABLED
     let executedDistributions = [];
-    if (payment_status === 'PAID' && distributions.length > 0) {
+    if (isMlmEnabled() && payment_status === 'PAID' && distributions.length > 0) {
       await batchInsertCommissions(client, invoiceId, distributions);
 
       await Promise.all(distributions.map(dist =>

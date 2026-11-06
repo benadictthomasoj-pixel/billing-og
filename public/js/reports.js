@@ -154,6 +154,9 @@ const Reports = {
   },
 
   loadCurrentTab() {
+    if (this.currentTab === 'commissions' && window.FeatureFlags && !FeatureFlags.isMlmEnabled()) {
+      this.currentTab = 'sales';
+    }
     document.querySelectorAll('.report-content-panel').forEach(p => p.style.display = 'none');
     const activePanel = document.getElementById(`report-panel-${this.currentTab}`);
     if (activePanel) activePanel.style.display = 'flex';

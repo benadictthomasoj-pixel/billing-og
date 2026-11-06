@@ -14,6 +14,11 @@ window.App = {
       await StaffAuthModal.init();
     }
 
+    // 2. Load Customise Feature Controls (authoritative feature flags)
+    if (window.FeatureFlags && typeof FeatureFlags.fetch === 'function') {
+      await FeatureFlags.fetch();
+    }
+
     // Initialize Barcode Scanner Wedge listener
     BarcodeScanner.init((scannedCode) => {
       console.log('Barcode Scanned Globally:', scannedCode);
@@ -57,6 +62,9 @@ window.App = {
 
   switchTab(tabName) {
     if (tabName === 'billing') tabName = 'pos';
+    if (tabName === 'payouts' && window.FeatureFlags && !FeatureFlags.isMlmEnabled()) {
+      tabName = 'pos';
+    }
     this.currentTab = tabName;
 
     // Update sidebar navigation active state

@@ -302,10 +302,14 @@ const POS = {
             </div>
           </div>
           <div class="text-right flex-shrink-0">
-            <span class="badge-offline bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-mono text-[11px] font-bold">
-              Wallet: ₹${((c.wallet_balance || 0) / 100).toFixed(2)}
-            </span>
-            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Sponsor: ${c.sponsor_name || 'None'}</div>
+            ${(window.FeatureFlags && FeatureFlags.isMlmEnabled()) ? `
+              <span class="badge-offline bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-mono text-[11px] font-bold">
+                Wallet: ₹${((c.wallet_balance || 0) / 100).toFixed(2)}
+              </span>
+            ` : ''}
+            ${(window.FeatureFlags && FeatureFlags.isCustomerNetworkEnabled()) ? `
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Sponsor: ${c.sponsor_name || 'None'}</div>
+            ` : ''}
           </div>
         </div>
       `).join('');
@@ -457,10 +461,20 @@ const POS = {
     // Update wallet checkbox label & state
     const walletCheck = document.getElementById('pos-redeem-wallet');
     const walletLabel = document.getElementById('pos-wallet-label');
-    if (walletCheck && walletLabel) {
+    const walletContainer = document.getElementById('pos-wallet-redeem-container');
+
+    if (window.FeatureFlags && !FeatureFlags.isMlmEnabled()) {
+      if (walletCheck) {
+        walletCheck.disabled = true;
+        walletCheck.checked = false;
+      }
+      this.redeemWallet = false;
+      if (walletContainer) walletContainer.style.display = 'none';
+    } else if (walletCheck && walletLabel) {
       if (customer && customer.wallet_balance > 0) {
         walletCheck.disabled = false;
         walletLabel.textContent = `Redeem Wallet Balance (${API.formatINR(customer.wallet_balance)})`;
+        if (walletContainer) walletContainer.style.display = 'block';
       } else {
         walletCheck.disabled = true;
         walletCheck.checked = false;
@@ -837,16 +851,18 @@ const POS = {
     const grossAfterDiscount = Math.max(0, subtotal + gstTotal - discountPaise);
 
     let walletDeducted = 0;
-    if (this.redeemWallet && this.customer && this.customer.wallet_balance > 0) {
+    const mlmEnabled = Boolean(window.FeatureFlags && FeatureFlags.isMlmEnabled());
+
+    if (mlmEnabled && this.redeemWallet && this.customer && this.customer.wallet_balance > 0) {
       walletDeducted = Math.min(this.customer.wallet_balance, grossAfterDiscount);
     }
 
     const finalTotal = Math.max(0, grossAfterDiscount - walletDeducted);
 
-    // CRITICAL MLM LOGIC: Discount reduces company's net profit
+    // Standard Retail vs 5-Gen MLM Net Profit & Dividend calculation
     const adjustedNetProfit = Math.max(0, totalGrossProfit - discountPaise);
-    const dividendPool = adjustedNetProfit > 0 ? Math.floor(adjustedNetProfit * 0.35) : 0;
-    const customerCashback = Math.floor(dividendPool * 0.30);
+    const dividendPool = (mlmEnabled && adjustedNetProfit > 0) ? Math.floor(adjustedNetProfit * 0.35) : 0;
+    const customerCashback = mlmEnabled ? Math.floor(dividendPool * 0.30) : 0;
 
     // Update DOM Elements
     const subtotalEl = document.getElementById('pos-summary-subtotal');

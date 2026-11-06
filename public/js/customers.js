@@ -259,7 +259,7 @@ const Customers = {
           <td class="mono font-semibold text-blue-600 dark:text-blue-400">
             <i class="fa-solid fa-phone text-[11px] mr-1"></i> ${c.mobile || '-'}
           </td>
-          <td>
+          <td class="cust-td-sponsor" style="${window.FeatureFlags && !FeatureFlags.isCustomerNetworkEnabled() ? 'display:none;' : ''}">
             ${c.sponsor_name ? `
               <div>
                 <strong class="text-slate-800 dark:text-slate-200">${c.sponsor_name}</strong>
@@ -267,7 +267,7 @@ const Customers = {
               </div>
             ` : `<span class="badge-offline bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700">Root / None</span>`}
           </td>
-          <td>
+          <td class="cust-td-wallet" style="${window.FeatureFlags && !FeatureFlags.isMlmEnabled() ? 'display:none;' : ''}">
             <div class="mono font-bold text-emerald-600 dark:text-emerald-400 text-base">
               ${API.formatINR(c.wallet_balance || 0)}
             </div>
@@ -288,9 +288,11 @@ const Customers = {
               <button class="btn py-1 px-2.5 text-xs font-bold ${hasDues ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700'}" onclick="Customers.openCollectDuesModal(${typeof c.id === 'number' ? c.id : `'${c.id}'`})" title="${hasDues ? 'Collect Pending Dues' : 'View Customer Khata / Ledger'}">
                 <i class="fa-solid fa-book-open mr-1 ${hasDues ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}"></i> Khata
               </button>
-              <button class="btn btn-secondary py-1 px-2.5 text-xs" onclick="Customers.viewLineage(${typeof c.id === 'number' ? c.id : `'${c.id}'`}, '${safeName}')" title="View Sponsor Tree">
-                <i class="fa-solid fa-sitemap text-blue-600 dark:text-blue-400"></i> Tree
-              </button>
+              ${(window.FeatureFlags && FeatureFlags.isCustomerNetworkEnabled()) ? `
+                <button class="btn btn-secondary cust-action-tree-btn py-1 px-2.5 text-xs" onclick="Customers.viewLineage(${typeof c.id === 'number' ? c.id : `'${c.id}'`}, '${safeName}')" title="View Sponsor Tree">
+                  <i class="fa-solid fa-sitemap text-blue-600 dark:text-blue-400"></i> Tree
+                </button>
+              ` : ''}
               <button class="btn btn-primary py-1 px-2.5 text-xs" onclick="Customers.selectForPOS(${typeof c.id === 'number' ? c.id : `'${c.id}'`})" title="Select for POS Billing">
                 <i class="fa-solid fa-check"></i> POS
               </button>
@@ -306,6 +308,12 @@ const Customers = {
     document.getElementById('cust-modal-name').value = '';
     document.getElementById('cust-modal-mobile').value = '';
     document.getElementById('cust-modal-sponsor').value = '';
+
+    const sponsorContainer = document.getElementById('cust-modal-sponsor-container');
+    if (sponsorContainer) {
+      sponsorContainer.style.display = (window.FeatureFlags && !FeatureFlags.isCustomerNetworkEnabled()) ? 'none' : 'block';
+    }
+
     const sponsorResults = document.getElementById('sponsor-search-results');
     if (sponsorResults) {
       sponsorResults.innerHTML = '';
@@ -356,12 +364,16 @@ const Customers = {
     }
 
     // 2. INSTANT OPTIMISTIC LOCK (0ms Latency for cashier)
+    const effectiveSponsorMobile = (window.FeatureFlags && FeatureFlags.isCustomerNetworkEnabled() && sponsor_mobile)
+      ? sponsor_mobile
+      : null;
+
     const tempId = `temp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const optimisticCust = {
       id: tempId,
       name,
       mobile: cleanMobile,
-      sponsor_mobile: sponsor_mobile || null,
+      sponsor_mobile: effectiveSponsorMobile,
       wallet_balance: 0,
       pending_balance: 0,
       is_offline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
@@ -393,7 +405,7 @@ const Customers = {
             await OfflineQueue.savePendingCustomer({
               name,
               mobile: cleanMobile,
-              sponsor_mobile: sponsor_mobile || null
+              sponsor_mobile: effectiveSponsorMobile
             });
             if (window.OfflineSync) window.OfflineSync.updateUI();
           }
@@ -406,7 +418,7 @@ const Customers = {
           const res = await API.createCustomer({
             name,
             mobile: cleanMobile,
-            sponsor_mobile: sponsor_mobile || null
+            sponsor_mobile: effectiveSponsorMobile
           });
           serverCust = (res && res.customer) ? res.customer : res;
         } catch (apiErr) {
@@ -450,6 +462,12 @@ const Customers = {
   },
 
   async viewLineage(customerId, customerName) {
+    if (window.FeatureFlags && !FeatureFlags.isCustomerNetworkEnabled()) {
+      if (window.POS) {
+        POS.showToast('Customer Network features are currently disabled in Settings.', 'info');
+      }
+      return;
+    }
     const titleEl = document.getElementById('lineage-modal-title');
     const container = document.getElementById('lineage-tree-container');
     const modal = document.getElementById('lineage-modal');

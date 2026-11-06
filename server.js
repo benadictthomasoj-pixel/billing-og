@@ -51,6 +51,8 @@ app.use('/api/setup', require('./server/routes/setup'));
 app.use('/api/v1/setup', require('./server/routes/setup'));
 app.use('/api/updates', require('./server/routes/updates'));
 app.use('/api/v1/updates', require('./server/routes/updates'));
+app.use('/api/settings', require('./server/routes/settings'));
+app.use('/api/v1/settings', require('./server/routes/settings'));
 
 // Lightweight health check endpoint for local POS heartbeat and connectivity detection
 app.get(['/api/health', '/api/v1/health'], (req, res) => {
@@ -123,12 +125,15 @@ async function startServer() {
   validateStartupConfig();
   await testDatabaseConnection();
 
+  const { isMlmEnabled, isCustomerNetworkEnabled } = require('./server/featureFlags');
+
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`====================================================`);
     console.log(` ONAM — POS & Inventory Management System (V1)       `);
     console.log(` Local URL: http://localhost:${PORT}                 `);
     console.log(` Database: PostgreSQL (Supabase Cloud)              `);
-    console.log(` MLM Engine: 5-Generation Dividend Active (35% Pool)`);
+    console.log(` MLM Engine: ${isMlmEnabled() ? '5-Gen Dividend Active (35% Pool)' : 'Disabled (Standard Retail Mode)'}`);
+    console.log(` Customer Network: ${isCustomerNetworkEnabled() ? 'Active' : 'Disabled (Retail Billing Mode)'}     `);
     console.log(` Automated Daily Backups: Active (11:59 PM)         `);
     console.log(` Software Updates: Checking Engine Active (V2 Ready)`);
     console.log(` Mode: Stable V1 Billing & Inventory Release        `);

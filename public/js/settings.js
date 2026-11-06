@@ -8,6 +8,9 @@ const SettingsManager = {
     if (window.BillDesignManager && typeof BillDesignManager.init === 'function') {
       BillDesignManager.init();
     }
+    if (window.CustomiseManager && typeof CustomiseManager.init === 'function') {
+      CustomiseManager.init();
+    }
     if (window.UpdateManager && typeof UpdateManager.init === 'function') {
       UpdateManager.init();
     }
@@ -86,6 +89,14 @@ const SettingsManager = {
     // Refresh System Information and Updates
     if (window.UpdateManager && typeof UpdateManager.loadSystemInfo === 'function') {
       UpdateManager.loadSystemInfo();
+    }
+
+    // Refresh Customise Feature Controls
+    if (window.FeatureFlags && typeof FeatureFlags.fetch === 'function') {
+      await FeatureFlags.fetch();
+      if (window.CustomiseManager && typeof CustomiseManager.renderState === 'function') {
+        CustomiseManager.renderState();
+      }
     }
   },
 

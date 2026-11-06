@@ -237,6 +237,45 @@ router.post('/bill-design/reset', authenticateStaff, requireRole([ROLES.STORE_MA
   }
 });
 
+// Customise Feature Flag Endpoints
+const { getCustomiseSettings, updateCustomiseSettings } = require('../featureFlags');
+
+// GET /api/setup/customise or /api/v1/setup/customise
+router.get('/customise', (req, res) => {
+  try {
+    const settings = getCustomiseSettings();
+    return res.json({ success: true, settings });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/setup/customise or /api/v1/setup/customise
+router.post('/customise', authenticateStaff, requireRole([ROLES.ADMIN]), async (req, res) => {
+  try {
+    const { MLM_FEATURE_ENABLED, CUSTOMER_NETWORK_ENABLED } = req.body;
+    const updated = await updateCustomiseSettings(
+      { MLM_FEATURE_ENABLED, CUSTOMER_NETWORK_ENABLED },
+      req.user
+    );
+    return res.json({
+      success: true,
+      message: 'Customise feature settings updated successfully.',
+      settings: updated
+    });
+  } catch (err) {
+    const statusCode = err.status || (err.code === 'DEPENDENCY_ERROR' ? 400 : 500);
+    return res.status(statusCode).json({
+      success: false,
+      code: err.code || 'UPDATE_FAILED',
+      error: err.message,
+      message: err.message,
+      requiresCustomerNetwork: Boolean(err.requiresCustomerNetwork),
+      requiresMlmDisableFirst: Boolean(err.requiresMlmDisableFirst)
+    });
+  }
+});
+
 module.exports = router;
 module.exports.getDefaultBillDesign = getDefaultBillDesign;
 module.exports.sanitizeBillDesign = sanitizeBillDesign;
