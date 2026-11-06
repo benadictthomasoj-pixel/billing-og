@@ -22,3 +22,4 @@ runtimes/
 *.p8
 *.cer
 *.crt
+*_store.json

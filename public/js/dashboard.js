@@ -1,22 +1,53 @@
 /**
- * Dashboard Real-Time KPI Cards & Recent Activity Logic
+ * Dashboard Controller (Role-Based: Admin Portal vs Staff Portal)
+ *
+ * Implements:
+ * 1. ADMIN PORTAL DASHBOARD:
+ *    - Full business visibility: Sales, Net profit, Dividend pool, COGS, Low stock alerts,
+ *      Recent transactions with net profit.
+ * 2. STAFF PORTAL DASHBOARD:
+ *    - Operational day-to-day focus: Today's sales total, Orders count, Products sold,
+ *      Total quantity sold, Cash vs UPI sales, Khata dues balance.
+ *    - Today's Products Sold Table (Product, Quantity sold, Transactions, Sales value).
+ *    - Recent transactions stripped of all profit data.
+ *    - STRICT FINANCIAL PRIVACY: Zero profit, zero margin visibility.
  */
 
-const Dashboard = {
-  init() {
-    const staff = API.getCurrentStaff();
-    if (staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER')) {
-      if (window.App && window.App.currentTab === 'dashboard') {
-        this.loadStats();
-      }
+window.Dashboard = {
+  async init() {
+    this.bindEvents();
+    if (window.App && window.App.currentTab === 'dashboard') {
+      await this.loadStats();
+    }
+  },
+
+  bindEvents() {
+    // Date filter for staff dashboard
+    const staffDateFilter = document.getElementById('staff-dash-date-filter');
+    if (staffDateFilter) {
+      staffDateFilter.addEventListener('change', () => this.loadStaffDashboard());
     }
   },
 
   async loadStats() {
     const staff = API.getCurrentStaff();
-    if (!staff || (staff.role !== 'ADMIN' && staff.role !== 'STORE_MANAGER')) {
-      return;
+    const isAdmin = staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER');
+
+    const adminContainer = document.getElementById('admin-dashboard-container');
+    const staffContainer = document.getElementById('staff-dashboard-container');
+
+    if (isAdmin) {
+      if (adminContainer) adminContainer.classList.remove('hidden');
+      if (staffContainer) staffContainer.classList.add('hidden');
+      await this.loadAdminDashboard();
+    } else {
+      if (adminContainer) adminContainer.classList.add('hidden');
+      if (staffContainer) staffContainer.classList.remove('hidden');
+      await this.loadStaffDashboard();
     }
+  },
+
+  async loadAdminDashboard() {
     try {
       const data = await API.getDashboardStats();
       if (!data) return;
@@ -75,7 +106,7 @@ const Dashboard = {
         }
       }
 
-      // Recent Invoices
+      // Recent Invoices (Admin sees net profit)
       const recentTbody = document.getElementById('dash-recent-invoices-tbody');
       if (recentTbody) {
         if (!data.recentInvoices || data.recentInvoices.length === 0) {
@@ -99,9 +130,82 @@ const Dashboard = {
           `).join('');
         }
       }
-
     } catch (err) {
-      console.error('Failed to load dashboard statistics', err);
+      console.error('Failed to load admin dashboard stats:', err);
+    }
+  },
+
+  async loadStaffDashboard() {
+    try {
+      const dateFilterEl = document.getElementById('staff-dash-date-filter');
+      const targetDate = dateFilterEl ? dateFilterEl.value : '';
+
+      const res = await API.getStaffDashboard(targetDate);
+      if (!res || !res.metrics) return;
+
+      const m = res.metrics;
+      const salesEl = document.getElementById('staff-dash-sales');
+      const ordersEl = document.getElementById('staff-dash-orders');
+      const prodsCountEl = document.getElementById('staff-dash-prods-count');
+      const qtySoldEl = document.getElementById('staff-dash-qty-sold');
+      const cashSalesEl = document.getElementById('staff-dash-cash-sales');
+      const upiSalesEl = document.getElementById('staff-dash-upi-sales');
+      const paymentsEl = document.getElementById('staff-dash-payments-received');
+      const duesEl = document.getElementById('staff-dash-khata-dues');
+
+      if (salesEl) salesEl.textContent = API.formatINR(m.today_sales_paise || 0);
+      if (ordersEl) ordersEl.textContent = `${m.total_orders || 0} Bills`;
+      if (prodsCountEl) prodsCountEl.textContent = m.total_products_sold || 0;
+      if (qtySoldEl) qtySoldEl.textContent = `${m.total_quantity_sold || 0} Units`;
+      if (cashSalesEl) cashSalesEl.textContent = API.formatINR(m.cash_sales_paise || 0);
+      if (upiSalesEl) upiSalesEl.textContent = API.formatINR(m.upi_sales_paise || 0);
+      if (paymentsEl) paymentsEl.textContent = API.formatINR(m.payments_received_paise || 0);
+      if (duesEl) duesEl.textContent = API.formatINR(m.outstanding_khata_paise || 0);
+
+      // Render Today's Products Sold Table
+      const prodsTbody = document.getElementById('staff-dash-products-sold-tbody');
+      if (prodsTbody) {
+        const prods = res.products_sold || [];
+        if (prods.length === 0) {
+          prodsTbody.innerHTML = `<tr><td colspan="4" class="text-center py-6 text-slate-400">No products billed today</td></tr>`;
+        } else {
+          prodsTbody.innerHTML = prods.map(p => `
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors border-b border-slate-100 dark:border-slate-800">
+              <td class="font-semibold text-slate-800 dark:text-slate-100">${p.product_name}</td>
+              <td class="font-mono text-center font-bold text-blue-600 dark:text-blue-400">${p.quantity_sold}</td>
+              <td class="font-mono text-center text-slate-600 dark:text-slate-400">${p.transaction_count}</td>
+              <td class="font-mono text-right font-bold text-slate-900 dark:text-white">${API.formatINR(p.sales_amount_paise)}</td>
+            </tr>
+          `).join('');
+        }
+      }
+
+      // Render Staff Recent Invoices (NO profit column)
+      const staffRecentTbody = document.getElementById('staff-dash-recent-invoices-tbody');
+      if (staffRecentTbody) {
+        const invs = res.recent_invoices || [];
+        if (invs.length === 0) {
+          staffRecentTbody.innerHTML = `<tr><td colspan="4" class="text-center py-6 text-slate-400">No recent transactions</td></tr>`;
+        } else {
+          staffRecentTbody.innerHTML = invs.map(inv => `
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors border-b border-slate-100 dark:border-slate-800">
+              <td class="font-mono font-semibold text-blue-600 dark:text-blue-400">${inv.invoice_no}</td>
+              <td>
+                <div class="font-semibold text-slate-800 dark:text-slate-100">${inv.customer_name}</div>
+                <small class="mono text-slate-500 text-[11px]">${inv.customer_mobile}</small>
+              </td>
+              <td class="font-mono font-bold text-emerald-600">${API.formatINR(inv.final_total)}</td>
+              <td>
+                <button class="btn btn-secondary py-1 px-2 text-xs" onclick="Reports.viewInvoiceDetail(${inv.id})">
+                  <i class="fa-solid fa-eye"></i>
+                </button>
+              </td>
+            </tr>
+          `).join('');
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load staff dashboard:', err);
     }
   }
 };

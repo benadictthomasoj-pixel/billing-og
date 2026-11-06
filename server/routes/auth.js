@@ -10,6 +10,7 @@ const AUTH_SECRET = process.env.PORTAL_SECRET || process.env.JWT_SECRET || 'reta
 // Staff Authentication Endpoint: POST /api/auth/staff-login
 // ============================================================================
 const { ROLES, createStaffToken, normalizeRole, verifyToken, authenticateStaff } = require('../middleware/auth');
+const staffService = require('../services/staffService');
 const fs = require('fs');
 const path = require('path');
 
@@ -158,18 +159,46 @@ router.post('/staff-login', staffLoginLimiter, async (req, res) => {
       });
     }
 
-    let matchedRole = matchStaffRole(cleanInput);
-    let staffName = 'Staff Member';
+    let authenticatedStaff = null;
 
-    if (matchedRole === ROLES.ADMIN) {
-      staffName = storeConfig.ownerName || 'Store Administrator';
-    } else if (matchedRole === ROLES.STORE_MANAGER) {
-      staffName = 'Store Manager';
-    } else if (matchedRole === ROLES.CASHIER) {
-      staffName = 'Cashier Terminal';
+    // 1. First attempt: individual account authentication via staffService
+    try {
+      authenticatedStaff = await staffService.authenticate(cleanUser, cleanInput);
+    } catch (authErr) {
+      if (authErr.code === 'ACCOUNT_LOCKED' || authErr.status === 429) {
+        return res.status(429).json({
+          success: false,
+          locked: true,
+          error: 'ACCOUNT_LOCKED',
+          message: authErr.message
+        });
+      }
     }
 
-    if (!matchedRole) {
+    // 2. Fallback attempt: match against legacy environment variable / role credentials
+    if (!authenticatedStaff) {
+      const matchedRole = matchStaffRole(cleanInput);
+      if (matchedRole) {
+        let staffName = 'Staff Member';
+        if (matchedRole === ROLES.ADMIN) {
+          staffName = storeConfig.ownerName || 'Store Administrator';
+        } else if (matchedRole === ROLES.STORE_MANAGER) {
+          staffName = 'Store Manager';
+        } else if (matchedRole === ROLES.CASHIER) {
+          staffName = 'Cashier Terminal';
+        }
+        authenticatedStaff = {
+          userId: 1,
+          id: 1,
+          username: cleanUser || matchedRole.toLowerCase(),
+          name: staffName,
+          role: matchedRole,
+          must_change_pin: false
+        };
+      }
+    }
+
+    if (!authenticatedStaff) {
       return res.status(401).json({
         success: false,
         error: 'INVALID_CREDENTIALS',
@@ -177,11 +206,12 @@ router.post('/staff-login', staffLoginLimiter, async (req, res) => {
       });
     }
 
-    // Role-specific check if user requested a role
-    if (requestedRole && requestedRole !== matchedRole) {
-      // Administrator can act in lower roles if requested
-      if (matchedRole === ROLES.ADMIN) {
-        matchedRole = requestedRole;
+    let effectiveRole = authenticatedStaff.role;
+
+    // Role-specific check if user requested a lower role (e.g., admin acting as cashier)
+    if (requestedRole && requestedRole !== effectiveRole) {
+      if (effectiveRole === ROLES.ADMIN) {
+        effectiveRole = requestedRole;
       } else {
         return res.status(403).json({
           success: false,
@@ -192,10 +222,10 @@ router.post('/staff-login', staffLoginLimiter, async (req, res) => {
     }
 
     const token = createStaffToken({
-      userId: 1,
-      username: cleanUser || matchedRole.toLowerCase(),
-      name: staffName,
-      role: matchedRole
+      userId: authenticatedStaff.userId || authenticatedStaff.id || 1,
+      username: authenticatedStaff.username,
+      name: authenticatedStaff.name,
+      role: effectiveRole
     });
 
     return res.status(200).json({
@@ -203,14 +233,31 @@ router.post('/staff-login', staffLoginLimiter, async (req, res) => {
       message: 'Staff authentication successful.',
       token,
       staff: {
-        username: cleanUser || matchedRole.toLowerCase(),
-        name: staffName,
-        role: matchedRole
+        id: authenticatedStaff.userId || authenticatedStaff.id || 1,
+        username: authenticatedStaff.username,
+        name: authenticatedStaff.name,
+        role: effectiveRole,
+        must_change_pin: Boolean(authenticatedStaff.must_change_pin)
       }
     });
   } catch (err) {
     console.error('Staff Login Error:', err.message);
     return res.status(500).json({ success: false, message: 'Staff login failed.' });
+  }
+});
+
+// POST /api/auth/change-pin - Change staff/admin PIN (Authenticated)
+router.post('/change-pin', authenticateStaff, async (req, res) => {
+  try {
+    const { current_pin, new_pin } = req.body;
+    await staffService.changePin(req.user.userId || req.user.id, current_pin, new_pin);
+    res.json({
+      success: true,
+      message: 'PIN updated successfully.'
+    });
+  } catch (err) {
+    console.error('Change PIN Error:', err.message);
+    res.status(err.status || 400).json({ success: false, message: err.message });
   }
 });
 

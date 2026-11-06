@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { authenticateStaff, requireRole, ROLES } = require('../middleware/auth');
+const stockMovementService = require('../services/stockMovementService');
 
 // Helper to validate positive integer product IDs
 function parseProductId(id) {
@@ -111,8 +112,8 @@ router.get('/:id', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MA
   }
 });
 
-// POST /api/products - add a new product (Manager or Admin only)
-router.post('/', authenticateStaff, requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
+// POST /api/products - add a new product (Staff, Manager or Admin)
+router.post('/', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
     const { 
       name, 
@@ -163,15 +164,21 @@ router.post('/', authenticateStaff, requireRole([ROLES.STORE_MANAGER, ROLES.ADMI
       parseInt(gst_rate) || 0
     ]);
 
-    res.json(insertRes.rows[0]);
+    const createdProduct = insertRes.rows[0];
+    res.status(201).json({
+      success: true,
+      message: 'Product created successfully.',
+      product: createdProduct,
+      ...createdProduct
+    });
   } catch (err) {
     console.error("Route Error:", err);
     res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
-// PUT /api/products/:id - update product (Manager or Admin only)
-router.put('/:id', authenticateStaff, requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
+// PUT /api/products/:id - update product (Staff, Manager or Admin)
+router.put('/:id', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
     const productId = parseProductId(req.params.id);
     if (!productId) {
@@ -240,14 +247,66 @@ router.put('/:id', authenticateStaff, requireRole([ROLES.STORE_MANAGER, ROLES.AD
   }
 });
 
-// POST /api/products/:id/adjust-stock - quick stock update (Manager or Admin only)
-router.post('/:id/adjust-stock', authenticateStaff, requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
+// POST /api/products/stock - stock entry & adjustment by body payload (Staff, Manager or Admin)
+router.post('/stock', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
+  try {
+    const productId = parseProductId(req.body.product_id || req.body.productId);
+    if (!productId) {
+      return res.status(400).json({ success: false, message: 'Invalid product ID.' });
+    }
+    const delta = parseInt(req.body.adjustment !== undefined ? req.body.adjustment : req.body.quantity);
+    if (isNaN(delta)) {
+      return res.status(400).json({ success: false, message: 'Valid adjustment/quantity number required' });
+    }
+
+    const productRes = await db.query('SELECT * FROM products WHERE id = $1', [productId]);
+    const product = productRes.rows[0];
+    if (!product) {
+      return res.status(404).json({ success: false, message: 'Product not found' });
+    }
+
+    const newStock = product.stock + delta;
+    if (newStock < 0) {
+      return res.status(400).json({ success: false, message: `Cannot reduce stock below 0. Current stock: ${product.stock}` });
+    }
+
+    const updateRes = await db.query('UPDATE products SET stock = $1 WHERE id = $2 RETURNING *', [newStock, productId]);
+
+    // Record stock movement audit history
+    await stockMovementService.recordMovement({
+      productId,
+      productName: product.name,
+      movementType: delta >= 0 ? 'ADDITION' : 'ADJUSTMENT',
+      quantityChanged: delta,
+      previousStock: product.stock,
+      newStock,
+      purchasePrice: req.body.purchase_price !== undefined ? parseInt(req.body.purchase_price, 10) : product.purchase_price,
+      supplierName: req.body.supplier || req.body.supplier_name || null,
+      notes: req.body.notes || null,
+      user: req.user
+    }).catch(err => console.warn('[StockAudit] Notice recording movement:', err.message));
+
+    const updatedProd = updateRes.rows[0];
+    res.json({
+      success: true,
+      message: 'Stock updated successfully.',
+      product: updatedProd,
+      ...updatedProd
+    });
+  } catch (err) {
+    console.error("Route Error in /stock:", err);
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
+  }
+});
+
+// POST /api/products/:id/adjust-stock - stock entry & adjustment (Staff, Manager or Admin)
+router.post('/:id/adjust-stock', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
     const productId = parseProductId(req.params.id);
     if (!productId) {
       return res.status(400).json({ success: false, message: 'Invalid product ID.' });
     }
-    const { adjustment } = req.body;
+    const { adjustment, supplier, supplier_name, purchase_price, notes } = req.body;
     const delta = parseInt(adjustment);
     if (isNaN(delta)) {
       return res.status(400).json({ success: false, message: 'Valid adjustment number required' });
@@ -265,10 +324,36 @@ router.post('/:id/adjust-stock', authenticateStaff, requireRole([ROLES.STORE_MAN
     }
 
     const updateRes = await db.query('UPDATE products SET stock = $1 WHERE id = $2 RETURNING *', [newStock, productId]);
+
+    // Record stock movement audit history
+    await stockMovementService.recordMovement({
+      productId,
+      productName: product.name,
+      movementType: delta >= 0 ? 'ADDITION' : 'ADJUSTMENT',
+      quantityChanged: delta,
+      previousStock: product.stock,
+      newStock,
+      purchasePrice: purchase_price !== undefined ? parseInt(purchase_price, 10) : product.purchase_price,
+      supplierName: supplier || supplier_name || null,
+      notes: notes || null,
+      user: req.user
+    }).catch(err => console.warn('[StockAudit] Notice recording movement:', err.message));
+
     res.json(updateRes.rows[0]);
   } catch (err) {
     console.error("Route Error:", err);
     res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
+  }
+});
+
+// GET /api/products/:id/movements - view stock movement history for a product
+router.get('/:id/movements', authenticateStaff, async (req, res) => {
+  try {
+    const productId = parseProductId(req.params.id);
+    const movements = await stockMovementService.listMovements({ productId });
+    res.json(movements);
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Failed to retrieve stock movements.' });
   }
 });
 

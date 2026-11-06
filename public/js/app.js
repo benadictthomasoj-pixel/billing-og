@@ -32,6 +32,10 @@ window.App = {
     Payouts.init();
     Reports.init();
     Dashboard.init();
+    if (window.Expenses) Expenses.init();
+    if (window.CashClosing) CashClosing.init();
+    if (window.StaffManagement) StaffManagement.init();
+    if (window.ProfitLoss) ProfitLoss.init();
     if (window.SettingsManager) {
       SettingsManager.init();
     }
@@ -65,6 +69,15 @@ window.App = {
     if (tabName === 'payouts' && window.FeatureFlags && !FeatureFlags.isMlmEnabled()) {
       tabName = 'pos';
     }
+
+    const currentStaff = API.getCurrentStaff();
+    const isStaffUser = currentStaff && (currentStaff.role === 'CASHIER' || currentStaff.role === 'STAFF');
+
+    // Admin-only views protection on frontend router
+    if (isStaffUser && ['profit-loss', 'staff-management', 'settings', 'payouts'].includes(tabName)) {
+      tabName = 'pos';
+    }
+
     this.currentTab = tabName;
 
     // Update sidebar navigation active state
@@ -97,6 +110,14 @@ window.App = {
       Payouts.loadPayouts();
     } else if (tabName === 'reports') {
       Reports.loadCurrentTab();
+    } else if (tabName === 'expenses') {
+      if (window.Expenses) Expenses.loadExpenses();
+    } else if (tabName === 'cash-closing') {
+      if (window.CashClosing) CashClosing.loadTodaySummary();
+    } else if (tabName === 'staff-management') {
+      if (window.StaffManagement) StaffManagement.loadStaff();
+    } else if (tabName === 'profit-loss') {
+      if (window.ProfitLoss) ProfitLoss.loadReport();
     } else if (tabName === 'settings') {
       if (window.SettingsManager) {
         SettingsManager.loadSettings();

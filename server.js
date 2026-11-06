@@ -53,6 +53,12 @@ app.use('/api/updates', require('./server/routes/updates'));
 app.use('/api/v1/updates', require('./server/routes/updates'));
 app.use('/api/settings', require('./server/routes/settings'));
 app.use('/api/v1/settings', require('./server/routes/settings'));
+app.use('/api/expenses', require('./server/routes/expenses'));
+app.use('/api/v1/expenses', require('./server/routes/expenses'));
+app.use('/api/cash-closing', require('./server/routes/cashClosing'));
+app.use('/api/v1/cash-closing', require('./server/routes/cashClosing'));
+app.use('/api/staff', require('./server/routes/staff'));
+app.use('/api/v1/staff', require('./server/routes/staff'));
 
 // Lightweight health check endpoint for local POS heartbeat and connectivity detection
 app.get(['/api/health', '/api/v1/health'], (req, res) => {

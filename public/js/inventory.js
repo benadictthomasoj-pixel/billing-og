@@ -133,6 +133,9 @@ const Inventory = {
       return;
     }
 
+    const currentStaff = API.getCurrentStaff();
+    const isAdmin = currentStaff && (currentStaff.role === 'ADMIN' || currentStaff.role === 'STORE_MANAGER');
+
     tbody.innerHTML = products.map((p, idx) => {
       const margin = p.selling_price - p.purchase_price;
       const marginPct = p.selling_price > 0 ? ((margin / p.selling_price) * 100).toFixed(1) : 0;
@@ -162,7 +165,7 @@ const Inventory = {
               </button>
             </div>
           </td>
-          <td class="mono text-slate-700 dark:text-slate-300">${API.formatINR(p.purchase_price)}</td>
+          <td class="mono text-slate-700 dark:text-slate-300">${isAdmin ? API.formatINR(p.purchase_price) : '<span class="text-slate-400">--</span>'}</td>
           <td class="mono text-slate-400 dark:text-slate-500">${API.formatINR(p.mrp)}</td>
           <td class="mono font-bold text-emerald-600 dark:text-emerald-400">${API.formatINR(p.selling_price)}</td>
           <td>
@@ -171,8 +174,11 @@ const Inventory = {
             </span>
           </td>
           <td>
-            <div class="mono text-blue-600 dark:text-blue-400 font-semibold">${API.formatINR(margin)}</div>
-            <small class="text-[10px] text-slate-500 dark:text-slate-400">${marginPct}% Margin</small>
+            ${isAdmin 
+              ? `<div class="mono text-blue-600 dark:text-blue-400 font-semibold">${API.formatINR(margin)}</div>
+                 <small class="text-[10px] text-slate-500 dark:text-slate-400">${marginPct}% Margin</small>`
+              : `<div class="mono text-slate-400 font-semibold">--</div>
+                 <small class="text-[10px] text-slate-400">Restricted</small>`}
           </td>
           <td>
             <div class="flex gap-1.5">

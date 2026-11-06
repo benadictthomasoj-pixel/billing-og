@@ -1,16 +1,274 @@
+/**
+ * Reports & Analytics Router
+ *
+ * Implements:
+ * 1. STAFF PORTAL OPERATIONAL DASHBOARD (/api/reports/staff-dashboard):
+ *    - Today's sales total, bills count, products sold, quantity sold.
+ *    - Cash sales, UPI sales, other payment methods, payments received, Khata balance.
+ *    - Today's Products Sold breakdown (product name, quantity, transactions, sales value).
+ *    - STRICT FINANCIAL PRIVACY: Zero profit, zero COGS, zero purchase prices.
+ *
+ * 2. ADMIN PORTAL FINANCIAL DASHBOARD & P&L (/api/reports/dashboard & /api/reports/profit-loss):
+ *    - Complete business financial visibility: Gross sales, Net sales, COGS, Gross profit,
+ *      Approved operating expenses, Net operating profit, payment breakdowns, Khata dues.
+ *    - Periodic reports (Daily, Weekly, Monthly, Yearly, Custom).
+ *    - Strictly Admin only.
+ */
+
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { authenticateStaff, requireRole, ROLES } = require('../middleware/auth');
+const { authenticateStaff, requireRole, ROLES, normalizeRole } = require('../middleware/auth');
 const { isMlmEnabled } = require('../featureFlags');
+const expenseService = require('../services/expenseService');
+const { calculateProfitAndLoss } = require('../services/profitCalculationService');
 
-// CRITICAL SECURITY CONTROL:
-// All reports endpoints expose sensitive profit margins, revenue figures, and tax data.
-// Restrict to STORE_MANAGER and ADMIN roles.
-router.use(authenticateStaff, requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]));
+// All reports routes require valid staff authentication
+router.use(authenticateStaff);
 
-// GET /api/reports/dashboard or /api/v1/reports - KPI overview
-router.get(['/dashboard', '/'], async (req, res) => {
+// ============================================================================
+// STAFF OPERATIONAL REPORTING (Permitted for all authenticated staff)
+// ============================================================================
+
+// GET /api/reports/staff-dashboard - Operational sales overview & products sold
+router.get(['/staff-dashboard', '/staff/daily-sales'], async (req, res) => {
+  try {
+    const targetDate = req.query.date || new Date().toISOString().slice(0, 10);
+
+    // 1. Invoices overview for target date
+    const invoicesRes = await db.query(`
+      SELECT 
+        id, invoice_no, final_total, amount_paid, balance_due, created_at, user_id
+      FROM invoices
+      WHERE DATE(created_at) = $1
+    `, [targetDate]);
+    const invoices = invoicesRes.rows || [];
+
+    let todaySalesPaise = 0;
+    let totalCashPaise = 0;
+    let totalUpiPaise = 0;
+    let totalOtherPaise = 0;
+    let totalOrders = invoices.length;
+
+    for (const inv of invoices) {
+      const ft = parseInt(inv.final_total || 0, 10);
+      const paid = parseInt(inv.amount_paid || 0, 10);
+      todaySalesPaise += ft;
+      totalCashPaise += paid; // In retail POS mode, default direct checkout collections
+    }
+
+    // 2. Payments received today (Khata settlement payments)
+    let paymentsReceivedPaise = 0;
+    try {
+      const payRes = await db.query(`
+        SELECT amount_received, payment_note
+        FROM invoice_payments
+        WHERE DATE(created_at) = $1
+      `, [targetDate]);
+      if (payRes && payRes.rows) {
+        for (const p of payRes.rows) {
+          const note = String(p.payment_note || '');
+          if (!note.includes('Initial Checkout')) {
+            paymentsReceivedPaise += parseInt(p.amount_received || 0, 10);
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 3. Outstanding Khata amount across all customers
+    let outstandingKhataPaise = 0;
+    try {
+      const dueRes = await db.query(`
+        SELECT COALESCE(SUM(balance_due), 0)::bigint AS total_due
+        FROM invoices
+        WHERE balance_due > 0
+      `);
+      if (dueRes && dueRes.rows[0]) {
+        outstandingKhataPaise = parseInt(dueRes.rows[0].total_due, 10);
+      }
+    } catch (_) {}
+
+    // 4. Products sold today (Product name, quantity sold, transactions count, sales value)
+    const invoiceIds = invoices.map(i => i.id);
+    const productsSoldMap = new Map();
+    let totalQuantitySold = 0;
+
+    if (invoiceIds.length > 0) {
+      try {
+        const itemsRes = await db.query(`
+          SELECT 
+            ii.product_id,
+            ii.product_name,
+            ii.quantity,
+            ii.item_total
+          FROM invoice_items ii
+          WHERE ii.invoice_id = ANY($1)
+        `, [invoiceIds]);
+
+        for (const item of (itemsRes.rows || [])) {
+          const pId = item.product_id;
+          const qty = Number(item.quantity || 1);
+          const salesVal = parseInt(item.item_total || 0, 10);
+
+          totalQuantitySold += qty;
+
+          if (!productsSoldMap.has(pId)) {
+            productsSoldMap.set(pId, {
+              product_id: pId,
+              product_name: item.product_name || `Product #${pId}`,
+              quantity_sold: 0,
+              transaction_count: 0,
+              sales_amount_paise: 0
+            });
+          }
+          const pRecord = productsSoldMap.get(pId);
+          pRecord.quantity_sold += qty;
+          pRecord.transaction_count += 1;
+          pRecord.sales_amount_paise += salesVal;
+        }
+      } catch (err) {
+        console.warn('[StaffDashboard] Notice querying invoice_items:', err.message);
+      }
+    }
+
+    const productsSoldList = Array.from(productsSoldMap.values()).map(p => ({
+      ...p,
+      sales_amount_rupees: p.sales_amount_paise / 100
+    }));
+
+    // 5. Recent 10 invoices (Stripped of profit!)
+    let recentInvoices = [];
+    try {
+      const recentRes = await db.query(`
+        SELECT 
+          i.id, i.invoice_no, i.final_total, i.amount_paid, i.balance_due, i.created_at,
+          u.name AS customer_name, u.mobile AS customer_mobile
+        FROM invoices i
+        JOIN users u ON i.user_id = u.id
+        ORDER BY i.id DESC
+        LIMIT 10
+      `);
+      recentInvoices = (recentRes.rows || []).map(r => ({
+        id: r.id,
+        invoice_no: r.invoice_no,
+        customer_name: r.customer_name,
+        customer_mobile: r.customer_mobile,
+        final_total: parseInt(r.final_total || 0, 10),
+        amount_paid: parseInt(r.amount_paid || 0, 10),
+        balance_due: parseInt(r.balance_due || 0, 10),
+        created_at: r.created_at
+        // Notice: net_profit and purchase_price are strictly omitted
+      }));
+    } catch (_) {}
+
+    res.json({
+      success: true,
+      date: targetDate,
+      metrics: {
+        today_sales_paise: todaySalesPaise,
+        today_sales_rupees: todaySalesPaise / 100,
+        total_orders: totalOrders,
+        total_products_sold: productsSoldMap.size,
+        total_quantity_sold: totalQuantitySold,
+        cash_sales_paise: totalCashPaise,
+        cash_sales_rupees: totalCashPaise / 100,
+        upi_sales_paise: totalUpiPaise,
+        upi_sales_rupees: totalUpiPaise / 100,
+        other_sales_paise: totalOtherPaise,
+        other_sales_rupees: totalOtherPaise / 100,
+        payments_received_paise: paymentsReceivedPaise,
+        payments_received_rupees: paymentsReceivedPaise / 100,
+        outstanding_khata_paise: outstandingKhataPaise,
+        outstanding_khata_rupees: outstandingKhataPaise / 100
+      },
+      products_sold: productsSoldList,
+      recent_invoices: recentInvoices
+    });
+  } catch (err) {
+    console.error('Staff Dashboard Error:', err.message);
+    res.status(500).json({ success: false, message: 'Failed to generate staff dashboard.' });
+  }
+});
+
+// GET /api/reports/sales - Sales invoices list with date filter
+router.get('/sales', async (req, res) => {
+  try {
+    const { from, to } = req.query;
+    let query = `
+      SELECT 
+        i.*,
+        u.name AS customer_name,
+        u.mobile AS customer_mobile
+      FROM invoices i
+      JOIN users u ON i.user_id = u.id
+    `;
+    const params = [];
+
+    if (from && to) {
+      query += ` WHERE DATE(i.created_at) BETWEEN $1::date AND $2::date`;
+      params.push(from, to);
+    } else if (from) {
+      query += ` WHERE DATE(i.created_at) >= $1::date`;
+      params.push(from);
+    } else if (to) {
+      query += ` WHERE DATE(i.created_at) <= $1::date`;
+      params.push(to);
+    }
+
+    query += ` ORDER BY i.id DESC`;
+
+    const result = await db.query(query, params);
+    const isStaff = normalizeRole(req.user?.role) === ROLES.CASHIER || normalizeRole(req.user?.role) === 'STAFF';
+
+    let rows = result.rows || [];
+
+    // Financial Privacy Enforcement: Strip profit and MLM fields for Staff
+    if (isStaff) {
+      rows = rows.map(r => {
+        const copy = { ...r };
+        delete copy.net_profit;
+        delete copy.gross_profit;
+        delete copy.dividend_pool;
+        return copy;
+      });
+    }
+
+    res.json(rows);
+  } catch (err) {
+    console.error("Route Error in /sales:", err);
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
+  }
+});
+
+// ============================================================================
+// ADMIN FINANCIAL REPORTING & P&L (Strictly Admin / Store Manager Only)
+// ============================================================================
+
+// GET /api/reports/profit-loss - Comprehensive P&L calculation
+router.get('/profit-loss', requireRole([ROLES.ADMIN]), async (req, res) => {
+  try {
+    const { startDate, from, endDate, to, period } = req.query;
+    const pnl = await calculateProfitAndLoss(db, {
+      startDate: startDate || from,
+      endDate: endDate || to,
+      period: period || 'custom'
+    });
+
+    res.json({
+      success: true,
+      data: pnl,
+      kpis: pnl.metrics,
+      metrics: pnl.metrics,
+      breakdown: pnl.breakdown
+    });
+  } catch (err) {
+    console.error('Profit & Loss Calculation Error:', err.message);
+    res.status(500).json({ success: false, message: 'Failed to calculate Profit & Loss report.' });
+  }
+});
+
+// GET /api/reports/dashboard or /api/v1/reports - Admin financial KPI overview
+router.get(['/dashboard', '/'], requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
     // Today's summary
     const todayStatsRes = await db.query(`
@@ -36,6 +294,12 @@ router.get(['/dashboard', '/'], async (req, res) => {
       mlm_pool_35: 0,
       today_wallet_deducted: 0
     };
+
+    // Calculate today's approved operating expenses
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayApprovedExpenses = await expenseService.getApprovedOperatingExpenses(todayStr, todayStr);
+    todayStats.approved_operating_expenses = todayApprovedExpenses;
+    todayStats.net_operating_profit = todayStats.today_profit - todayApprovedExpenses;
 
     // Lifetime summary
     const totalStatsRes = await db.query(`
@@ -125,48 +389,13 @@ router.get(['/dashboard', '/'], async (req, res) => {
       }
     });
   } catch (err) {
-    console.error("Route Error:", err);
+    console.error("Route Error in /dashboard:", err);
     res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
-// GET /api/reports/sales - sales report with date filter
-router.get('/sales', async (req, res) => {
-  try {
-    const { from, to } = req.query;
-    let query = `
-      SELECT 
-        i.*,
-        u.name AS customer_name,
-        u.mobile AS customer_mobile
-      FROM invoices i
-      JOIN users u ON i.user_id = u.id
-    `;
-    const params = [];
-
-    if (from && to) {
-      query += ` WHERE DATE(i.created_at) BETWEEN $1::date AND $2::date`;
-      params.push(from, to);
-    } else if (from) {
-      query += ` WHERE DATE(i.created_at) >= $1::date`;
-      params.push(from);
-    } else if (to) {
-      query += ` WHERE DATE(i.created_at) <= $1::date`;
-      params.push(to);
-    }
-
-    query += ` ORDER BY i.id DESC`;
-
-    const result = await db.query(query, params);
-    res.json(result.rows);
-  } catch (err) {
-    console.error("Route Error:", err);
-    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
-  }
-});
-
-// GET /api/reports/commissions - commission logs
-router.get('/commissions', async (req, res) => {
+// GET /api/reports/commissions - Commission logs (Manager or Admin only)
+router.get('/commissions', requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   if (!isMlmEnabled()) {
     return res.status(403).json({
       success: false,
@@ -200,13 +429,13 @@ router.get('/commissions', async (req, res) => {
 
     res.json(result.rows);
   } catch (err) {
-    console.error("Route Error:", err);
+    console.error("Route Error in /commissions:", err);
     res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
 // GET /api/reports/gst - GST slab breakdown
-router.get('/gst', async (req, res) => {
+router.get('/gst', requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
     const result = await db.query(`
       SELECT 
@@ -224,13 +453,13 @@ router.get('/gst', async (req, res) => {
 
     res.json(result.rows);
   } catch (err) {
-    console.error("Route Error:", err);
+    console.error("Route Error in /gst:", err);
     res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
-// GET /api/v1/reports/settings/storage - Live database storage metrics
-router.get('/settings/storage', async (req, res) => {
+// GET /api/v1/reports/settings/storage - Live database storage metrics (Admin only)
+router.get('/settings/storage', requireRole([ROLES.ADMIN]), async (req, res) => {
   try {
     const pool = db;
     const result = await pool.query("SELECT pg_database_size(current_database()) AS used_bytes");

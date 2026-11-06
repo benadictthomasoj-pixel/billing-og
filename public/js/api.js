@@ -325,5 +325,117 @@ const API = {
       method: 'POST',
       body: JSON.stringify({ reason })
     });
+  },
+
+  // Staff & Admin Portals
+  getStaffDashboard(date = '') {
+    const q = date ? `?date=${encodeURIComponent(date)}` : '';
+    return this.request(`/api/reports/staff-dashboard${q}`);
+  },
+
+  getProfitLoss(params = {}) {
+    const q = new URLSearchParams();
+    if (params.startDate) q.set('startDate', params.startDate);
+    if (params.endDate) q.set('endDate', params.endDate);
+    if (params.period) q.set('period', params.period);
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return this.request(`/api/reports/profit-loss${qs}`);
+  },
+
+  changeStaffPin(currentPin, newPin) {
+    return this.request('/api/auth/change-pin', {
+      method: 'POST',
+      body: JSON.stringify({ current_pin: currentPin, new_pin: newPin })
+    });
+  },
+
+  // Expenses
+  getExpenseCategories() {
+    return this.request('/api/v1/expenses/categories');
+  },
+
+  listExpenses(params = {}) {
+    const q = new URLSearchParams();
+    if (params.status) q.set('status', params.status);
+    if (params.category) q.set('category', params.category);
+    if (params.classification) q.set('classification', params.classification);
+    if (params.payment_method) q.set('payment_method', params.payment_method);
+    if (params.startDate) q.set('startDate', params.startDate);
+    if (params.endDate) q.set('endDate', params.endDate);
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return this.request(`/api/v1/expenses${qs}`);
+  },
+
+  createExpense(payload) {
+    return this.request('/api/v1/expenses', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  approveExpense(id) {
+    return this.request(`/api/v1/expenses/${id}/approve`, { method: 'POST' });
+  },
+
+  rejectExpense(id, reason) {
+    return this.request(`/api/v1/expenses/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason })
+    });
+  },
+
+  getExpenseSummary(params = {}) {
+    const q = new URLSearchParams(params).toString();
+    const qs = q ? `?${q}` : '';
+    return this.request(`/api/v1/expenses/summary${qs}`);
+  },
+
+  // Cash Closing
+  getTodayCashStatus(date = '') {
+    const q = date ? `?date=${encodeURIComponent(date)}` : '';
+    return this.request(`/api/v1/cash-closing/today${q}`);
+  },
+
+  recordCashClosing(payload) {
+    return this.request('/api/v1/cash-closing', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  getCashClosingHistory(params = {}) {
+    const q = new URLSearchParams(params).toString();
+    const qs = q ? `?${q}` : '';
+    return this.request(`/api/v1/cash-closing/history${qs}`);
+  },
+
+  // Staff Management (Admin)
+  listStaffUsers() {
+    return this.request('/api/v1/staff');
+  },
+
+  createStaffUser(payload) {
+    return this.request('/api/v1/staff', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  updateStaffUser(id, payload) {
+    return this.request(`/api/v1/staff/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  resetStaffPin(id, newPin) {
+    return this.request(`/api/v1/staff/${id}/reset-pin`, {
+      method: 'POST',
+      body: JSON.stringify({ new_pin: newPin })
+    });
+  },
+
+  getStaffActivity(id) {
+    return this.request(`/api/v1/staff/${id}/activity`);
   }
 };
