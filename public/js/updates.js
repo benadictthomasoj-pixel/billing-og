@@ -279,6 +279,7 @@ const UpdateManager = {
     // Confirm dialog with user
     const confirmed = confirm(
       `Are you sure you want to install ONAM v${targetVer} from ${rel.source_name}?\n\n` +
+      `RECOMMENDED SAFETY STEP: You may create a Full System Backup in Settings → Backup & Restore before updating.\n\n` +
       `This will cryptographically verify the release manifest, execute pre-migration backups, verify business invariants, and activate the runtime without losing sales or customer records.`
     );
     if (!confirmed) return;

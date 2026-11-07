@@ -304,7 +304,35 @@ const API = {
   },
 
   getBackups() {
-    return this.request('/api/v1/backups/list');
+    return this.request('/api/v1/backups/list-full');
+  },
+
+  createFullBackup(payload = {}) {
+    return this.request('/api/v1/backups/create-full', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  validateBackup(payload = {}) {
+    return this.request('/api/v1/backups/validate', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  restoreFullBackup(payload = {}) {
+    return this.request('/api/v1/backups/restore-full', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  uploadBackup(payload = {}) {
+    return this.request('/api/v1/backups/upload', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
   },
 
   // Payouts & Withdrawals

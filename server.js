@@ -15,6 +15,7 @@ const customersRouter = require('./server/routes/customers');
 const billingRouter = require('./server/routes/billing');
 const reportsRouter = require('./server/routes/reports');
 const exportRouter = require('./server/routes/export');
+const backupsRouter = require('./server/routes/backups');
 const { initAutomatedBackups } = require('./server/backupEngine');
 
 const app = express();
@@ -42,7 +43,8 @@ app.use('/api/v1/billing', billingRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/v1/reports', reportsRouter);
 app.use('/api/v1/export', exportRouter);
-app.use('/api/v1/backups', exportRouter);
+app.use('/api/v1/backups', backupsRouter);
+app.use('/api/backups', backupsRouter);
 app.use('/api/v1/payouts', require('./server/routes/payouts'));
 app.use('/api/payouts', require('./server/routes/payouts'));
 app.use('/api/auth', require('./server/routes/auth'));

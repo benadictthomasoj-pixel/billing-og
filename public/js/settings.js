@@ -14,6 +14,9 @@ const SettingsManager = {
     if (window.UpdateManager && typeof UpdateManager.init === 'function') {
       UpdateManager.init();
     }
+    if (window.BackupManager && typeof BackupManager.init === 'function') {
+      BackupManager.init();
+    }
   },
 
   bindEvents() {

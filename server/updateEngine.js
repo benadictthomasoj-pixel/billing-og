@@ -954,6 +954,18 @@ async function installUpdate(packagePath, targetVersion, source = 'general') {
       details: `Update to v${targetVersion} prepared and verified successfully via ${source}. Restart required.`
     });
 
+    // Create a pre-update complete system backup (.onambackup)
+    try {
+      const backupRestoreEngine = require('./services/backupRestoreEngine');
+      await backupRestoreEngine.createFullBackup({
+        filename: `ONAM_PreUpdateBackup_v${previousVersion}_to_v${targetVersion}.onambackup`,
+        user: { name: 'System Updater', role: 'ADMIN' }
+      });
+      console.log(`[UpdateEngine] ✓ Pre-update full system backup created successfully.`);
+    } catch (bErr) {
+      console.warn(`[UpdateEngine] Notice: Pre-update backup notice: ${bErr.message}`);
+    }
+
     saveUpdateConfig({
       lastSuccessfulInstall: new Date().toISOString()
     });

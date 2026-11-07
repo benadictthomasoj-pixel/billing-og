@@ -621,6 +621,35 @@ ipcMain.handle('app:check-updates', async () => {
   }
 });
 
+// Native File Dialogs for Full Backup & Restore
+ipcMain.handle('backup:select-save-path', async (event, defaultFilename) => {
+  if (!mainWindow) return null;
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save ONAM Full Backup',
+    defaultPath: defaultFilename || 'ONAM_FullBackup.onambackup',
+    filters: [
+      { name: 'ONAM Full Backup (*.onambackup)', extensions: ['onambackup'] },
+      { name: 'All Files (*.*)', extensions: ['*'] }
+    ]
+  });
+  if (result.canceled) return null;
+  return result.filePath;
+});
+
+ipcMain.handle('backup:select-open-path', async () => {
+  if (!mainWindow) return null;
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Select ONAM Full Backup File to Restore',
+    properties: ['openFile'],
+    filters: [
+      { name: 'ONAM Full Backup (*.onambackup)', extensions: ['onambackup'] },
+      { name: 'All Files (*.*)', extensions: ['*'] }
+    ]
+  });
+  if (result.canceled || !result.filePaths || result.filePaths.length === 0) return null;
+  return result.filePaths[0];
+});
+
 // ==============================================================================
 // 8. Application Lifecycle Hooks
 // ==============================================================================

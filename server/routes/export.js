@@ -77,7 +77,7 @@ router.get('/download/:filename', (req, res) => {
     const filename = path.basename(rawParam);
 
     // Whitelist allowed backup file formats
-    if (!/^[a-zA-Z0-9_\-\.]+\.(xlsx|json|sqlite|db|csv|gz|zip)$/i.test(filename)) {
+    if (!/^[a-zA-Z0-9_\-\.]+\.(xlsx|json|sqlite|db|csv|gz|zip|onambackup)$/i.test(filename)) {
       return res.status(400).json({ success: false, message: 'Invalid or unsupported backup file format.' });
     }
 

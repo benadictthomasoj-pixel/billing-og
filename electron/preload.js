@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   openDataFolder: () => ipcRenderer.invoke('app:open-data-folder'),
   openLogsFolder: () => ipcRenderer.invoke('app:open-logs-folder'),
   restartApp: () => ipcRenderer.invoke('app:restart'),
-  checkForUpdates: () => ipcRenderer.invoke('app:check-updates')
+  checkForUpdates: () => ipcRenderer.invoke('app:check-updates'),
+  selectBackupSavePath: (defaultFilename) => ipcRenderer.invoke('backup:select-save-path', defaultFilename),
+  selectBackupOpenPath: () => ipcRenderer.invoke('backup:select-open-path')
 });
 

@@ -1516,6 +1516,93 @@
             </div>
           </div>
         </div>
+
+        <!-- SECTION: FULL SYSTEM BACKUP & RESTORE -->
+        <div id="settings-backup-section" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-sm p-6 flex flex-col gap-6">
+          <div class="border-b border-slate-200 dark:border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-lg border border-blue-200 dark:border-slate-700">
+                <i class="fa-solid fa-box-archive"></i>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="font-extrabold text-base text-slate-800 dark:text-white">Complete System Backup & Restore</h3>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-900 uppercase tracking-wider">Windows 10/11 x64</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Zero business data loss: Back up all database tables, invoices, GST math, stock, khata dues, expenses, and cash closures into ONE portable <code class="font-mono text-blue-600 dark:text-blue-400">.onambackup</code> file.</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-create-full-backup" type="button" class="btn btn-primary bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2 px-3.5 rounded-lg flex items-center gap-1.5 shadow-sm">
+                <i class="fa-solid fa-cloud-arrow-down"></i> Create Full Backup
+              </button>
+              <button id="btn-select-restore-backup" type="button" class="btn btn-secondary text-xs font-bold py-2 px-3.5 rounded-lg flex items-center gap-1.5 border border-slate-300 dark:border-slate-700">
+                <i class="fa-solid fa-rotate-left text-amber-500"></i> Restore Full Backup
+              </button>
+              <input type="file" id="backup-file-upload-input" class="hidden" accept=".onambackup">
+            </div>
+          </div>
+
+          <!-- Feature Highlights / Guarantees -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5">
+              <i class="fa-solid fa-shield-check text-emerald-500 mt-0.5"></i>
+              <div class="text-xs">
+                <strong class="text-slate-700 dark:text-slate-200">100% Zero Data Loss</strong>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Captures all 11 database tables, relations, line items, and local shop stores.</p>
+              </div>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5">
+              <i class="fa-solid fa-file-zipper text-blue-500 mt-0.5"></i>
+              <div class="text-xs">
+                <strong class="text-slate-700 dark:text-slate-200">Single Portable File</strong>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Self-contained encrypted or verified <span class="font-mono">.onambackup</span> container.</p>
+              </div>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5">
+              <i class="fa-solid fa-life-ring text-amber-500 mt-0.5"></i>
+              <div class="text-xs">
+                <strong class="text-slate-700 dark:text-slate-200">Safety Snapshot & Auto-Rollback</strong>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Pre-restore snapshot guarantees rollback if restore encounters any failure.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Table Header -->
+          <div class="flex items-center justify-between mt-1">
+            <div class="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider flex items-center gap-2">
+              <i class="fa-solid fa-clock-rotate-left text-blue-600 dark:text-blue-400"></i> Local Backup Archives
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="full-backups-count" class="badge-offline text-slate-700 dark:text-slate-300">0 Backup Archives</span>
+              <button id="btn-refresh-full-backups" class="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 flex items-center gap-1">
+                <i class="fa-solid fa-arrows-rotate"></i> Refresh
+              </button>
+            </div>
+          </div>
+
+          <!-- Table -->
+          <div class="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold border-b border-slate-200 dark:border-slate-700">
+                  <th class="py-2.5 px-3" style="width: 40px;">#</th>
+                  <th class="py-2.5 px-3">Archive File Name</th>
+                  <th class="py-2.5 px-3">Size</th>
+                  <th class="py-2.5 px-3">Total Records</th>
+                  <th class="py-2.5 px-3">Completeness</th>
+                  <th class="py-2.5 px-3">Created</th>
+                  <th class="py-2.5 px-3 text-right" style="width: 140px;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="full-backups-tbody">
+                <tr>
+                  <td colspan="7" class="text-center py-4 text-xs text-slate-400">Loading backup archives...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -3043,7 +3130,76 @@
     </div>
   </div>
 
-  <!-- Hidden container for window.print() -->
+  <!-- MODAL: FULL BACKUP RESTORE CONFIRMATION -->
+  <div id="full-backup-restore-modal" class="modal-backdrop hidden" style="z-index: 100000;">
+    <div class="modal-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-2xl max-w-lg w-full p-6 flex flex-col gap-5">
+      <div class="flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-slate-800 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-lg border border-amber-200 dark:border-slate-700">
+            <i class="fa-solid fa-rotate-left"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-base text-slate-800 dark:text-white">Confirm Full System Restore</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Inspect backup contents before restoring all business records</p>
+          </div>
+        </div>
+        <button id="btn-cancel-execute-restore" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- File Details -->
+      <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200 dark:border-slate-700 flex flex-col gap-2.5 text-xs">
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">Backup File:</span>
+          <span id="restore-modal-filename" class="font-mono font-bold text-slate-800 dark:text-slate-200 truncate max-w-[220px]">filename.onambackup</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">Created Date:</span>
+          <span id="restore-modal-date" class="font-medium text-slate-700 dark:text-slate-300">2026-11-07</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">Application Version:</span>
+          <span id="restore-modal-version" class="font-mono font-bold text-blue-600 dark:text-blue-400">v1.0.10</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">Total Business Records:</span>
+          <span id="restore-modal-records" class="font-bold text-slate-800 dark:text-white">0 Records</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">Integrity & Completeness:</span>
+          <span id="restore-modal-status" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">VERIFIED COMPLETE</span>
+        </div>
+      </div>
+
+      <!-- Table Breakdown Preview -->
+      <div class="flex flex-col gap-1.5">
+        <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Data Contents to Restore:</span>
+        <div id="restore-modal-breakdown">
+          <!-- Populated by BackupManager -->
+        </div>
+      </div>
+
+      <!-- Safety Notice Alert -->
+      <div class="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-300">
+        <i class="fa-solid fa-triangle-exclamation text-amber-500 mt-0.5"></i>
+        <div>
+          <strong>Safety Snapshot Guaranteed:</strong>
+          <p class="mt-0.5 text-[11px] leading-relaxed">A safety snapshot will be automatically taken before restoring. If anything unexpected occurs, ONAM will automatically roll back to your current data to protect your store records.</p>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <button type="button" class="btn btn-secondary text-xs px-4 py-2" onclick="BackupManager.closeRestoreModal()">
+          Cancel
+        </button>
+        <button id="btn-confirm-execute-restore" type="button" class="btn btn-primary bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2 flex items-center gap-1.5 shadow-sm">
+          <i class="fa-solid fa-rotate-left"></i> Confirm & Restore All Data
+        </button>
+      </div>
+    </div>
+  </div>
   <div id="printable-receipt" style="display: none;"></div>
 
   <!-- Global Toast Notification Element -->
@@ -3118,6 +3274,7 @@
   <script src="js/cashClosing.js"></script>
   <script src="js/staffManagement.js"></script>
   <script src="js/profitLoss.js"></script>
+  <script src="js/backupManager.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -8,10 +8,10 @@
   "customise": {
     "MLM_FEATURE_ENABLED": false,
     "CUSTOMER_NETWORK_ENABLED": false,
-    "updatedAt": "2026-11-06T20:43:03.235Z",
-    "updatedBy": "Administrator"
+    "updatedAt": "2026-11-06T21:32:51.508Z",
+    "updatedBy": "Store Administrator"
   },
-  "updatedAt": "2026-11-06T20:43:03.235Z",
+  "updatedAt": "2026-11-06T21:32:51.508Z",
   "billDesign": {
     "shop_name": "onam",
     "shop_address": "123 Main Commercial Street, Metro City",
