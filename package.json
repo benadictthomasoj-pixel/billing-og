@@ -1,6 +1,6 @@
 {
   "name": "retail-pos-inventory-system",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "Offline-first POS & Inventory Management with 5-Generation MLM Dividend Commission Engine and Barcode Integration",
   "main": "electron/main.js",
   "scripts": {
