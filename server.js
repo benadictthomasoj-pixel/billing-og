@@ -7,8 +7,8 @@ loadAppEnvironment();
 const express = require('express');
 const cors = require('cors');
 
-// Ensure db initializes & import connection tester
-const { testDatabaseConnection } = require('./server/db');
+// Ensure db initializes & import connection tester and schema initializer
+const { testDatabaseConnection, initDatabase } = require('./server/db');
 
 const productsRouter = require('./server/routes/products');
 const customersRouter = require('./server/routes/customers');
@@ -61,6 +61,8 @@ app.use('/api/cash-closing', require('./server/routes/cashClosing'));
 app.use('/api/v1/cash-closing', require('./server/routes/cashClosing'));
 app.use('/api/staff', require('./server/routes/staff'));
 app.use('/api/v1/staff', require('./server/routes/staff'));
+app.use('/api/accounting', require('./server/routes/accounting'));
+app.use('/api/v1/accounting', require('./server/routes/accounting'));
 
 // Lightweight health check endpoint for local POS heartbeat and connectivity detection
 app.get(['/api/health', '/api/v1/health'], (req, res) => {
@@ -98,6 +100,20 @@ app.use('/api', (req, res) => {
   });
 });
 
+// Former billing or inventory direct URL redirection & route protection
+app.get(['/billing', '/pos', '/inventory', '/stock'], (req, res) => {
+  const isJson = req.xhr || (req.headers.accept && req.headers.accept.includes('application/json'));
+  if (isJson) {
+    return res.status(403).json({
+      success: false,
+      error: 'FORBIDDEN',
+      code: 'ADMIN_ACCESS_DENIED',
+      message: 'Access denied: Billing (POS) and Inventory operational screens are restricted to the Staff Portal.'
+    });
+  }
+  return res.redirect('/#dashboard');
+});
+
 // Fallback for SPA (POS dashboard)
 app.use((req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
@@ -131,7 +147,14 @@ function validateStartupConfig() {
 
 async function startServer() {
   validateStartupConfig();
-  await testDatabaseConnection();
+  const dbConnected = await testDatabaseConnection();
+  if (dbConnected) {
+    try {
+      await initDatabase();
+    } catch (schemaErr) {
+      console.error('⚠️ Startup database schema initialization warning:', schemaErr.message);
+    }
+  }
 
   const { isMlmEnabled, isCustomerNetworkEnabled } = require('./server/featureFlags');
 
