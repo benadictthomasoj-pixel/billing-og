@@ -17,13 +17,18 @@ const BUILD_SAFE_SCRIPT = path.join(PROJECT_ROOT, 'scripts', 'buildSafe.js');
 const CONFIG_PATH = path.join(__dirname, 'electron-builder.json');
 
 const forwardedArgs = process.argv.slice(2);
-const targetFlag = process.platform === 'win32' ? ['--win', '--x64'] : ['--win', 'zip', '--x64'];
+const targetFlag = ['--win', '--x64'];
 const args = [...targetFlag, `--config=${CONFIG_PATH}`, ...forwardedArgs];
+
+const env = { ...process.env };
+if (process.platform !== 'win32') {
+  env.USE_SYSTEM_MAKENSIS = 'true';
+}
 
 const res = spawnSync(process.execPath, [BUILD_SAFE_SCRIPT, ...args], {
   cwd: PROJECT_ROOT,
   stdio: 'inherit',
-  env: { ...process.env }
+  env
 });
 
 process.exit(res.status || 0);

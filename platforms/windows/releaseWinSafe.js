@@ -176,12 +176,25 @@ async function handleStageDraft(tag = 'v1.0.1') {
   const winZipName = `ONAM-${version}-win.zip`;
   const winZipPath = path.join(DIST_WIN_DIR, winZipName);
 
-  if (!fs.existsSync(winZipPath)) {
-    throw new Error(`Windows package not found at ${winZipPath}. Build must be compiled first.`);
+  let winExeName = `ONAM-Setup-${version}.exe`;
+  let winExePath = path.join(DIST_WIN_DIR, winExeName);
+  if (!fs.existsSync(winExePath)) {
+    const altExeName = `ONAM Setup ${version}.exe`;
+    const altExePath = path.join(DIST_WIN_DIR, altExeName);
+    if (fs.existsSync(altExePath)) {
+      winExeName = altExeName;
+      winExePath = altExePath;
+    }
   }
 
-  const sha256 = computeDigest(winZipPath);
-  console.log(`[ReleaseWinSafe] Verified local Windows package SHA-256: ${sha256}`);
+  if (!fs.existsSync(winZipPath) && !fs.existsSync(winExePath)) {
+    throw new Error(`Windows package not found in ${DIST_WIN_DIR}. Build must be compiled first.`);
+  }
+
+  const zipSha256 = fs.existsSync(winZipPath) ? computeDigest(winZipPath) : null;
+  const exeSha256 = fs.existsSync(winExePath) ? computeDigest(winExePath) : null;
+  if (exeSha256) console.log(`[ReleaseWinSafe] Verified Windows Installer (.exe) SHA-256: ${exeSha256}`);
+  if (zipSha256) console.log(`[ReleaseWinSafe] Verified Windows Portable (.zip) SHA-256:  ${zipSha256}`);
 
   // Validate manifest and cryptographic signature
   const manifestPath = path.join(DIST_WIN_DIR, 'manifest.json');
@@ -220,8 +233,8 @@ async function handleStageDraft(tag = 'v1.0.1') {
   const releasePayload = {
     tag_name: tag,
     target_commitish: 'main',
-    name: `ONAM ${tag} — Windows Release (x64 Portable)`,
-    body: `### ONAM ${tag} Windows Release\n\n- **Platform:** Windows 64-bit (x64)\n- **Application Package:** \`${winZipName}\`\n- **Package Format:** Standalone Portable ZIP (Self-contained, no installer required)\n- **SHA-256:** \`${sha256}\`\n- **Main Executable:** \`ONAM.exe\`\n\n### Fixes & Enhancements in this Build\n- **Automatic Update Verification Release:** Minimal maintenance release to verify the automated update pathway from V1.0.9 to V1.0.10 on Windows.\n- **Multi-Tier Runtime Activation Engine:** Features non-destructive copy promotion fallback, ASAR handle leak prevention, extended adaptive backoff for transient file locks, and deferred post-exit activation upon restart.\n- **Customer UI Layout Alignment:** Retains responsive flex-wrapping with dedicated styling for the New Customer button and customer status section.\n- **Application Header Branding:** Application header branding set to **ONAM**.\n- **Dedicated Windows Update Channel:** Configured exclusively for **Windows Updates** (\`windows_specific\`) connecting directly to \`ONAM-updates-for-Windows\`.\n\n### Automatic In-App Update\nIncludes cryptographically signed update manifest (\`manifest.json\`, \`manifest.sig\`) and \`checksums.txt\` for background update verification.\n`,
+    name: `ONAM ${tag} — Stable V1 Windows Desktop Installer`,
+    body: `### ONAM ${tag} — Official Stable V1 Windows Release\n\n- **Platform:** Windows 10 / Windows 11 64-bit (x64)\n- **Windows Desktop Installer:** \`${winExeName}\`\n- **Package Format:** Genuine Windows Desktop Installer (.exe) with NSIS\n- **Standalone Portable Archive:** \`${winZipName}\`\n- **Architecture:** x64\n\n### Included V1 Features & Enhancements\n- **Admin & Common Staff Portals:** Role-segregated administrative and operational workspaces with 2-option switcher.\n- **Full-Featured POS Billing:** High-speed barcode scanning, customer selection, flexible pricing, and intra/inter-state tax management.\n- **GST-Inclusive Compliance:** Reverse-tax calculation, 0% / 5% / 12% / 18% / 28% slabs, CGST/SGST/IGST splitting, and HSN tracking.\n- **Inventory & Pricing:** Acquisition cost, MRP, selling price, and below-cost authorization controls.\n- **Customer Credit & Khata:** FIFO credit tracking, customer dues ledger, and payment settlement.\n- **Expense Management:** Daily operational outflows categorized and attributed with audit trail.\n- **Digital Cash-Book & Ledger:** Comprehensive 18-column daily cash register and immutable automated transaction history.\n- **End-of-Day Cash Drawer Closing:** Opening cash, expected cash calculation, physical count reconciliation, overnight cash withdrawal, and next-day opening float carryover.\n- **Complete System Backup & Restore:** Encrypted .onambackup container capturing all PostgreSQL tables, relations, and settings with rollback guarantee.\n- **Clean Production Slate:** All historical and test data cleared; fresh database sequences initialized to 1 for immediate business onboarding.\n\n### Automatic In-App Update\nIncludes cryptographically signed update manifest (\`manifest.json\`, \`manifest.sig\`) and \`checksums.txt\` for background update verification.\n`,
     draft: true, // STRICT REQUIREMENT: Must remain draft during staging phase
     prerelease: false
   };
@@ -241,7 +254,8 @@ async function handleStageDraft(tag = 'v1.0.1') {
 
   // Candidate assets for Windows repository (manifest.json uploaded last)
   const candidateAssets = [
-    { name: winZipName, path: winZipPath },
+    ...(fs.existsSync(winExePath) ? [{ name: winExeName, path: winExePath }] : []),
+    ...(fs.existsSync(winZipPath) ? [{ name: winZipName, path: winZipPath }] : []),
     { name: 'checksums.txt', path: path.join(DIST_WIN_DIR, 'checksums.txt') },
     { name: 'manifest.sig', path: sigPath },
     { name: 'manifest.json.sig', path: path.join(DIST_WIN_DIR, 'manifest.json.sig') },

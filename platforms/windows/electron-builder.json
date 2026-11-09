@@ -53,7 +53,8 @@
     "createStartMenuShortcut": true,
     "shortcutName": "ONAM",
     "uninstallDisplayName": "ONAM Retail POS",
-    "deleteAppDataOnUninstall": false
+    "deleteAppDataOnUninstall": false,
+    "artifactName": "ONAM-Setup-${version}.${ext}"
   }
 }
 
