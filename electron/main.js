@@ -256,7 +256,8 @@ async function ensureBackendServer() {
     HOST: SERVER_HOST,
     NODE_ENV: process.env.NODE_ENV || 'development',
     RETAIL_POS_DATA_DIR: userDataDir,
-    RETAIL_POS_BASE_ENV: resolvedBaseEnv || ''
+    RETAIL_POS_BASE_ENV: resolvedBaseEnv || '',
+    ELECTRON_RUN_AS_NODE: '1'
   };
 
   const logsDir = path.join(userDataDir, 'logs');
@@ -265,19 +266,15 @@ async function ensureBackendServer() {
   }
   const serverLogStream = fs.createWriteStream(path.join(logsDir, 'server.log'), { flags: 'a' });
 
-  if (isNode) {
-    serverProcess = fork(serverPath, [], {
-      cwd: serverCwd,
-      env: spawnEnv,
-      silent: true
-    });
-  } else {
-    serverProcess = spawn(serverCmd, serverArgs, {
-      cwd: serverCwd,
-      env: spawnEnv,
-      stdio: ['ignore', 'pipe', 'pipe']
-    });
-  }
+  const execCmd = isNode ? process.execPath : serverCmd;
+  const execArgs = isNode ? [serverPath] : serverArgs;
+
+  serverProcess = spawn(execCmd, execArgs, {
+    cwd: serverCwd,
+    env: spawnEnv,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true
+  });
 
   if (serverProcess.stdout) {
     serverProcess.stdout.pipe(serverLogStream);
@@ -290,6 +287,9 @@ async function ensureBackendServer() {
 
   serverProcess.on('error', (err) => {
     console.error('Failed to start internal server process:', err);
+    try {
+      serverLogStream.write(`[CRITICAL] Server spawn error: ${err.message}\n${err.stack || ''}\n`);
+    } catch (_) {}
   });
 
   serverProcess.on('exit', async (code, signal) => {
@@ -509,10 +509,18 @@ async function createWindow() {
     }
   });
 
-  // Smooth appearance once content is ready
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-  });
+  let windowShown = false;
+  const showWindowSafely = () => {
+    if (!windowShown && mainWindow && !mainWindow.isDestroyed()) {
+      windowShown = true;
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  };
+
+  // Smooth appearance once content is ready, with fallback timeout to guarantee window visibility
+  mainWindow.once('ready-to-show', showWindowSafely);
+  setTimeout(showWindowSafely, 1500);
 
   // Security: Deny arbitrary external window spawning
   mainWindow.webContents.setWindowOpenHandler(() => {
@@ -539,8 +547,10 @@ async function createWindow() {
     console.log('[Electron Main] Server reachable. Loading URL in window:', SERVER_URL);
     await mainWindow.loadURL(SERVER_URL);
     console.log('[Electron Main] Window URL loaded successfully.');
+    showWindowSafely();
   } catch (err) {
     console.error('Error loading POS interface:', err);
+    showWindowSafely();
 
     // If an activated versioned runtime fails to respond, attempt automated rollback to previous runtime
     try {
@@ -557,6 +567,7 @@ async function createWindow() {
         await waitForServer(SERVER_URL, 20000);
         await mainWindow.loadURL(SERVER_URL);
         console.log('[Electron Main] Successfully recovered POS window on rolled back runtime.');
+        showWindowSafely();
         return;
       }
     } catch (rbErr) {
@@ -565,11 +576,14 @@ async function createWindow() {
 
     // Load dedicated graceful error screen
     try {
+      showWindowSafely();
       const errorPage = path.join(__dirname, 'error.html');
       await mainWindow.loadFile(errorPage, {
         query: { msg: encodeURIComponent(err.message || 'Backend connection timeout') }
       });
+      showWindowSafely();
     } catch (loadErr) {
+      showWindowSafely();
       dialog.showErrorBox(
         'Connection Error',
         `Could not connect to the local POS backend server (${err.message}). Please restart the application.`
@@ -654,8 +668,9 @@ ipcMain.handle('backup:select-open-path', async () => {
 // 8. Application Lifecycle Hooks
 // ==============================================================================
 app.on('second-instance', () => {
-  if (mainWindow) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
     mainWindow.focus();
   }
 });
@@ -663,15 +678,21 @@ app.on('second-instance', () => {
 app.whenReady().then(async () => {
   console.log('[Electron Main] app.whenReady fired');
   createApplicationMenu();
-  await ensureBackendServer();
-  await createWindow();
+  const windowPromise = createWindow();
+  const serverPromise = ensureBackendServer();
+  await Promise.all([windowPromise, serverPromise]);
 
   app.on('activate', async () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      await ensureBackendServer();
-      await createWindow();
+      await Promise.all([createWindow(), ensureBackendServer()]);
     }
   });
+}).catch((fatalErr) => {
+  console.error('[Electron Main] Fatal error during app.whenReady:', fatalErr);
+  dialog.showErrorBox(
+    'ONAM Startup Error',
+    `A fatal error occurred during startup:\n\n${fatalErr.message || fatalErr}\n\nPlease check server logs in ${persistentDataDir}`
+  );
 });
 
 app.on('window-all-closed', () => {

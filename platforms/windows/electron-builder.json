@@ -47,13 +47,19 @@
   },
   "nsis": {
     "oneClick": false,
-    "perMachine": false,
+    "perMachine": true,
     "allowToChangeInstallationDirectory": true,
-    "createDesktopShortcut": true,
+    "createDesktopShortcut": "always",
     "createStartMenuShortcut": true,
+    "runAfterFinish": true,
     "shortcutName": "ONAM",
     "uninstallDisplayName": "ONAM Retail POS",
     "deleteAppDataOnUninstall": false,
+    "installerLanguages": [
+      "en_US"
+    ],
+    "displayLanguageSelector": false,
+    "include": "build/installer.nsh",
     "artifactName": "ONAM-Setup-${version}.${ext}"
   }
 }
