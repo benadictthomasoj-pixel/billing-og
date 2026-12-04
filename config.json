@@ -1,6 +1,6 @@
 {
   "shopName": "onam",
-  "ownerName": "ben",
+  "ownerName": "Admin",
   "phoneNumber": "6374236700",
   "address": "",
   "gstin": "",
@@ -8,10 +8,10 @@
   "customise": {
     "MLM_FEATURE_ENABLED": false,
     "CUSTOMER_NETWORK_ENABLED": false,
-    "updatedAt": "2026-11-06T21:32:51.508Z",
+    "updatedAt": "2026-12-04T06:53:20.237Z",
     "updatedBy": "Store Administrator"
   },
-  "updatedAt": "2026-11-06T21:32:51.508Z",
+  "updatedAt": "2026-12-04T06:53:20.237Z",
   "billDesign": {
     "shop_name": "onam",
     "shop_address": "123 Main Commercial Street, Metro City",
@@ -33,7 +33,6 @@
     "show_balance_due": true,
     "show_payment_status": true,
     "show_invoice_datetime": true,
-    "show_wallet_deduction": true,
     "font_size": "medium",
     "text_alignment": "mixed",
     "header_style": "bold",

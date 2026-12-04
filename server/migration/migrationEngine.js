@@ -269,7 +269,7 @@ async function createPreMigrationBackup(dbClient, targetVersion) {
     tables: {}
   };
 
-  const tables = ['users', 'products', 'invoices', 'invoice_items', 'invoice_payments', 'commissions', 'payouts'];
+  const tables = ['users', 'products', 'invoices', 'invoice_items', 'invoice_payments', 'commissions'];
 
   for (const table of tables) {
     try {

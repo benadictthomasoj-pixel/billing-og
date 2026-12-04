@@ -106,7 +106,7 @@ async function createExpense(data, user) {
     throw new Error('Expense amount must be greater than zero.');
   }
 
-  const cleanCategory = EXPENSE_CATEGORIES.includes(category) ? category : 'Other';
+  const cleanCategory = String(category || 'Miscellaneous').trim();
   const cleanClassification = Object.values(CLASSIFICATIONS).includes(classification)
     ? classification
     : CLASSIFICATIONS.OPERATING_EXPENSE;
@@ -114,9 +114,9 @@ async function createExpense(data, user) {
     ? String(payment_method).toUpperCase()
     : 'CASH';
 
-  // Submissions by Admin can be auto-approved; staff submissions are PENDING
+  // Submissions pass status directly (e.g. APPROVED for direct shop noting), or default according to role
   const isAdmin = user && (user.role === ROLES.ADMIN || user.role === 'ADMIN');
-  const initialStatus = isAdmin ? EXPENSE_STATUS.APPROVED : EXPENSE_STATUS.PENDING;
+  const initialStatus = data.status || (isAdmin ? EXPENSE_STATUS.APPROVED : EXPENSE_STATUS.PENDING);
 
   const store = readLocalStore();
   const newExpense = {
@@ -135,9 +135,9 @@ async function createExpense(data, user) {
     created_by_name: user?.name || user?.username || 'Staff',
     status: initialStatus,
     rejection_reason: null,
-    approved_by: isAdmin ? (user?.userId || user?.id || 1) : null,
-    approved_by_name: isAdmin ? (user?.name || user?.username || 'Admin') : null,
-    approved_at: isAdmin ? new Date().toISOString() : null,
+    approved_by: (isAdmin || initialStatus === EXPENSE_STATUS.APPROVED) ? (user?.userId || user?.id || 1) : null,
+    approved_by_name: (isAdmin || initialStatus === EXPENSE_STATUS.APPROVED) ? (user?.name || user?.username || 'Staff') : null,
+    approved_at: (isAdmin || initialStatus === EXPENSE_STATUS.APPROVED) ? new Date().toISOString() : null,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
   };
@@ -157,11 +157,8 @@ async function listExpenses(filters = {}, user) {
 
   const isStaff = user && (user.role === ROLES.CASHIER || user.role === 'STAFF' || user.role === 'CASHIER');
 
-  // Staff only views their own expenses unless explicitly permitted
-  if (isStaff) {
-    const staffId = user.userId || user.id;
-    list = list.filter(e => Number(e.created_by) === Number(staffId));
-  }
+  // When category or status filters are passed, respect them
+  // Note: All staff can view recorded shop expenses to maintain cash drawer accountability
 
   // Filter: status
   if (filters.status) {
@@ -370,12 +367,29 @@ async function getCashExpensesPaid(startDate, endDate) {
   };
 }
 
+/**
+ * Deletes an expense by ID.
+ */
+async function deleteExpense(expenseId) {
+  const store = readLocalStore();
+  const idx = store.expenses.findIndex(e => e.id === Number(expenseId));
+  if (idx === -1) {
+    const err = new Error('Expense record not found.');
+    err.status = 404;
+    throw err;
+  }
+  const deleted = store.expenses.splice(idx, 1)[0];
+  writeLocalStore(store);
+  return deleted;
+}
+
 module.exports = {
   EXPENSE_CATEGORIES,
   CLASSIFICATIONS,
   EXPENSE_STATUS,
   createExpense,
   listExpenses,
+  deleteExpense,
   approveExpense,
   rejectExpense,
   getExpenseSummary,

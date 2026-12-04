@@ -456,9 +456,31 @@ async function initDatabase() {
       );
     `);
 
+    // 14. Product Audit History (for Administrator inventory edits)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS product_audit_history (
+        id SERIAL PRIMARY KEY,
+        product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        admin_id BIGINT,
+        admin_name VARCHAR(150),
+        admin_username VARCHAR(100),
+        changed_fields JSONB NOT NULL,
+        previous_values JSONB NOT NULL,
+        new_values JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_prod_audit_product ON product_audit_history(product_id);
+      CREATE INDEX IF NOT EXISTS idx_prod_audit_created ON product_audit_history(created_at);
+    `);
+
     // Incremental non-destructive column migrations
     await pool.query(`
       ALTER TABLE products ADD COLUMN IF NOT EXISTS gst_mode VARCHAR(20) NOT NULL DEFAULT 'INCLUSIVE';
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS category VARCHAR(100);
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS description TEXT;
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS pack_size NUMERIC(15, 4) NOT NULL DEFAULT 1.0;
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP WITH TIME ZONE;
       ALTER TABLE invoices ADD COLUMN IF NOT EXISTS place_of_supply VARCHAR(50) DEFAULT 'INTRA_STATE';
       ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cgst_total INTEGER DEFAULT 0;
       ALTER TABLE invoices ADD COLUMN IF NOT EXISTS sgst_total INTEGER DEFAULT 0;
@@ -481,6 +503,8 @@ async function initDatabase() {
 
     // Indexes
     await pool.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_products_sku_active ON products(sku) WHERE is_deleted = FALSE;
+      CREATE INDEX IF NOT EXISTS idx_products_is_deleted ON products(is_deleted);
       CREATE INDEX IF NOT EXISTS idx_products_sku ON products(sku);
       CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
       CREATE INDEX IF NOT EXISTS idx_invoices_created_at ON invoices(created_at);

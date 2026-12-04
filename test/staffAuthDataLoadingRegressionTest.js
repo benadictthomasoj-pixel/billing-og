@@ -112,8 +112,13 @@ async function runTests() {
     // TEST 2: Staff login via PIN produces valid authorization tokens
     // -------------------------------------------------------------------------
     console.log('\n[Test 2] Staff Login Authentication via PIN');
-    const adminLogin = await sendRequest(server, { path: '/api/auth/staff-login', method: 'POST' }, { pin: '1234' });
-    assert.strictEqual(adminLogin.status, 200, 'Admin PIN 1234 must return 200');
+    // Verify old PIN 1234 returns 401 Unauthorized
+    const oldLogin = await sendRequest(server, { path: '/api/auth/staff-login', method: 'POST' }, { pin: '1234' });
+    assert.strictEqual(oldLogin.status, 401, 'Old Admin PIN 1234 must return 401');
+
+    // Verify new PIN 1976 returns 200 OK
+    const adminLogin = await sendRequest(server, { path: '/api/auth/staff-login', method: 'POST' }, { pin: '1976' });
+    assert.strictEqual(adminLogin.status, 200, 'Admin PIN 1976 must return 200');
     assert.strictEqual(adminLogin.data.success, true);
     assert.strictEqual(adminLogin.data.staff.role, 'ADMIN');
     assert(adminLogin.data.token, 'Token must be returned');

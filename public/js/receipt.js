@@ -62,7 +62,6 @@ const ReceiptManager = {
       show_balance_due: true,
       show_payment_status: true,
       show_invoice_datetime: true,
-      show_wallet_deduction: true,
       font_size: 'medium',
       text_alignment: 'mixed',
       header_style: 'bold',
@@ -254,12 +253,6 @@ const ReceiptManager = {
                 <span>-${formatCurrency(inv.discount_amount)}</span>
               </div>
             ` : ''}
-            ${design.show_wallet_deduction && inv.wallet_deducted > 0 ? `
-              <div style="display: flex; justify-content: space-between; color: #059669;">
-                <span>Wallet:</span>
-                <span>-${formatCurrency(inv.wallet_deducted)}</span>
-              </div>
-            ` : ''}
             <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 3px 0; margin-top: 3px;">
               <span>TOTAL:</span>
               <span>${formatCurrency(inv.final_total)}</span>
@@ -371,12 +364,6 @@ const ReceiptManager = {
               <div style="display: flex; justify-content: space-between; color: #dc2626; font-weight: bold;">
                 <span>Extra Discount:</span>
                 <span>-${formatCurrency(inv.discount_amount)}</span>
-              </div>
-            ` : ''}
-            ${design.show_wallet_deduction && inv.wallet_deducted > 0 ? `
-              <div style="display: flex; justify-content: space-between; color: #059669; font-weight: bold;">
-                <span>Wallet Redeemed:</span>
-                <span>-${formatCurrency(inv.wallet_deducted)}</span>
               </div>
             ` : ''}
             <div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: bold; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 4px 0; margin-top: 4px;">
@@ -563,12 +550,6 @@ const ReceiptManager = {
               <div style="display: flex; justify-content: space-between; padding: 3px 0; color: #dc2626; font-weight: bold;">
                 <span>Extra Discount:</span>
                 <span>-${formatCurrency(inv.discount_amount)}</span>
-              </div>
-            ` : ''}
-            ${design.show_wallet_deduction && inv.wallet_deducted > 0 ? `
-              <div style="display: flex; justify-content: space-between; padding: 3px 0; color: #059669; font-weight: bold;">
-                <span>Wallet Redeemed:</span>
-                <span>-${formatCurrency(inv.wallet_deducted)}</span>
               </div>
             ` : ''}
             <div style="display: flex; justify-content: space-between; padding: 6px 0; border-top: 2px solid #0f172a; margin-top: 4px; font-size: 15px; font-weight: 800; color: #0f172a;">

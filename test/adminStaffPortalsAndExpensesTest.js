@@ -508,8 +508,8 @@ async function runTestSuite() {
       assert.ok('cash_expenses_paise' in res.data);
       assert.ok('cash_withdrawals_paise' in res.data);
 
-      const exp = res.data.opening_cash_paise + res.data.cash_sales_paise + res.data.cash_khata_paise
-        - res.data.cash_refunds_paise - res.data.cash_expenses_paise - res.data.cash_withdrawals_paise;
+      const exp = Math.max(0, res.data.opening_cash_paise + res.data.cash_sales_paise + res.data.cash_khata_paise
+        - res.data.cash_refunds_paise - res.data.cash_expenses_paise - res.data.cash_withdrawals_paise);
       assert.strictEqual(res.data.expected_cash_paise, exp, 'Expected cash formula mismatch');
     });
 

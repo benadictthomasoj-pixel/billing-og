@@ -114,7 +114,6 @@ function getDefaultBillDesign(config = {}) {
     show_balance_due: true,
     show_payment_status: true,
     show_invoice_datetime: true,
-    show_wallet_deduction: true,
 
     // Section D — Appearance
     font_size: 'medium', // 'small', 'medium', 'large'
@@ -161,7 +160,6 @@ function sanitizeBillDesign(input = {}, existingConfig = {}) {
     show_balance_due: toBool(input.show_balance_due, defaults.show_balance_due),
     show_payment_status: toBool(input.show_payment_status, defaults.show_payment_status),
     show_invoice_datetime: toBool(input.show_invoice_datetime, defaults.show_invoice_datetime),
-    show_wallet_deduction: toBool(input.show_wallet_deduction, defaults.show_wallet_deduction),
 
     // Section D
     font_size: validFontSizes.includes(input.font_size) ? input.font_size : defaults.font_size,

@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
  * ==============================================================================
- * ONAM Safe Build Workflow Supervisor (Multi-Platform: macOS & Windows)
+ * ONAM Safe Build Workflow Supervisor (Windows 10/11 x64)
  * File: scripts/buildSafe.js
  * ==============================================================================
  * Enforces Tier C build boundaries:
  * 1. Requires explicit build confirmation (CONFIRM_BUILD=1, AUTHORIZE_BUILD=1, or --confirm).
  * 2. Archives existing production installers into dist/archive/ before building,
  *    with SHA-256 deduplication to prevent quadratic storage growth.
- * 3. Never touches or replaces installed desktop applications (/Applications/ONAM.app or %LOCALAPPDATA%\Programs\ONAM).
- * 4. Segregates platform configuration (platforms/macos vs platforms/windows).
+ * 3. Never touches or replaces installed desktop applications (%LOCALAPPDATA%\Programs\ONAM).
+ * 4. Enforces exclusive Windows 10/11 x64 build configuration.
  * 5. Verifies output artifact digests upon build completion.
  * ==============================================================================
  */
@@ -44,11 +44,9 @@ function printBanner(targetPlatform) {
 }
 
 function detectTargetPlatform(args) {
-  if (args.includes('--win') || args.includes('-w') || args.includes('--windows')) {
-    return 'windows';
-  }
   if (args.includes('--mac') || args.includes('-m') || args.includes('--macos')) {
-    return 'macos';
+    console.warn('[SafeBuild] NOTICE: macOS build support has been removed. Defaulting to Windows 10/11 x64.');
+    return 'windows';
   }
   return 'windows';
 }
@@ -64,9 +62,7 @@ function collectExistingInstallers(targetPlatform, distDir = DIST_DIR) {
         const fullPath = path.join(d, f);
         if (!fs.statSync(fullPath).isFile()) continue;
 
-        if (targetPlatform === 'macos' && f.endsWith('.dmg') && f.startsWith('ONAM')) {
-          files.push({ filename: f, fullPath, dir: d });
-        } else if (targetPlatform === 'windows' && (f.endsWith('.exe') || f.endsWith('.msi') || f.endsWith('.zip')) && f.startsWith('ONAM')) {
+        if ((f.endsWith('.exe') || f.endsWith('.msi') || f.endsWith('.zip')) && f.startsWith('ONAM')) {
           files.push({ filename: f, fullPath, dir: d });
         }
       }
@@ -290,10 +286,9 @@ An automated script, AI agent, or development command must not silently rebuild
 or overwrite application packages.
 
 To proceed with an authorized build, run:
-  For macOS:   CONFIRM_BUILD=1 npm run build:mac
   For Windows: CONFIRM_BUILD=1 npm run build:win
 or:
-  node scripts/buildSafe.js --confirm --${targetPlatform === 'macos' ? 'mac --arm64' : 'win --x64'}
+  node scripts/buildSafe.js --confirm --win --x64
 `);
     process.exit(1);
   }
@@ -301,22 +296,14 @@ or:
   // 2. Filter out supervisor-specific args
   const forwardedArgs = rawArgs.filter(a => a !== '--confirm');
   if (forwardedArgs.length === 0) {
-    if (targetPlatform === 'windows') {
-      forwardedArgs.push('--win', '--x64');
-    } else {
-      forwardedArgs.push('--mac', '--arm64');
-    }
+    forwardedArgs.push('--win', '--x64');
   }
 
   // 3. Installed Application Safeguard
   let installedAppPath = null;
   let initialInstalledMtime = null;
 
-  if (targetPlatform === 'macos' && fs.existsSync(MAC_INSTALLED_APP_PATH)) {
-    installedAppPath = MAC_INSTALLED_APP_PATH;
-    initialInstalledMtime = fs.statSync(MAC_INSTALLED_APP_PATH).mtimeMs;
-    console.log(`[SafeBuild] Verified production installation at ${installedAppPath} (Protected).`);
-  } else if (targetPlatform === 'windows' && WIN_INSTALLED_APP_PATH && fs.existsSync(WIN_INSTALLED_APP_PATH)) {
+  if (WIN_INSTALLED_APP_PATH && fs.existsSync(WIN_INSTALLED_APP_PATH)) {
     installedAppPath = WIN_INSTALLED_APP_PATH;
     initialInstalledMtime = fs.statSync(WIN_INSTALLED_APP_PATH).mtimeMs;
     console.log(`[SafeBuild] Verified production installation at ${installedAppPath} (Protected).`);

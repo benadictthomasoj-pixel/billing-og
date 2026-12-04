@@ -193,12 +193,12 @@ async function runMasterQualityAudit() {
       recordTest('Domain 2', 'public/index.html and root index.html are strictly identical', publicHtml === rootHtml);
 
       const requiredViews = [
-        'view-pos', 'view-inventory', 'view-customers', 'view-payouts',
+        'view-pos', 'view-inventory', 'view-customers',
         'view-reports', 'view-dashboard', 'view-settings', 'view-expenses',
         'view-cash-closing', 'view-profit-loss', 'view-staff-management'
       ];
       const missingViews = requiredViews.filter(v => !publicHtml.includes(`id="${v}"`));
-      recordTest('Domain 2', 'All 11 primary application views present in UI', missingViews.length === 0, missingViews.join(', '));
+      recordTest('Domain 2', 'All 10 primary application views present in UI', missingViews.length === 0, missingViews.join(', '));
 
       const requiredModals = [
         'product-modal', 'stock-modal', 'customer-modal', 'customise-confirm-modal',

@@ -75,7 +75,6 @@ const testInvoice = {
   subtotal: 1000.00,
   gst_total: 100.00,
   discount_amount: 50.00,
-  wallet_deducted: 50.00,
   final_total: 1000.00,
   amount_paid: 600.00,
   balance_due: 400.00,
@@ -145,7 +144,6 @@ async function runTests() {
       show_balance_due: true,
       show_payment_status: true,
       show_invoice_datetime: true,
-      show_wallet_deduction: true,
       font_size: 'large',
       text_alignment: 'mixed',
       header_style: 'bold',
@@ -260,8 +258,7 @@ async function runTests() {
       show_customer_info: false,
       show_payment_method: false,
       show_amount_received: false,
-      show_balance_due: false,
-      show_wallet_deduction: false
+      show_balance_due: false
     };
 
     const htmlHidden = ReceiptManager.generateHtml(testInvoice, hiddenDesign, false);
@@ -287,8 +284,7 @@ async function runTests() {
       show_customer_info: true,
       show_payment_method: true,
       show_amount_received: true,
-      show_balance_due: true,
-      show_wallet_deduction: true
+      show_balance_due: true
     };
 
     const htmlShown = ReceiptManager.generateHtml(testInvoice, shownDesign, false);
@@ -514,7 +510,7 @@ async function runTests() {
       'bill-design-show-cashier-terminal', 'bill-design-show-customer-info',
       'bill-design-show-payment-method', 'bill-design-show-amount-received',
       'bill-design-show-balance-due', 'bill-design-show-payment-status',
-      'bill-design-show-invoice-datetime', 'bill-design-show-wallet-deduction',
+      'bill-design-show-invoice-datetime',
       'bill-design-show-decorations'
     ].forEach(id => createMockElement(id, 'input', 'checkbox'));
 

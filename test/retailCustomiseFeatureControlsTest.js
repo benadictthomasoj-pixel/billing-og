@@ -235,8 +235,13 @@ async function runCustomiseTestSuite() {
         method: 'GET',
         headers: { 'Authorization': `Bearer ${cashierToken}` }
       });
-      assert(prodRes.data.length > 0);
-      const prod = prodRes.data.find(p => p.stock >= 5) || prodRes.data[0];
+      let prod = (prodRes.data || []).find(p => p.stock >= 5 && p.selling_price > 5000);
+      if (!prod) {
+        const insertRes = await db.query(
+          "INSERT INTO products (name, sku, selling_price, mrp, purchase_price, stock, gst_rate) VALUES ('Retail Test Product ' || floor(random()*10000), 'RETAIL-TEST-' || floor(random()*10000), 10000, 12000, 7000, 100, 18) RETURNING *"
+        );
+        prod = insertRes.rows[0];
+      }
       const initialStock = prod.stock;
 
       const checkoutRes = await request(server, {

@@ -33,7 +33,6 @@ const BillDesignManager = {
     show_balance_due: true,
     show_payment_status: true,
     show_invoice_datetime: true,
-    show_wallet_deduction: true,
 
     // Section D — Appearance
     font_size: 'medium', // 'small', 'medium', 'large'
@@ -60,7 +59,6 @@ const BillDesignManager = {
     subtotal: 1200.00,
     gst_total: 104.00,
     discount_amount: 50.00,
-    wallet_deducted: 54.00,
     final_total: 1200.00,
     amount_paid: 850.00,
     balance_due: 350.00,
@@ -358,7 +356,6 @@ const BillDesignManager = {
     this.setChecked('bill-design-show-balance-due', data.show_balance_due);
     this.setChecked('bill-design-show-payment-status', data.show_payment_status);
     this.setChecked('bill-design-show-invoice-datetime', data.show_invoice_datetime);
-    this.setChecked('bill-design-show-wallet-deduction', data.show_wallet_deduction);
 
     // Section D — Appearance
     this.setVal('bill-design-font-size', data.font_size);
@@ -409,7 +406,6 @@ const BillDesignManager = {
       show_balance_due: this.getChecked('bill-design-show-balance-due', this.defaults.show_balance_due),
       show_payment_status: this.getChecked('bill-design-show-payment-status', this.defaults.show_payment_status),
       show_invoice_datetime: this.getChecked('bill-design-show-invoice-datetime', this.defaults.show_invoice_datetime),
-      show_wallet_deduction: this.getChecked('bill-design-show-wallet-deduction', this.defaults.show_wallet_deduction),
 
       // Section D
       font_size: this.getVal('bill-design-font-size', this.defaults.font_size),

@@ -66,8 +66,8 @@ function readLocalStore() {
     }
   }
 
-  // Seed initial Admin with temporary bootstrap PIN 2307 (must_change_pin: true)
-  const adminHash = hashSecret('2307');
+  // Seed initial Admin with secure PIN 1976
+  const adminHash = hashSecret('1976');
   const cashierHash = hashSecret('8492');
 
   const defaultStore = {
@@ -217,8 +217,8 @@ async function authenticate(suppliedUsername, suppliedSecret) {
     }
 
     if (!matchedUser) {
-      // Check legacy environment variable PINs for compatibility with previous test suites
-      const adminPin = process.env.STAFF_ADMIN_PIN || process.env.ADMIN_PIN || '1234';
+      // Check environment variable PINs or secure fallback (1976 for Admin)
+      const adminPin = process.env.STAFF_ADMIN_PASSWORD || process.env.STAFF_ADMIN_PIN || process.env.ADMIN_PIN || '1976';
       const cashierPin = process.env.STAFF_CASHIER_PIN || process.env.CASHIER_PIN || '8492';
 
       if (secretStr === adminPin) {

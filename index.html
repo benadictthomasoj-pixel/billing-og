@@ -138,6 +138,10 @@
         <i class="fa-solid fa-boxes-stacked"></i>
         <span>Inventory</span>
       </li>
+      <li class="nav-item text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" data-tab="accounting" data-role="admin">
+        <i class="fa-solid fa-book-journal-whills text-emerald-500"></i>
+        <span>Accounting</span>
+      </li>
       <li class="nav-item text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" data-tab="customers">
         <i class="fa-solid fa-users"></i>
         <span>Customers</span>
@@ -150,13 +154,30 @@
         <i class="fa-solid fa-file-invoice-dollar"></i>
         <span>Reports</span>
       </li>
+      <!-- Common Staff Portal Modules (Toggled by WorkspaceSwitcher) -->
+      <li class="nav-item hidden text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" data-tab="sales-history">
+        <i class="fa-solid fa-clock-rotate-left text-blue-500"></i>
+        <span>Sales History</span>
+      </li>
+      <li class="nav-item hidden text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" data-tab="sales-reports">
+        <i class="fa-solid fa-chart-line text-indigo-500"></i>
+        <span>Sales Reports</span>
+      </li>
       <li class="nav-item text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" data-tab="expenses">
         <i class="fa-solid fa-receipt text-amber-500"></i>
         <span>Expenses</span>
       </li>
+      <li class="nav-item hidden text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" data-tab="khata">
+        <i class="fa-solid fa-book-bookmark text-amber-500"></i>
+        <span>Khata</span>
+      </li>
       <li class="nav-item text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" data-tab="cash-closing">
         <i class="fa-solid fa-vault text-emerald-500"></i>
         <span>Cash Closing</span>
+      </li>
+      <li class="nav-item hidden text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" data-tab="my-activity">
+        <i class="fa-solid fa-user-clock text-emerald-500"></i>
+        <span>My Activity</span>
       </li>
       <li class="nav-item text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors" data-tab="profit-loss" data-role="admin">
         <i class="fa-solid fa-scale-balanced text-indigo-500"></i>
@@ -194,18 +215,63 @@
           <span id="live-clock" class="text-slate-700 dark:text-slate-200 font-semibold">--:--:--</span>
         </div>
         <div class="h-4 w-[1px] bg-slate-200 dark:bg-slate-800"></div>
-        <div id="topbar-staff-btn" class="flex items-center gap-2 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 py-1 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 transition" onclick="StaffAuthModal.open()" title="Click to switch staff role / lock terminal">
-          <div id="topbar-staff-avatar" class="w-7 h-7 rounded-full bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 flex items-center justify-center font-bold text-xs text-blue-600 dark:text-blue-400">
-            AD
+        <!-- TOPBAR PROFILE & TWO-OPTION WORKSPACE SWITCHER -->
+        <div class="relative" id="topbar-workspace-wrapper">
+          <div id="topbar-staff-btn" class="flex items-center gap-2 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 py-1 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 transition" onclick="WorkspaceSwitcher.toggleDropdown(event)" title="Switch workspace: Admin or Staff Portal">
+            <div id="topbar-staff-avatar" class="w-7 h-7 rounded-full bg-emerald-50 dark:bg-slate-800 border border-emerald-200 dark:border-slate-700 flex items-center justify-center font-bold text-xs text-emerald-600 dark:text-emerald-400">
+              ST
+            </div>
+            <div class="flex flex-col text-left leading-tight">
+              <span id="topbar-staff-name" class="font-semibold text-slate-800 dark:text-slate-200 text-xs">Staff Portal</span>
+              <span id="topbar-staff-role" class="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">STAFF</span>
+            </div>
+            <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 ml-0.5 transition-transform duration-200" id="topbar-dropdown-arrow"></i>
           </div>
-          <div class="flex flex-col text-left leading-tight">
-            <span id="topbar-staff-name" class="font-semibold text-slate-800 dark:text-slate-200 text-xs">Admin</span>
-            <span id="topbar-staff-role" class="text-[9px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-wider">ADMIN</span>
+
+          <!-- Profile Workspace Dropdown (EXACTLY 2 OPTIONS) -->
+          <div id="workspace-dropdown-menu" class="hidden absolute right-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl z-50 py-2 divide-y divide-slate-100 dark:divide-slate-800">
+            <div class="px-3.5 py-2">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Workspace Selection</p>
+              <p class="text-xs text-slate-600 dark:text-slate-300 font-medium">Switch operational role & interface</p>
+            </div>
+
+            <div class="py-1">
+              <!-- Option 1: Admin Portal -->
+              <button id="workspace-opt-admin" type="button" class="w-full text-left px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/80 transition group" onclick="WorkspaceSwitcher.selectWorkspace('ADMIN')">
+                <div class="flex items-center gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950/60 border border-blue-300 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400 font-bold text-xs">
+                    <i class="fa-solid fa-shield-halved"></i>
+                  </div>
+                  <div>
+                    <div class="font-bold text-xs text-slate-800 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400">Admin</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">ONAM Admin — Full administrative workspace</div>
+                  </div>
+                </div>
+                <div id="workspace-active-badge-admin" class="hidden flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400">
+                  <i class="fa-solid fa-circle-check"></i>
+                </div>
+              </button>
+
+              <!-- Option 2: Staff Portal -->
+              <button id="workspace-opt-staff" type="button" class="w-full text-left px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/80 transition group bg-emerald-50/50 dark:bg-slate-800/80" onclick="WorkspaceSwitcher.selectWorkspace('STAFF')">
+                <div class="flex items-center gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 flex items-center justify-center text-emerald-600 dark:text-emerald-400 font-bold text-xs">
+                    <i class="fa-solid fa-user-tag"></i>
+                  </div>
+                  <div>
+                    <div class="font-bold text-xs text-slate-800 dark:text-slate-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400">Staff Portal</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">ONAM Staff — Common staff operational workspace</div>
+                  </div>
+                </div>
+                <div id="workspace-active-badge-staff" class="flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                  <i class="fa-solid fa-circle-check"></i>
+                </div>
+              </button>
+            </div>
           </div>
-          <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 ml-0.5"></i>
         </div>
         <div class="h-4 w-[1px] bg-slate-200 dark:bg-slate-800"></div>
-        <button id="topbar-settings-btn" class="btn bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs flex items-center gap-1.5 py-1 px-3 rounded-lg border border-slate-200 dark:border-slate-700" onclick="App.openSettings()" title="Settings">
+        <button id="topbar-settings-btn" class="hidden btn bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs flex items-center gap-1.5 py-1 px-3 rounded-lg border border-slate-200 dark:border-slate-700" onclick="App.openSettings()" title="Settings">
           <i class="fa-solid fa-gear text-slate-400 dark:text-slate-500"></i>
           <span>Settings</span>
         </button>
@@ -253,8 +319,8 @@
               </div>
               <div class="h-4 w-[1px] bg-slate-200 dark:bg-slate-700"></div>
               <div class="flex items-center gap-1.5">
-                <span class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Wallet:</span>
-                <span id="pos-customer-wallet" class="font-bold text-blue-600 dark:text-blue-400 font-mono text-sm whitespace-nowrap">₹0.00</span>
+                <span class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Phone:</span>
+                <span id="pos-customer-phone" class="font-mono font-bold text-slate-700 dark:text-slate-300 text-sm whitespace-nowrap">--</span>
               </div>
               <div id="pos-customer-badge" class="badge-offline text-slate-600 dark:text-slate-400 ml-1 py-0.5 px-2 text-xs flex items-center gap-1 flex-shrink-0">
                 <i class="fa-solid fa-user"></i> Unregistered
@@ -375,6 +441,15 @@
                 <div id="pos-summary-grand-total" class="text-3xl font-extrabold text-blue-600 dark:text-blue-400 font-mono">
                   ₹0.00
                 </div>
+              </div>
+
+              <!-- Admin Estimated Gross Profit Preview (Admin only - completely hidden for staff) -->
+              <div id="pos-admin-profit-row" class="hidden flex justify-between items-center text-xs px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-semibold mt-1">
+                <span class="flex items-center gap-1.5">
+                  <i class="fa-solid fa-chart-line text-emerald-600 dark:text-emerald-400"></i>
+                  <span>Estimated Gross Profit:</span>
+                </span>
+                <span id="pos-admin-profit-val" class="font-mono font-bold text-emerald-700 dark:text-emerald-300">₹0.00 (0.0% Margin)</span>
               </div>
 
               <!-- Amount Received & Pending Balance (Khata) -->
@@ -616,6 +691,9 @@
         <button class="btn btn-secondary report-subtab active bg-blue-600 text-white font-bold" data-tab="sales">
           <i class="fa-solid fa-file-invoice"></i> Sales Invoices
         </button>
+        <button class="btn btn-secondary report-subtab" data-tab="financial" id="reports-financial-tab" data-role="admin">
+          <i class="fa-solid fa-chart-line text-emerald-600 dark:text-emerald-400"></i> Financial Summary
+        </button>
         <button class="btn btn-secondary report-subtab" data-tab="commissions">
           <i class="fa-solid fa-sitemap"></i> MLM Commission Logs
         </button>
@@ -684,6 +762,220 @@
               <!-- Injected via reports.js -->
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- Panel: Financial Summary (Admin Only) -->
+      <div id="report-panel-financial" class="report-content-panel flex-1 flex flex-col gap-5" style="display: none;">
+        <!-- Filter Header: Periods & Actions -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-slate-500 uppercase tracking-wider mr-1">Period:</span>
+            <button class="fin-period-pill active bg-blue-600 text-white font-bold text-xs py-1.5 px-3 rounded-lg border border-transparent shadow-sm transition" data-period="today">Today</button>
+            <button class="fin-period-pill bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition" data-period="yesterday">Yesterday</button>
+            <button class="fin-period-pill bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition" data-period="this_week">This Week</button>
+            <button class="fin-period-pill bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition" data-period="this_month">This Month</button>
+            <button class="fin-period-pill bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition" data-period="this_year">This Year</button>
+            <button class="fin-period-pill bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition" data-period="custom">Custom Date Range</button>
+          </div>
+
+          <div id="fin-custom-date-container" class="hidden flex items-center gap-2">
+            <input type="date" id="fin-date-from" class="form-input text-xs w-36 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg">
+            <span class="text-xs text-slate-400">to</span>
+            <input type="date" id="fin-date-to" class="form-input text-xs w-36 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg">
+            <button id="fin-custom-filter-btn" class="btn btn-secondary text-xs py-1.5 px-3 rounded-lg">
+              <i class="fa-solid fa-filter"></i> Apply
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 ml-auto">
+            <button id="fin-export-csv-btn" class="btn btn-secondary text-xs py-1.5 px-3 rounded-lg flex items-center gap-1.5 text-blue-600 dark:text-blue-400">
+              <i class="fa-solid fa-file-csv"></i> Export CSV
+            </button>
+            <button class="btn btn-secondary text-xs py-1.5 px-3 rounded-lg flex items-center gap-1.5" onclick="Reports.loadFinancialReport()">
+              <i class="fa-solid fa-arrows-rotate"></i> Refresh
+            </button>
+          </div>
+        </div>
+
+        <!-- 8 Overview KPI Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
+          <!-- 1. Opening Cash -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">1. Opening Cash</div>
+            <div id="fin-card-opening" class="text-lg font-black text-slate-800 dark:text-slate-200 font-mono mt-1">₹0.00</div>
+            <div class="text-[10px] text-slate-400 mt-1">Base shift float</div>
+          </div>
+          <!-- 2. Closing Cash -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">2. Closing Cash</div>
+            <div id="fin-card-closing" class="text-lg font-black text-slate-800 dark:text-slate-200 font-mono mt-1">₹0.00</div>
+            <div class="text-[10px] text-slate-400 mt-1">Counted physical till</div>
+          </div>
+          <!-- 3. Total Sales -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">3. Total Sales</div>
+            <div id="fin-card-sales" class="text-lg font-black text-blue-600 dark:text-blue-400 font-mono mt-1">₹0.00</div>
+            <div class="text-[10px] text-slate-400 mt-1">Gross sales collected</div>
+          </div>
+          <!-- 4. Total Invoices -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">4. Invoices</div>
+            <div id="fin-card-invoices" class="text-lg font-black text-slate-800 dark:text-slate-200 font-mono mt-1">0 Bills</div>
+            <div class="text-[10px] text-slate-400 mt-1">Total transactions</div>
+          </div>
+          <!-- 5. Gross Profit -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">5. Gross Profit</div>
+            <div id="fin-card-gross-profit" class="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">₹0.00</div>
+            <div id="fin-card-margin" class="text-[10px] text-emerald-600 font-semibold mt-1">0.0% Margin</div>
+          </div>
+          <!-- 6. Operating Expenses -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">6. Expenses</div>
+            <div id="fin-card-expenses" class="text-lg font-black text-rose-600 dark:text-rose-400 font-mono mt-1">₹0.00</div>
+            <div class="text-[10px] text-slate-400 mt-1">Operating approved</div>
+          </div>
+          <!-- 7. Net Profit -->
+          <div class="bg-white dark:bg-slate-900 border-2 border-emerald-500/30 dark:border-emerald-500/20 p-4 rounded-xl shadow-sm">
+            <div class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">7. Net Profit</div>
+            <div id="fin-card-net-profit" class="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">₹0.00</div>
+            <div class="text-[10px] text-slate-400 mt-1">Gross - Expenses</div>
+          </div>
+          <!-- 8. Over / Short -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">8. Over / Short</div>
+            <div id="fin-card-discrepancy" class="text-sm font-black text-slate-700 dark:text-slate-300 font-mono mt-1">₹0.00</div>
+            <div class="text-[10px] text-slate-400 mt-1">Till reconciliation</div>
+          </div>
+        </div>
+
+        <!-- 3 Breakdown Detail Sections -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- Section 1: Cash Register Details -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm flex flex-col gap-3">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <i class="fa-solid fa-cash-register text-blue-600"></i> Cash Register Status
+            </h4>
+            <div class="flex flex-col gap-2 text-xs">
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Opening Balance:</span>
+                <span id="fin-reg-opening" class="font-mono font-bold">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Cash Sales Inflow:</span>
+                <span id="fin-reg-cash-in" class="font-mono font-bold text-emerald-600">+₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Cash Expenses Outflow:</span>
+                <span id="fin-reg-cash-out" class="font-mono font-bold text-rose-600">-₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Expected Closing Balance:</span>
+                <span id="fin-reg-expected" class="font-mono font-bold text-blue-600">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Actual Closing Count:</span>
+                <span id="fin-reg-actual" class="font-mono font-bold text-slate-800 dark:text-white">₹0.00</span>
+              </div>
+              <div class="flex justify-between items-center py-1">
+                <span class="text-slate-500">Shift Register State:</span>
+                <span id="fin-reg-status">--</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 2: Sales by Payment Method -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm flex flex-col gap-3">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <i class="fa-solid fa-credit-card text-emerald-600"></i> Sales by Payment Method
+            </h4>
+            <div class="flex flex-col gap-2 text-xs">
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Cash Payments:</span>
+                <span id="fin-pay-cash" class="font-mono font-bold">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">UPI / QR Code:</span>
+                <span id="fin-pay-upi" class="font-mono font-bold text-blue-600">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Card Transactions:</span>
+                <span id="fin-pay-card" class="font-mono font-bold">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Taxable Net Revenue:</span>
+                <span id="fin-pay-taxable" class="font-mono font-bold">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">GST Collected (Liability):</span>
+                <span id="fin-pay-gst" class="font-mono font-bold text-amber-500">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1">
+                <span class="text-slate-500">Discounts Given:</span>
+                <span id="fin-pay-discount" class="font-mono font-bold text-rose-500">₹0.00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 3: Profit Calculation Summary -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm flex flex-col gap-3">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <i class="fa-solid fa-scale-balanced text-indigo-600"></i> Profit & Loss Calculation
+            </h4>
+            <div class="flex flex-col gap-2 text-xs">
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Net Sales Revenue:</span>
+                <span id="fin-prof-net-sales" class="font-mono font-bold">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Cost of Goods Sold (COGS):</span>
+                <span id="fin-prof-cogs" class="font-mono font-bold text-slate-600 dark:text-slate-400">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Gross Profit (Realized):</span>
+                <span id="fin-prof-gross" class="font-mono font-bold text-emerald-600">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
+                <span class="text-slate-500">Operating Expenses:</span>
+                <span id="fin-prof-expenses" class="font-mono font-bold text-rose-600">-₹0.00</span>
+              </div>
+              <div class="flex justify-between items-center py-2 bg-emerald-50/50 dark:bg-emerald-950/20 px-2 rounded-lg mt-1">
+                <span class="font-bold text-slate-800 dark:text-slate-200">Net Operating Profit:</span>
+                <span id="fin-prof-net-profit" class="font-mono font-black text-base text-emerald-600">₹0.00</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Product-Wise Profit Analysis Table -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-5 flex flex-col flex-1">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <i class="fa-solid fa-boxes-stacked text-blue-600"></i> Product-Wise Profit & Margin Analysis
+            </h3>
+            <span id="fin-products-count" class="badge text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">0 Products Sold</span>
+          </div>
+
+          <div class="table-container bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-x-auto">
+            <table class="custom-table w-full">
+              <thead>
+                <tr class="text-xs uppercase tracking-wider text-slate-500 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
+                  <th class="py-3 px-3 text-left w-12">#</th>
+                  <th class="py-3 px-3 text-left">Product Name</th>
+                  <th class="py-3 px-3 text-left">Barcode / SKU</th>
+                  <th class="py-3 px-3 text-center">Units Sold</th>
+                  <th class="py-3 px-3 text-left">Total Revenue</th>
+                  <th class="py-3 px-3 text-left">COGS (Total Cost)</th>
+                  <th class="py-3 px-3 text-left">Gross Profit</th>
+                  <th class="py-3 px-3 text-right">Margin %</th>
+                </tr>
+              </thead>
+              <tbody id="fin-products-tbody" class="text-slate-800 dark:text-slate-200">
+                <!-- Injected via reports.js -->
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -1036,49 +1328,87 @@
           </div>
         </div>
 
-        <!-- Staff Operational 4 KPI Cards -->
-        <div class="grid grid-cols-4 gap-4">
-          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3.5">
-            <div class="w-11 h-11 rounded-xl bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg border border-blue-100 dark:border-slate-700">
+        <!-- Shift Status Banner -->
+        <div class="bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 p-4 rounded-xl flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div id="staff-dash-shift-badge">
+              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-600 border border-amber-200">Shift Not Started</span>
+            </div>
+            <div>
+              <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Opening Register Cash:</span>
+              <span id="staff-dash-shift-opening" class="font-mono font-bold text-sm text-slate-900 dark:text-white ml-1">₹0.00</span>
+            </div>
+          </div>
+          <button class="btn btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm" onclick="App.switchTab('cash-closing')">
+            <i class="fa-solid fa-vault"></i> Open / Close Register
+          </button>
+        </div>
+
+        <!-- Staff Operational 6 KPI Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 flex items-center justify-center text-base border border-blue-100 dark:border-slate-700">
               <i class="fa-solid fa-indian-rupee-sign"></i>
             </div>
             <div>
-              <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Today's Sales Total</div>
-              <div id="staff-dash-sales" class="text-xl font-black text-slate-800 dark:text-white font-mono">₹0.00</div>
+              <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Today Sales</div>
+              <div id="staff-dash-sales" class="text-lg font-black text-slate-800 dark:text-white font-mono">₹0.00</div>
               <div id="staff-dash-orders" class="text-[10px] font-semibold text-blue-600 dark:text-blue-400">0 Bills</div>
             </div>
           </div>
 
-          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3.5">
-            <div class="w-11 h-11 rounded-xl bg-purple-50 dark:bg-slate-800 text-purple-600 dark:text-purple-400 flex items-center justify-center text-lg border border-purple-100 dark:border-slate-700">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-purple-50 dark:bg-slate-800 text-purple-600 dark:text-purple-400 flex items-center justify-center text-base border border-purple-100 dark:border-slate-700">
               <i class="fa-solid fa-boxes-stacked"></i>
             </div>
             <div>
-              <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Products Sold</div>
-              <div id="staff-dash-prods-count" class="text-xl font-black text-slate-800 dark:text-white font-mono">0</div>
+              <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Products Sold</div>
+              <div id="staff-dash-prods-count" class="text-lg font-black text-slate-800 dark:text-white font-mono">0</div>
               <div id="staff-dash-qty-sold" class="text-[10px] font-semibold text-purple-600 dark:text-purple-400">0 Units Sold</div>
             </div>
           </div>
 
-          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3.5">
-            <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-lg border border-emerald-100 dark:border-slate-700">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-base border border-emerald-100 dark:border-slate-700">
               <i class="fa-solid fa-money-bill-wave"></i>
             </div>
             <div>
-              <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Payment Breakdown</div>
+              <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Payment Breakdown</div>
               <div class="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">Cash: <span id="staff-dash-cash-sales" class="text-emerald-600 dark:text-emerald-400">₹0.00</span></div>
               <div class="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">UPI: <span id="staff-dash-upi-sales" class="text-indigo-600 dark:text-indigo-400">₹0.00</span></div>
             </div>
           </div>
 
-          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3.5">
-            <div class="w-11 h-11 rounded-xl bg-amber-50 dark:bg-slate-800 text-amber-600 dark:text-amber-400 flex items-center justify-center text-lg border border-amber-100 dark:border-slate-700">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-slate-800 text-amber-600 dark:text-amber-400 flex items-center justify-center text-base border border-amber-100 dark:border-slate-700">
               <i class="fa-solid fa-book"></i>
             </div>
             <div>
-              <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Collections & Khata</div>
-              <div class="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">Khata In: <span id="staff-dash-payments-received" class="text-blue-600 dark:text-blue-400">₹0.00</span></div>
+              <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Collections & Khata</div>
+              <div class="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">In: <span id="staff-dash-payments-received" class="text-blue-600 dark:text-blue-400">₹0.00</span></div>
               <div class="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">Dues: <span id="staff-dash-khata-dues" class="text-amber-600 dark:text-amber-400">₹0.00</span></div>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-cyan-50 dark:bg-slate-800 text-cyan-600 dark:text-cyan-400 flex items-center justify-center text-base border border-cyan-100 dark:border-slate-700">
+              <i class="fa-solid fa-users"></i>
+            </div>
+            <div>
+              <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Active Customers</div>
+              <div id="staff-dash-active-customers" class="text-lg font-black text-slate-800 dark:text-white font-mono">0 Customers</div>
+              <div class="text-[10px] text-slate-400">Registered base</div>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-base border border-indigo-100 dark:border-slate-700">
+              <i class="fa-solid fa-warehouse"></i>
+            </div>
+            <div>
+              <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Inventory Stock</div>
+              <div id="staff-dash-inventory-total" class="text-lg font-black text-slate-800 dark:text-white font-mono">0 SKUs</div>
+              <div id="staff-dash-inventory-units" class="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">0 In-Stock Units</div>
             </div>
           </div>
         </div>
@@ -1123,6 +1453,53 @@
                   </tr>
                 </thead>
                 <tbody id="staff-dash-recent-invoices-tbody" class="text-xs text-slate-800 dark:text-slate-200">
+                  <!-- Injected via dashboard.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Second Row: Low Stock Warnings (Zero margins) & Staff Activity Log -->
+        <div class="grid grid-cols-2 gap-5 flex-1 min-h-[320px]">
+          <!-- Low Stock Warnings -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 flex flex-col overflow-hidden">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-triangle-exclamation"></i> Low Stock Warnings (Restock Needed)
+            </h3>
+            <div class="table-container flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-x-auto">
+              <table class="custom-table w-full">
+                <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-[11px] font-bold border-b border-slate-200 dark:border-slate-700">
+                  <tr>
+                    <th>Product Name</th>
+                    <th class="text-center">SKU</th>
+                    <th class="text-center">Stock</th>
+                    <th class="text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="staff-dash-low-stock-tbody" class="text-xs text-slate-800 dark:text-slate-200">
+                  <!-- Injected via dashboard.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Staff Operational Activity Feed -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 flex flex-col overflow-hidden">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-user-clock text-blue-600"></i> Operational Activity Log (Today)
+            </h3>
+            <div class="table-container flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-x-auto">
+              <table class="custom-table w-full">
+                <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-[11px] font-bold border-b border-slate-200 dark:border-slate-700">
+                  <tr>
+                    <th>Activity</th>
+                    <th>Detail</th>
+                    <th class="text-right">Amount</th>
+                    <th class="text-right">Time</th>
+                  </tr>
+                </thead>
+                <tbody id="staff-dash-activity-tbody" class="text-xs text-slate-800 dark:text-slate-200">
                   <!-- Injected via dashboard.js -->
                 </tbody>
               </table>
@@ -1533,36 +1910,48 @@
               </div>
             </div>
             <div class="flex items-center gap-2">
-              <button id="btn-create-full-backup" type="button" class="btn btn-primary bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2 px-3.5 rounded-lg flex items-center gap-1.5 shadow-sm">
+              <button id="btn-create-full-backup" type="button" onclick="BackupManager.handleCreateBackup()" class="btn btn-primary bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2 px-3.5 rounded-lg flex items-center gap-1.5 shadow-sm cursor-pointer" title="Create a single portable .onambackup file">
                 <i class="fa-solid fa-cloud-arrow-down"></i> Create Full Backup
               </button>
-              <button id="btn-select-restore-backup" type="button" class="btn btn-secondary text-xs font-bold py-2 px-3.5 rounded-lg flex items-center gap-1.5 border border-slate-300 dark:border-slate-700">
-                <i class="fa-solid fa-rotate-left text-amber-500"></i> Restore Full Backup
+              <button id="btn-upload-backup-file" type="button" onclick="BackupManager.handleUploadBackup()" class="btn bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 dark:text-indigo-300 text-xs font-bold py-2 px-3.5 rounded-lg flex items-center gap-1.5 border border-indigo-200 dark:border-indigo-800 shadow-sm transition cursor-pointer" title="Select and upload a .onambackup file from disk, USB, or another computer">
+                <i class="fa-solid fa-file-arrow-up text-indigo-500"></i> Upload Backup File
               </button>
-              <input type="file" id="backup-file-upload-input" class="hidden" accept=".onambackup">
+              <button id="btn-select-restore-backup" type="button" onclick="BackupManager.handleSelectBackup()" class="btn btn-secondary text-xs font-bold py-2 px-3.5 rounded-lg flex items-center gap-1.5 border border-slate-300 dark:border-slate-700 cursor-pointer" title="Restore business data from an archive">
+                <i class="fa-solid fa-rotate-left text-amber-500"></i> Restore
+              </button>
+              <input type="file" id="backup-file-upload-input" style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; opacity: 0; pointer-events: none;" accept=".onambackup" onchange="BackupManager.handleBrowserFileSelect(event)">
             </div>
           </div>
 
-          <!-- Feature Highlights / Guarantees -->
+          <!-- Feature Highlights / Guarantees (Clickable Action Cards) -->
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5">
-              <i class="fa-solid fa-shield-check text-emerald-500 mt-0.5"></i>
+            <div onclick="BackupManager.handleCreateBackup()" class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5 cursor-pointer hover:border-blue-400 hover:bg-blue-50/40 dark:hover:bg-slate-800 hover:shadow-sm transition" title="Click to Create Full Backup">
+              <i class="fa-solid fa-shield-check text-emerald-500 mt-0.5 text-base"></i>
               <div class="text-xs">
-                <strong class="text-slate-700 dark:text-slate-200">100% Zero Data Loss</strong>
+                <div class="flex items-center gap-1.5">
+                  <strong class="text-slate-700 dark:text-slate-200">100% Zero Data Loss</strong>
+                  <span class="text-[9px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800 uppercase tracking-wider">Create</span>
+                </div>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Captures all 11 database tables, relations, line items, and local shop stores.</p>
               </div>
             </div>
-            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5">
-              <i class="fa-solid fa-file-zipper text-blue-500 mt-0.5"></i>
+            <div onclick="BackupManager.handleUploadBackup()" class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5 cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40 dark:hover:bg-slate-800 hover:shadow-sm transition" title="Click to Upload Backup File">
+              <i class="fa-solid fa-file-zipper text-blue-500 mt-0.5 text-base"></i>
               <div class="text-xs">
-                <strong class="text-slate-700 dark:text-slate-200">Single Portable File</strong>
+                <div class="flex items-center gap-1.5">
+                  <strong class="text-slate-700 dark:text-slate-200">Single Portable File</strong>
+                  <span class="text-[9px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800 uppercase tracking-wider">Upload</span>
+                </div>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Self-contained encrypted or verified <span class="font-mono">.onambackup</span> container.</p>
               </div>
             </div>
-            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5">
-              <i class="fa-solid fa-life-ring text-amber-500 mt-0.5"></i>
+            <div onclick="BackupManager.handleSelectBackup()" class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5 cursor-pointer hover:border-amber-400 hover:bg-amber-50/40 dark:hover:bg-slate-800 hover:shadow-sm transition" title="Click to Restore Backup">
+              <i class="fa-solid fa-life-ring text-amber-500 mt-0.5 text-base"></i>
               <div class="text-xs">
-                <strong class="text-slate-700 dark:text-slate-200">Safety Snapshot & Auto-Rollback</strong>
+                <div class="flex items-center gap-1.5">
+                  <strong class="text-slate-700 dark:text-slate-200">Safety Snapshot & Auto-Rollback</strong>
+                  <span class="text-[9px] font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800 uppercase tracking-wider">Restore</span>
+                </div>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Pre-restore snapshot guarantees rollback if restore encounters any failure.</p>
               </div>
             </div>
@@ -1575,7 +1964,7 @@
             </div>
             <div class="flex items-center gap-2">
               <span id="full-backups-count" class="badge-offline text-slate-700 dark:text-slate-300">0 Backup Archives</span>
-              <button id="btn-refresh-full-backups" class="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 flex items-center gap-1">
+              <button id="btn-refresh-full-backups" type="button" onclick="BackupManager.loadBackups()" class="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 flex items-center gap-1 cursor-pointer">
                 <i class="fa-solid fa-arrows-rotate"></i> Refresh
               </button>
             </div>
@@ -1693,55 +2082,200 @@
               <p class="text-xs text-slate-500 dark:text-slate-400">Reconcile physical cash drawer with recorded cash sales, khata collections, and cash expenses</p>
             </div>
           </div>
-          <button class="btn btn-secondary text-xs flex items-center gap-1.5" onclick="CashClosing.loadToday()">
+          <button class="btn btn-secondary text-xs flex items-center gap-1.5" onclick="CashClosing.loadTodaySummary()">
             <i class="fa-solid fa-arrows-rotate"></i> Refresh Cash Balance
           </button>
         </div>
 
-        <!-- 3 Cash Cards -->
-        <div class="grid grid-cols-3 gap-4">
-          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm">
-            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Opening Cash Balance</div>
-            <div id="cc-opening-cash" class="text-2xl font-black text-slate-700 dark:text-slate-300 font-mono mt-1">₹0.00</div>
-            <div class="text-[11px] text-slate-400 mt-1">Base till cash start of day</div>
+        <!-- Shift State Active Banner -->
+        <div id="cash-shift-active-banner" class="hidden bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-4 rounded-xl flex items-center justify-between shadow-sm">
+          <div class="flex items-center gap-3">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            <div>
+              <span class="text-xs font-bold text-emerald-800 dark:text-emerald-200">Shift Currently Active</span>
+              <p id="cash-shift-banner-text" class="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">Shift opened with base cash float.</p>
+            </div>
           </div>
-          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm">
-            <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">Today's Net Cash Movement</div>
-            <div id="cc-cash-movement" class="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono mt-1">₹0.00</div>
-            <div class="text-[11px] text-slate-400 mt-1">Cash In - Cash Outflows</div>
+        </div>
+
+        <!-- Shift Opening Card (Shown inline when shift has NOT started) -->
+        <div id="cash-opening-card" class="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-slate-900 dark:to-slate-800 border-2 border-blue-200 dark:border-blue-900 p-6 rounded-2xl shadow-sm flex flex-col gap-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg shadow">
+              <i class="fa-solid fa-cash-register"></i>
+            </div>
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Start Daily Shift / Register Opening</h3>
+              <p class="text-xs text-slate-600 dark:text-slate-400">What is the opening cash balance in the drawer?</p>
+            </div>
           </div>
-          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm">
-            <div class="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Expected Cash In Drawer</div>
-            <div id="cc-expected-cash" class="text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">₹0.00</div>
-            <div class="text-[11px] text-slate-400 mt-1">System calculated closing till</div>
+
+          <form id="cash-opening-form" class="flex flex-col gap-4">
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">What is the opening cash balance? (₹)</label>
+                <div class="relative">
+                  <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-bold text-slate-400">₹</span>
+                  <input type="number" id="cash-opening-input" step="0.01" class="form-input w-full pl-8 py-2.5 font-mono text-xl font-extrabold text-slate-900 dark:text-white bg-white dark:bg-slate-800 border-blue-300 dark:border-slate-700 rounded-xl" placeholder="0.00" required>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-1">Count the physical base float in the drawer before starting billing</p>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Shift Notes / Float Description</label>
+                <textarea id="cash-opening-notes" rows="2" class="form-input w-full text-xs bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 rounded-xl" placeholder="e.g. Standard morning float ₹2,000, 10x ₹100, 2x ₹500..."></textarea>
+              </div>
+            </div>
+            <div class="flex justify-end">
+              <button type="submit" id="cash-opening-submit-btn" class="btn btn-primary py-2.5 px-6 font-bold text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-md flex items-center gap-2">
+                <i class="fa-solid fa-play"></i> Open Register & Start Shift
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 6 Cash Dashboard Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <!-- Card 1: Opening Cash Balance -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex flex-col justify-between">
+            <div>
+              <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">1. Opening Cash</div>
+              <div id="cc-card-opening" class="text-xl font-black text-slate-800 dark:text-slate-200 font-mono mt-1">₹0.00</div>
+              <div id="cc-opening-cash" class="text-[10px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1">
+                <i class="fa-regular fa-clock text-[10px]"></i>
+                <span id="cc-opening-datetime-text">Base shift float</span>
+              </div>
+            </div>
+            <!-- Next Day Opening Balance Box (shown after shift finalized) -->
+            <div id="cc-next-day-box" class="hidden mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+              <div class="flex items-center justify-between text-[10px]">
+                <span class="font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider flex items-center gap-1">
+                  <i class="fa-solid fa-arrow-right"></i> Next Day:
+                </span>
+                <span id="cc-next-day-date" class="font-mono text-slate-600 dark:text-slate-300 font-semibold">--</span>
+              </div>
+              <div class="flex items-center justify-between mt-0.5">
+                <span class="text-[9px] text-slate-400">Opening Balance:</span>
+                <span id="cc-next-day-amount" class="text-xs font-black font-mono text-indigo-700 dark:text-indigo-300">₹0.00</span>
+              </div>
+              <div class="flex items-center justify-between mt-1 pt-1 border-t border-slate-100 dark:border-slate-800/60" id="cc-card-taken-out-row">
+                <span class="text-[9px] text-amber-600 dark:text-amber-400 font-semibold">Cash Taken Out:</span>
+                <span id="cc-card-taken-out-amount" class="text-xs font-black font-mono text-amber-700 dark:text-amber-300">₹0.00</span>
+              </div>
+            </div>
+          </div>
+          <!-- Card 2: Today's Cash In -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">2. Today's Cash In</div>
+            <div id="cc-card-cash-in" class="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1">₹0.00</div>
+            <div class="text-[10px] text-slate-400 mt-1">Sales + Khata collections</div>
+          </div>
+          <!-- Card 3: Today's Cash Out -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[11px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">3. Today's Cash Out</div>
+            <div id="cc-card-cash-out" class="text-xl font-black text-rose-600 dark:text-rose-400 font-mono mt-1">₹0.00</div>
+            <div class="text-[10px] text-slate-400 mt-1">Expenses + Withdrawals</div>
+          </div>
+          <!-- Card 4: Today's Net Movement -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">4. Net Movement</div>
+            <div id="cc-card-movement" class="text-xl font-black text-blue-600 dark:text-blue-400 font-mono mt-1">₹0.00</div>
+            <div id="cc-cash-movement" class="text-[10px] text-slate-400 mt-1">Cash In - Cash Out</div>
+          </div>
+          <!-- Card 5: Expected Cash in Drawer -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">5. Expected Cash</div>
+            <div id="cc-card-expected" class="text-xl font-black text-indigo-600 dark:text-indigo-400 font-mono mt-1">₹0.00</div>
+            <div id="cc-expected-cash" class="text-[10px] text-slate-400 mt-1">Till target in drawer</div>
+          </div>
+          <!-- Card 6: Register Status -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">6. Register Status</div>
+            <div id="cc-card-status" class="mt-1 flex items-center">
+              <span class="badge text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">NOT STARTED</span>
+            </div>
+            <div id="cc-card-status-sub" class="text-[10px] text-slate-400 mt-1">Awaiting shift opening</div>
           </div>
         </div>
 
         <!-- Closing Count Form Card -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-xl shadow-sm flex flex-col gap-4">
-          <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
-            <i class="fa-solid fa-coins text-amber-500"></i> Submit End-of-Day Physical Cash Count
-          </h3>
-          <div class="grid grid-cols-2 gap-6">
+        <div id="cash-closing-card" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-xl shadow-sm flex flex-col gap-4">
+          <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <i class="fa-solid fa-coins text-amber-500"></i> Submit End-of-Day Physical Cash Count & Cash Take-out
+            </h3>
+            <span class="text-xs text-slate-400">Reconcile drawer & record overnight cash withdrawal</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
             <div>
-              <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Counted Cash Amount (₹)</label>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                <span>1. Closing Cash Balance (₹)</span>
+                <span class="text-[10px] font-normal text-slate-400">Total in drawer</span>
+              </label>
               <div class="relative">
                 <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-bold text-slate-400">₹</span>
-                <input type="number" id="cc-counted-cash-input" step="0.01" class="form-input w-full pl-8 py-2.5 font-mono text-xl font-extrabold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl" placeholder="0.00">
+                <input type="number" id="cc-counted-cash-input" step="0.01" min="0" class="form-input w-full pl-8 py-2.5 font-mono text-xl font-extrabold text-slate-800 dark:text-white bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl" placeholder="0.00">
+                <input type="hidden" id="cash-closing-actual-input">
               </div>
               <div id="cc-discrepancy-preview" class="mt-2 text-xs font-semibold text-slate-500">
                 Discrepancy: ₹0.00 (Balanced)
               </div>
             </div>
+
             <div>
-              <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Reconciliation Remarks & Notes</label>
-              <textarea id="cc-notes-input" rows="2" class="form-input w-full text-xs bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl" placeholder="Optional notes regarding cash discrepancies, coin shortages, or till handovers..."></textarea>
+              <label class="block text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                <span>2. Cash Taken Out (₹)</span>
+                <span class="text-[10px] font-normal text-amber-500">Bank / safe deposit</span>
+              </label>
+              <div class="relative">
+                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-bold text-amber-500">₹</span>
+                <input type="number" id="cc-cash-taken-out-input" step="0.01" min="0" class="form-input w-full pl-8 py-2.5 font-mono text-xl font-extrabold text-amber-700 dark:text-amber-300 bg-amber-50/50 dark:bg-slate-800 border-amber-300 dark:border-amber-900 rounded-xl" placeholder="0.00">
+              </div>
+              <div id="cc-taken-out-preview" class="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                Cash removed from drawer: ₹0.00
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                <span>3. Next Day Opening Float (₹)</span>
+                <span class="text-[10px] font-normal text-slate-400">Left in till</span>
+              </label>
+              <div class="relative">
+                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-bold text-indigo-500">₹</span>
+                <input type="number" id="cc-next-day-opening-input" step="0.01" min="0" class="form-input w-full pl-8 py-2.5 font-mono text-xl font-extrabold text-indigo-700 dark:text-indigo-300 bg-indigo-50/50 dark:bg-slate-800 border-indigo-200 dark:border-indigo-900 rounded-xl" placeholder="0.00">
+              </div>
+              <div id="cc-overnight-withdrawal-preview" class="mt-2 text-xs font-semibold text-indigo-700 dark:text-indigo-400">
+                Tomorrow's opening cash balance
+              </div>
             </div>
           </div>
-          <div class="flex justify-end pt-2">
-            <button id="cc-submit-btn" class="btn btn-primary py-2.5 px-6 font-bold text-xs flex items-center gap-2" onclick="CashClosing.submitClosing()">
-              <i class="fa-solid fa-lock"></i> Finalize Cash Closing
-            </button>
+
+          <!-- Dynamic Real-Time Calculation Ribbon -->
+          <div id="cc-cash-calculation-banner" class="p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs flex flex-wrap items-center justify-between gap-3 shadow-inner">
+            <div class="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
+              <i class="fa-solid fa-calculator text-blue-600"></i>
+              <span>Cash Breakdown:</span>
+            </div>
+            <div class="flex items-center gap-2 font-mono text-xs">
+              <span class="bg-white dark:bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 font-bold text-slate-800 dark:text-white" id="cc-formula-total">Total Counted: ₹0.00</span>
+              <span class="font-bold text-slate-400">−</span>
+              <span class="bg-amber-100 dark:bg-amber-950/60 px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-800 font-bold text-amber-800 dark:text-amber-300" id="cc-formula-taken">Cash Taken Out: ₹0.00</span>
+              <span class="font-bold text-slate-400">=</span>
+              <span class="bg-indigo-100 dark:bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-300 dark:border-indigo-800 font-bold text-indigo-800 dark:text-indigo-300" id="cc-formula-float">Next Day Opening: ₹0.00</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+            <div class="md:col-span-3">
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Reconciliation Remarks & Notes</label>
+              <textarea id="cc-notes-input" rows="2" class="form-input w-full text-xs bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl" placeholder="Optional notes regarding cash taken out, coin shortages, safe deposits, or till handovers..."></textarea>
+            </div>
+            <div class="flex justify-end">
+              <button id="cc-submit-btn" class="btn btn-primary w-full py-3 px-6 font-bold text-xs flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition" onclick="CashClosing.submitClosing()">
+                <i class="fa-solid fa-lock"></i> Finalize Cash Closing
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1754,15 +2288,17 @@
             <table class="custom-table w-full">
               <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-xs font-bold border-b border-slate-200 dark:border-slate-700">
                 <tr>
-                  <th>Closing Date</th>
-                  <th>Closed By</th>
-                  <th>Expected Cash</th>
-                  <th>Counted Cash</th>
-                  <th>Discrepancy</th>
-                  <th>Notes</th>
+                  <th class="py-2.5 px-3 text-left">Closing Date</th>
+                  <th class="py-2.5 px-3 text-left">Opening Cash</th>
+                  <th class="py-2.5 px-3 text-left">Cash In</th>
+                  <th class="py-2.5 px-3 text-left">Cash Out</th>
+                  <th class="py-2.5 px-3 text-left">Expected Cash</th>
+                  <th class="py-2.5 px-3 text-left">Counted Cash</th>
+                  <th class="py-2.5 px-3 text-left">Discrepancy</th>
+                  <th class="py-2.5 px-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody id="cc-history-tbody" class="text-slate-800 dark:text-slate-200">
+              <tbody id="cash-closing-history-tbody" class="text-slate-800 dark:text-slate-200">
                 <!-- Injected via cashClosing.js -->
               </tbody>
             </table>
@@ -1907,9 +2443,661 @@
         </div>
       </div>
     </div>
+
+    <!-- TAB: SALES HISTORY (STAFF OPERATIONAL INVOICE LEDGER - ZERO PROFIT) -->
+    <div id="view-sales-history" class="content-view">
+      <div class="flex-1 flex flex-col gap-5 overflow-y-auto pr-1">
+        <!-- Header -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-lg border border-blue-200 dark:border-slate-700">
+              <i class="fa-solid fa-clock-rotate-left"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="font-extrabold text-lg text-slate-800 dark:text-white">Sales Invoices & Billing History</h2>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900 uppercase">Staff View</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Search customer receipts, inspect line items, reprint sales slips, and track settled bills</p>
+            </div>
+          </div>
+
+          <!-- Summary Badges -->
+          <div class="flex items-center gap-3">
+            <div class="text-right">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Billed</div>
+              <div id="sales-hist-total" class="font-mono font-black text-sm text-slate-800 dark:text-white">₹0.00</div>
+            </div>
+            <div class="h-6 w-[1px] bg-slate-200 dark:bg-slate-700"></div>
+            <div class="text-right">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pending Dues</div>
+              <div id="sales-hist-dues" class="font-mono font-black text-sm text-amber-600">₹0.00</div>
+            </div>
+            <div class="h-6 w-[1px] bg-slate-200 dark:bg-slate-700"></div>
+            <span id="sales-hist-count" class="badge-offline text-blue-600 dark:text-blue-400 text-xs py-1 px-2.5 font-mono font-bold">0 Bills</span>
+          </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 flex-1 min-w-[280px]">
+            <div class="relative flex-1 max-w-md">
+              <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input type="text" id="sales-hist-search" class="form-input pl-9 pr-3 py-1.5 text-xs w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg" placeholder="Search by Invoice No, Customer Name, or Mobile...">
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2.5">
+            <div class="flex items-center gap-1.5">
+              <label class="text-xs font-semibold text-slate-500">From:</label>
+              <input type="date" id="sales-hist-from" class="form-input text-xs py-1 px-2 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg">
+            </div>
+            <div class="flex items-center gap-1.5">
+              <label class="text-xs font-semibold text-slate-500">To:</label>
+              <input type="date" id="sales-hist-to" class="form-input text-xs py-1 px-2 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg">
+            </div>
+            <button id="sales-hist-filter-btn" class="btn btn-primary text-xs py-1.5 px-3 flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg">
+              <i class="fa-solid fa-filter text-xs"></i> Filter
+            </button>
+            <button id="sales-hist-reset-btn" class="btn btn-secondary text-xs py-1.5 px-3 flex items-center gap-1 rounded-lg">
+              <i class="fa-solid fa-arrow-rotate-left text-xs"></i> Reset
+            </button>
+          </div>
+        </div>
+
+        <!-- Invoices Table (Zero Profit Column) -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-5 flex flex-col flex-1">
+          <div class="table-container bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-x-auto">
+            <table class="custom-table w-full">
+              <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-xs font-bold border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th style="width: 40px;">#</th>
+                  <th>Invoice No</th>
+                  <th>Date & Time</th>
+                  <th>Customer</th>
+                  <th>Payment Status</th>
+                  <th class="text-right">Total Amount</th>
+                  <th class="text-center" style="width: 120px;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="sales-hist-tbody" class="text-slate-800 dark:text-slate-200">
+                <!-- Injected via staffOperations.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: SALES REPORTS (STAFF OPERATIONAL TURNOVER & GST - ZERO PROFIT) -->
+    <div id="view-sales-reports" class="content-view">
+      <div class="flex-1 flex flex-col gap-5 overflow-y-auto pr-1">
+        <!-- Header -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg border border-indigo-200 dark:border-slate-700">
+              <i class="fa-solid fa-chart-line"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="font-extrabold text-lg text-slate-800 dark:text-white">Daily & Periodic Sales Reports</h2>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900 uppercase">Staff View</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Analyze operational sales revenue, order volumes, average order ticket size, and GST collection liabilities</p>
+            </div>
+          </div>
+
+          <!-- Quick Date Ranges & Custom Filters -->
+          <div class="flex items-center gap-2">
+            <div class="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800">
+              <button type="button" class="sales-rep-quick-btn text-xs font-semibold px-2.5 py-1 rounded-md hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" data-range="today">Today</button>
+              <button type="button" class="sales-rep-quick-btn text-xs font-semibold px-2.5 py-1 rounded-md hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" data-range="yesterday">Yesterday</button>
+              <button type="button" class="sales-rep-quick-btn text-xs font-semibold px-2.5 py-1 rounded-md hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" data-range="week">7 Days</button>
+              <button type="button" class="sales-rep-quick-btn text-xs font-semibold px-2.5 py-1 rounded-md hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" data-range="month">This Month</button>
+            </div>
+            <div class="flex items-center gap-1.5 ml-2">
+              <input type="date" id="sales-rep-from" class="form-input text-xs py-1 px-2 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg">
+              <span class="text-xs text-slate-400">-</span>
+              <input type="date" id="sales-rep-to" class="form-input text-xs py-1 px-2 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg">
+              <button id="sales-rep-filter-btn" class="btn btn-primary text-xs py-1.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg">
+                <i class="fa-solid fa-arrows-rotate"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 Operational Metrics KPI Cards -->
+        <div class="grid grid-cols-4 gap-4">
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm">
+            <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Gross Sales Turnover</div>
+            <div id="sales-rep-total" class="text-2xl font-black text-slate-800 dark:text-white font-mono mt-1">₹0.00</div>
+            <div class="text-[11px] text-slate-400 mt-1">Inclusive of GST & line discounts</div>
+          </div>
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm">
+            <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Orders Billed</div>
+            <div id="sales-rep-orders" class="text-2xl font-black text-indigo-600 dark:text-indigo-400 font-mono mt-1">0 Orders</div>
+            <div class="text-[11px] text-slate-400 mt-1">Completed checkout receipts</div>
+          </div>
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm">
+            <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Average Bill Value</div>
+            <div id="sales-rep-avg-bill" class="text-2xl font-black text-blue-600 dark:text-blue-400 font-mono mt-1">₹0.00</div>
+            <div class="text-[11px] text-slate-400 mt-1">Average ticket per customer checkout</div>
+          </div>
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm">
+            <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total GST Collected</div>
+            <div id="sales-rep-gst" class="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono mt-1">₹0.00</div>
+            <div class="text-[11px] text-slate-400 mt-1">Tax liability summary</div>
+          </div>
+        </div>
+
+        <!-- 2 Columns: Payment Method Distribution & Top Products Sold -->
+        <div class="grid grid-cols-3 gap-5 flex-1 min-h-[360px]">
+          <!-- Left: Payment Method Breakdown -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-5 flex flex-col">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">
+              <i class="fa-solid fa-money-check-dollar text-emerald-600"></i> Payment Method Settlement
+            </h3>
+            <div class="flex flex-col gap-3.5 flex-1 justify-center">
+              <div class="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <i class="fa-solid fa-money-bill-wave text-emerald-600"></i>
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-200">Physical Cash</span>
+                </div>
+                <span id="sales-rep-cash-amt" class="font-mono font-black text-sm text-emerald-700 dark:text-emerald-300">₹0.00</span>
+              </div>
+              <div class="p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <i class="fa-solid fa-qrcode text-indigo-600"></i>
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-200">UPI / QR Transfer</span>
+                </div>
+                <span id="sales-rep-upi-amt" class="font-mono font-black text-sm text-indigo-700 dark:text-indigo-300">₹0.00</span>
+              </div>
+              <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <i class="fa-solid fa-book-bookmark text-amber-600"></i>
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-200">Khata / Credit Sales</span>
+                </div>
+                <span id="sales-rep-khata-amt" class="font-mono font-black text-sm text-amber-700 dark:text-amber-300">₹0.00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Top Products Sold Table -->
+          <div class="col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-5 flex flex-col">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-fire text-amber-500"></i> High-Velocity Fast Moving Products
+            </h3>
+            <div class="table-container flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-x-auto">
+              <table class="custom-table w-full">
+                <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-[11px] font-bold border-b border-slate-200 dark:border-slate-700">
+                  <tr>
+                    <th style="width: 30px;">#</th>
+                    <th>Product Name</th>
+                    <th class="text-center">Units Sold</th>
+                    <th class="text-right">Total Revenue</th>
+                  </tr>
+                </thead>
+                <tbody id="sales-rep-top-products-tbody" class="text-slate-800 dark:text-slate-200">
+                  <!-- Injected via staffOperations.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: KHATA (CUSTOMER CREDIT LEDGER & DUES COLLECTION) -->
+    <div id="view-khata" class="content-view">
+      <div class="flex-1 flex flex-col gap-5 overflow-y-auto pr-1">
+        <!-- Header -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-slate-800 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-lg border border-amber-200 dark:border-slate-700">
+              <i class="fa-solid fa-book-bookmark"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="font-extrabold text-lg text-slate-800 dark:text-white">Customer Khata & Credit Ledger</h2>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-900 uppercase">Dues Management</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Track outstanding balances, view credit customer transaction history, and record FIFO debt settlements</p>
+            </div>
+          </div>
+
+          <!-- Total Dues & Borrowers Badges -->
+          <div class="flex items-center gap-4">
+            <div class="text-right">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Outstanding Khata</div>
+              <div id="khata-total-dues" class="font-mono font-black text-xl text-rose-600 dark:text-rose-400">₹0.00</div>
+            </div>
+            <div class="h-8 w-[1px] bg-slate-200 dark:bg-slate-700"></div>
+            <span id="khata-customer-count" class="badge-offline text-amber-600 dark:text-amber-400 text-xs py-1 px-2.5 font-mono font-bold">0 Borrowers</span>
+          </div>
+        </div>
+
+        <!-- Search Bar -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm flex items-center gap-3">
+          <div class="relative flex-1 max-w-md">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" id="khata-search-input" class="form-input pl-9 pr-3 py-2 text-xs w-full bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg" placeholder="Search customer name or mobile number with pending balance...">
+          </div>
+          <button class="btn btn-secondary text-xs py-2 px-3 flex items-center gap-1.5" onclick="KhataManager.load()">
+            <i class="fa-solid fa-arrows-rotate"></i> Refresh Khata
+          </button>
+        </div>
+
+        <!-- Khata Customer Table -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-5 flex flex-col flex-1">
+          <div class="table-container bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-x-auto">
+            <table class="custom-table w-full">
+              <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-xs font-bold border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th style="width: 40px;">#</th>
+                  <th>Customer Name</th>
+                  <th>Mobile Number</th>
+                  <th class="text-center">Unpaid Invoices</th>
+                  <th class="text-right">Total Due Balance</th>
+                  <th class="text-center" style="width: 200px;">Settlement Actions</th>
+                </tr>
+              </thead>
+              <tbody id="khata-tbody" class="text-slate-800 dark:text-slate-200">
+                <!-- Injected via staffOperations.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: MY ACTIVITY (PERSONAL SHIFT ACCOUNTABILITY & WORK LEDGER) -->
+    <div id="view-my-activity" class="content-view">
+      <div class="flex-1 flex flex-col gap-5 overflow-y-auto pr-1">
+        <!-- Header -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-lg border border-emerald-200 dark:border-slate-700">
+              <i class="fa-solid fa-user-clock"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="font-extrabold text-lg text-slate-800 dark:text-white">My Operational Activity Ledger</h2>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900 uppercase">Staff Ledger</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Accountability log tracking your shift status, invoices created, and shop expenses submitted today</p>
+            </div>
+          </div>
+
+          <button id="my-activity-refresh-btn" class="btn btn-secondary text-xs flex items-center gap-1.5" onclick="MyActivityManager.load()">
+            <i class="fa-solid fa-arrows-rotate"></i> Refresh My Activity
+          </button>
+        </div>
+
+        <!-- Personal Shift Card -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 rounded-xl shadow-sm flex items-center justify-between">
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400 font-extrabold text-base">
+              ST
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="my-act-staff-name" class="font-extrabold text-slate-800 dark:text-white text-base">Staff Operator</span>
+                <span id="my-act-staff-role" class="text-[10px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">STAFF</span>
+              </div>
+              <div id="my-act-shift-time" class="text-xs text-slate-400 mt-0.5">Shift not opened yet</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-6">
+            <div class="text-right">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Opening Drawer Cash</div>
+              <div id="my-act-opening-cash" class="text-lg font-black text-slate-800 dark:text-white font-mono">₹0.00</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Shift State</div>
+              <div id="my-act-shift-status">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-600 border border-amber-200">Not Started</span>
+              </div>
+            </div>
+            <button class="btn btn-secondary text-xs py-2 px-3 flex items-center gap-1.5" onclick="App.switchTab('cash-closing')">
+              <i class="fa-solid fa-vault text-emerald-600"></i> Cash Closing
+            </button>
+          </div>
+        </div>
+
+        <!-- 2 Grids: My Bills Today & My Expenses Today -->
+        <div class="grid grid-cols-2 gap-5 flex-1">
+          <!-- Left: My Invoices -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-5 flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                <i class="fa-solid fa-receipt text-blue-600"></i> Today's Bills Generated by Me
+              </h3>
+              <span id="my-act-bills-count" class="text-xs font-bold text-blue-600 font-mono">0 Bills</span>
+            </div>
+            <div class="table-container flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-x-auto">
+              <table class="custom-table w-full">
+                <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-[11px] font-bold border-b border-slate-200 dark:border-slate-700">
+                  <tr>
+                    <th style="width: 30px;">#</th>
+                    <th>Invoice No</th>
+                    <th>Time</th>
+                    <th>Customer</th>
+                    <th class="text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody id="my-act-bills-tbody" class="text-slate-800 dark:text-slate-200">
+                  <!-- Injected via staffOperations.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Right: My Submitted Expenses -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-5 flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                <i class="fa-solid fa-receipt text-amber-500"></i> Shop Expenses Recorded by Me
+              </h3>
+              <span id="my-act-expenses-count" class="text-xs font-bold text-amber-600 font-mono">0 Expenses</span>
+            </div>
+            <div class="table-container flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-x-auto">
+              <table class="custom-table w-full">
+                <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 uppercase text-[11px] font-bold border-b border-slate-200 dark:border-slate-700">
+                  <tr>
+                    <th style="width: 30px;">#</th>
+                    <th>Category</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="my-act-expenses-tbody" class="text-slate-800 dark:text-slate-200">
+                  <!-- Injected via staffOperations.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: ACCOUNTING & DIGITAL CASH-BOOK LEDGER (ADMIN ONLY) -->
+    <div id="view-accounting" class="content-view">
+      <div class="flex flex-col flex-1 h-full gap-4">
+        <!-- Top Title & Action Bar -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
+              <i class="fa-solid fa-book-journal-whills text-emerald-600 dark:text-emerald-400"></i>
+              Daily Accounting Register &amp; Cash-Book Ledger
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Automated financial ledger tracking cash, sales, Khata due collections, purchases, expenses, and drawer reconciliation</p>
+          </div>
+
+          <!-- Controls: Filters, Export, Print, Add Adjustment -->
+          <div class="flex items-center flex-wrap gap-2">
+            <!-- Period Filters -->
+            <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+              <button class="btn btn-primary text-xs py-1.5 px-3 rounded-lg font-bold shadow-sm" data-acc-period="today">Today</button>
+              <button class="btn btn-secondary text-xs py-1.5 px-3 rounded-lg text-slate-600 dark:text-slate-300" data-acc-period="month">This Month</button>
+              <button class="btn btn-secondary text-xs py-1.5 px-3 rounded-lg text-slate-600 dark:text-slate-300" data-acc-period="year">This Year</button>
+            </div>
+
+            <!-- Date Range Selector -->
+            <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
+              <input type="date" id="acc-start-date" class="bg-transparent border-0 font-mono text-xs text-slate-700 dark:text-slate-200 focus:outline-none">
+              <span class="text-slate-400">to</span>
+              <input type="date" id="acc-end-date" class="bg-transparent border-0 font-mono text-xs text-slate-700 dark:text-slate-200 focus:outline-none">
+            </div>
+
+            <!-- Manual Adjustment Button -->
+            <button class="btn btn-secondary text-xs py-1.5 px-3 rounded-xl flex items-center gap-1.5 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 hover:bg-blue-50 dark:hover:bg-blue-950 font-bold" onclick="Accounting.openAdjustmentModal()">
+              <i class="fa-solid fa-plus-minus"></i> Add Adjustment
+            </button>
+
+            <!-- Export CSV -->
+            <button class="btn btn-secondary text-xs py-1.5 px-3 rounded-xl flex items-center gap-1.5 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium" onclick="Accounting.exportCsv()">
+              <i class="fa-solid fa-file-csv text-emerald-600"></i> Export CSV
+            </button>
+
+            <!-- Print Register -->
+            <button class="btn btn-secondary text-xs py-1.5 px-3 rounded-xl flex items-center gap-1.5 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium" onclick="Accounting.printLedger()">
+              <i class="fa-solid fa-print text-indigo-600"></i> Print
+            </button>
+
+            <!-- Refresh -->
+            <button class="btn btn-secondary text-xs py-1.5 px-2.5 rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-white" onclick="Accounting.loadLedger()" title="Refresh Ledger">
+              <i class="fa-solid fa-rotate-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- 9 Summary Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-9 gap-2.5">
+          <!-- 1. Opening Balance -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm flex flex-col justify-between">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">1. Opening Balance</div>
+              <div id="acc-card-opening" class="text-sm font-black font-mono text-slate-800 dark:text-white mt-1">₹0.00</div>
+              <div id="acc-card-opening-sub" class="text-[9px] text-slate-500 dark:text-slate-400 mt-0.5">Drawer Start Float</div>
+            </div>
+            <div id="acc-card-next-day-box" class="hidden text-[9px] text-indigo-600 dark:text-indigo-400 font-semibold mt-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+              Next Day (<span id="acc-next-day-date">--</span>): <span id="acc-next-day-amount" class="font-mono font-bold">₹0.00</span>
+            </div>
+          </div>
+
+          <!-- 2. Total Incoming -->
+          <div class="bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-950/60 rounded-xl p-3 shadow-sm bg-gradient-to-br from-white to-emerald-50/20 dark:from-slate-900 dark:to-emerald-950/20">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">2. Total Incoming</div>
+            <div id="acc-card-incoming" class="text-sm font-black font-mono text-emerald-600 dark:text-emerald-400 mt-1">₹0.00</div>
+            <div class="text-[9px] text-slate-400 mt-0.5">All Cash Inflows</div>
+          </div>
+
+          <!-- 3. Sales Received -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">3. Sales Received</div>
+            <div id="acc-card-sales-recv" class="text-sm font-black font-mono text-slate-800 dark:text-white mt-1">₹0.00</div>
+            <div class="text-[9px] text-slate-400 mt-0.5">Cash &amp; Digital Billed</div>
+          </div>
+
+          <!-- 4. Other Cash Received -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">4. Other Income</div>
+            <div id="acc-card-other-income" class="text-sm font-black font-mono text-slate-800 dark:text-white mt-1">₹0.00</div>
+            <div class="text-[9px] text-slate-400 mt-0.5">Khata Dues &amp; Inflows</div>
+          </div>
+
+          <!-- 5. Purchases -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">5. Purchases</div>
+            <div id="acc-card-purchases" class="text-sm font-black font-mono text-slate-800 dark:text-white mt-1">₹0.00</div>
+            <div class="text-[9px] text-slate-400 mt-0.5">Stock Purchases</div>
+          </div>
+
+          <!-- 6. Total Expenses -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">6. Expenses</div>
+            <div id="acc-card-expenses" class="text-sm font-black font-mono text-slate-800 dark:text-white mt-1">₹0.00</div>
+            <div class="text-[9px] text-slate-400 mt-0.5">Shop &amp; Petty Expenses</div>
+          </div>
+
+          <!-- 7. Total Outgoing -->
+          <div class="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-950/60 rounded-xl p-3 shadow-sm bg-gradient-to-br from-white to-rose-50/20 dark:from-slate-900 dark:to-rose-950/20">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">7. Total Outgoing</div>
+            <div id="acc-card-outgoing" class="text-sm font-black font-mono text-rose-600 dark:text-rose-400 mt-1">₹0.00</div>
+            <div class="text-[9px] text-slate-400 mt-0.5">Purchases + Outflows</div>
+          </div>
+
+          <!-- 8. Expected Closing Balance -->
+          <div class="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900/60 rounded-xl p-3 shadow-sm bg-gradient-to-br from-white to-blue-50/20 dark:from-slate-900 dark:to-blue-950/20">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">8. Expected Closing</div>
+            <div id="acc-card-expected" class="text-sm font-black font-mono text-blue-700 dark:text-blue-300 mt-1">₹0.00</div>
+            <div class="text-[9px] text-slate-400 mt-0.5">Computed Balance</div>
+          </div>
+
+          <!-- 9. Actual Closing & Discrepancy -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 shadow-sm flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">9. Actual Closing</span>
+                <span id="acc-card-discrepancy-badge" class="badge text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">--</span>
+              </div>
+              <div id="acc-card-actual" class="text-sm font-black font-mono text-slate-800 dark:text-white mt-1">--</div>
+              <div id="acc-card-actual-sub" class="text-[9px] text-slate-500 dark:text-slate-400 mt-0.5">Physical Count</div>
+            </div>
+            <div class="text-[9px] text-slate-400 mt-1 flex items-center justify-between">
+              <span>Diff:</span>
+              <span id="acc-card-discrepancy" class="font-mono font-bold text-slate-600 dark:text-slate-300">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Digital Cash-Book Ledger Table -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 flex flex-col flex-1 min-h-[450px]">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Accounting Entries</span>
+              <span id="acc-ledger-row-count" class="text-[11px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded-full font-bold">0 entries</span>
+            </div>
+            <div class="text-[11px] text-slate-400 italic">
+              Automated ledger entries are immutable. For corrections, record an administrative adjustment.
+            </div>
+          </div>
+
+          <!-- Scrollable 18-Column Table -->
+          <div class="table-container border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto flex-1">
+            <table class="w-full text-left border-collapse min-w-[1700px]">
+              <thead class="bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
+                <tr>
+                  <th class="py-2.5 px-2 text-center" style="width: 40px;">#</th>
+                  <th class="py-2.5 px-2.5" style="width: 130px;">Date &amp; Time</th>
+                  <th class="py-2.5 px-2.5" style="width: 140px;">Bill / Ref #</th>
+                  <th class="py-2.5 px-3" style="min-width: 220px;">Particulars / Description</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 95px;">Purchase Bill</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 95px;">Sales Bill</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 90px;">Debit Note</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 95px;">Bill Recv'd</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 95px;">Credit Due</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 95px;">Other Cash</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 95px;">Cash Recv'd</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 105px;">Total Recv'd</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 95px;">Payable</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 95px;">Purch. Paid</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 90px;">Return Paid</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 90px;">Adv. Paid</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 95px;">Other Exp.</th>
+                  <th class="py-2.5 px-2 text-right" style="width: 105px;">Total Exp.</th>
+                  <th class="py-2.5 px-3 text-right bg-blue-50/60 dark:bg-blue-950/40" style="width: 120px;">Running Balance</th>
+                  <th class="py-2.5 px-2 text-center" style="width: 60px;">Drill</th>
+                </tr>
+              </thead>
+              <tbody id="acc-ledger-tbody" class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-800 dark:text-slate-200">
+                <!-- Dynamically rendered by accounting.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
   </main>
 
   <!-- ================= MODALS ================= -->
+
+  <!-- Modal: Accounting Drill-Down Modal -->
+  <div id="acc-drilldown-modal" class="modal-backdrop hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-2xl w-full p-6 animate-scaleIn">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-700">
+        <h3 id="acc-drilldown-title" class="text-sm font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
+          <i class="fa-solid fa-magnifying-glass-arrow-right text-blue-600"></i> Transaction Source Drill-Down
+        </h3>
+        <button class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-base" onclick="Accounting.closeDrilldownModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="acc-drilldown-content" class="mt-4 max-h-[70vh] overflow-y-auto">
+        <!-- Injected via accounting.js -->
+      </div>
+      <div class="mt-5 pt-3 border-t border-slate-200 dark:border-slate-700 flex justify-end">
+        <button class="btn btn-secondary text-xs py-1.5 px-4 rounded-xl" onclick="Accounting.closeDrilldownModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Manual Accounting Adjustment Modal -->
+  <div id="acc-adjustment-modal" class="modal-backdrop hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-lg w-full p-6 animate-scaleIn">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-700">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
+            <i class="fa-solid fa-plus-minus text-blue-600"></i> Record Manual Accounting Adjustment
+          </h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">Direct ledger entry with mandatory administrative justification</p>
+        </div>
+        <button class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-base" onclick="Accounting.closeAdjustmentModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="acc-adjustment-form" class="mt-4 space-y-3.5 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-600 dark:text-slate-300 font-bold mb-1">Adjustment Type</label>
+            <select id="adj-type" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 font-medium">
+              <option value="INCOMING">Incoming (+ Cash Inflow)</option>
+              <option value="OUTGOING">Outgoing (- Cash Outflow)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-600 dark:text-slate-300 font-bold mb-1">Category</label>
+            <select id="adj-category" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 font-medium">
+              <option value="OTHER_INCOME">Other Cash Received</option>
+              <option value="RETURN_PAID">Customer Return Paid</option>
+              <option value="ADVANCE_PAID">Advance Cash Paid</option>
+              <option value="SUPPLIER_PAYMENT">Supplier / Purchase Payment</option>
+              <option value="OWNER_WITHDRAWAL">Owner Capital Withdrawal</option>
+              <option value="CASH_CORRECTION">Cash Drawer Correction</option>
+              <option value="OTHER">Other Adjustment</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-600 dark:text-slate-300 font-bold mb-1">Amount (₹) *</label>
+            <input type="number" id="adj-amount" step="0.01" min="0.01" placeholder="0.00" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 font-mono font-bold text-slate-900 dark:text-white" required>
+          </div>
+          <div>
+            <label class="block text-slate-600 dark:text-slate-300 font-bold mb-1">Date *</label>
+            <input type="date" id="adj-date" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 font-mono" required>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-slate-600 dark:text-slate-300 font-bold mb-1">Reference # (Optional)</label>
+          <input type="text" id="adj-ref" placeholder="e.g. VOUCHER-104, RTN-22" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
+        </div>
+
+        <div>
+          <label class="block text-slate-600 dark:text-slate-300 font-bold mb-1">Particulars / Description *</label>
+          <input type="text" id="adj-desc" placeholder="e.g. Return refund for damaged goods / Bank cash deposit" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2" required>
+        </div>
+
+        <div>
+          <label class="block text-amber-600 dark:text-amber-400 font-bold mb-1 flex items-center gap-1">
+            <i class="fa-solid fa-shield"></i> Mandatory Audit Justification Reason *
+          </label>
+          <textarea id="adj-reason" rows="2" placeholder="Explain why this adjustment is made and who authorized it..." class="w-full bg-slate-50 dark:bg-slate-800 border border-amber-300 dark:border-amber-800 rounded-xl px-3 py-2" required></textarea>
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-2">
+          <button type="button" class="btn btn-secondary text-xs py-2 px-4 rounded-xl" onclick="Accounting.closeAdjustmentModal()">Cancel</button>
+          <button type="submit" id="acc-adj-submit-btn" class="btn btn-primary text-xs py-2 px-5 rounded-xl font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-check"></i> Record Entry
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Modal 1: Add/Edit Product Modal -->
   <div id="product-modal" class="modal-backdrop">
@@ -1930,103 +3118,147 @@
       </div>
 
       <div class="modal-body flex flex-col gap-5">
-        <!-- 3-Column Inputs Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <!-- 1. Product Name -->
-          <div class="md:col-span-2">
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Product Name *</label>
-            <input type="text" id="prod-modal-name" name="product_name" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. Basmati Rice Premium 1kg" required>
+        <!-- Section 1: Product Identification -->
+        <div class="border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
+            <i class="fa-solid fa-tag text-blue-500"></i> Product Identification
           </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- 1. Product Name -->
+            <div class="md:col-span-2">
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Product Name *</label>
+              <input type="text" id="prod-modal-name" name="product_name" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. Basmati Rice" required>
+            </div>
 
-          <!-- 2. Barcode / SKU -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Barcode / SKU *</label>
-            <div class="relative">
-              <input type="text" id="prod-modal-sku" name="barcode" class="form-input mono pr-8 text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. 890103000101" required>
-              <button type="button" id="prod-gen-sku-btn" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-xs" title="Generate Barcode" onclick="Inventory.generateSku()">
-                <i class="fa-solid fa-wand-magic-sparkles"></i>
-              </button>
+            <!-- 2. Barcode / SKU -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Barcode / SKU *</label>
+              <div class="relative">
+                <input type="text" id="prod-modal-sku" name="barcode" class="form-input mono pr-8 text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. 890103000101" required>
+                <button type="button" id="prod-gen-sku-btn" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-xs" title="Generate Barcode" onclick="Inventory.generateSku()">
+                  <i class="fa-solid fa-wand-magic-sparkles"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- 3. Company Name -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Company / Brand Name</label>
+              <input type="text" id="prod-modal-company" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. Nestlé, ITC, Tata">
+            </div>
+
+            <!-- 4. Chemical / Generic Name -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Chemical / Generic Name</label>
+              <input type="text" id="prod-modal-chemical" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. Paracetamol, Glyphosphate">
+            </div>
+
+            <!-- 5. HSN Code -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">HSN / SAC Code</label>
+              <input type="text" id="prod-modal-hsn" class="form-input mono text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. 10063020">
+            </div>
+
+            <!-- 6. Date of MFG -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Date of MFG</label>
+              <input type="date" id="prod-modal-mfg" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+            </div>
+
+            <!-- 7. Date of Expiry -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Date of Expiry</label>
+              <input type="date" id="prod-modal-exp" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
             </div>
           </div>
+        </div>
 
-          <!-- 3. Company Name -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Company / Brand Name</label>
-            <input type="text" id="prod-modal-company" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. Nestlé, ITC, Tata">
+        <!-- Section 2: Product Quantity & Packaging -->
+        <div class="border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2 flex items-center justify-between">
+            <span class="flex items-center gap-1.5">
+              <i class="fa-solid fa-scale-balanced text-indigo-500"></i> Product Quantity & Pack Size
+            </span>
+            <span class="text-[10px] text-slate-400 font-normal">Pack size is quantity in 1 unit; Stock is number of sellable packs</span>
           </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- 8. Product Quantity / Pack Size -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Product Quantity / Pack Size *</label>
+              <input type="number" id="prod-modal-pack-size" name="pack_size" class="form-input mono font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. 1, 500, 12000, 1.5" step="any" min="0.0001" value="1" required>
+            </div>
 
-          <!-- 4. Chemical / Generic Name -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Chemical / Generic Name</label>
-            <input type="text" id="prod-modal-chemical" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. Paracetamol, Glyphosphate">
+            <!-- 9. Measurement Unit Dropdown -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Measurement Unit *</label>
+              <select id="prod-modal-unit" name="measurement_unit" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" onchange="Inventory.handleUnitChange()">
+                <option value="KG">KG (Kilogram)</option>
+                <option value="G">G (Gram)</option>
+                <option value="L">L (Litre)</option>
+                <option value="ML">ML (Millilitre)</option>
+                <option value="PCS" selected>PCS (Pieces)</option>
+                <option value="BOX">BOX (Box)</option>
+                <option value="PACK">PACK (Pack)</option>
+                <option value="BOTTLE">BOTTLE (Bottle)</option>
+                <option value="DOZEN">DOZEN (Dozen)</option>
+                <option value="METER">METER (Meter)</option>
+                <option value="CM">CM (Centimeter)</option>
+                <option value="OTHER">OTHER (Custom Unit)</option>
+              </select>
+            </div>
+
+            <!-- 10. Custom Unit Input (shown if OTHER selected) -->
+            <div id="prod-modal-custom-unit-wrap" class="hidden">
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Custom Unit Name *</label>
+              <input type="text" id="prod-modal-custom-unit" class="form-input uppercase text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. CAN, ROLL, TIN, PAIR">
+            </div>
+
+            <!-- 11. Available Stock Units -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Available Stock (Units / Packs) *</label>
+              <input type="number" id="prod-modal-stock" name="stock" class="form-input mono font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" value="10" min="0" step="1" required>
+            </div>
           </div>
+        </div>
 
-          <!-- 5. HSN Code -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">HSN / SAC Code</label>
-            <input type="text" id="prod-modal-hsn" class="form-input mono text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="e.g. 10063020">
+        <!-- Section 3: Pricing & GST -->
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
+            <i class="fa-solid fa-indian-rupee-sign text-emerald-500"></i> Pricing & GST
           </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- 12. Rate / Unit (Inc. GST) -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Rate / Unit (Cost Inc. GST) (₹) *</label>
+              <input type="number" id="prod-modal-purchase" class="form-input mono font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="0.00" step="0.01" min="0" required>
+            </div>
 
-          <!-- 6. Date of MFG -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Date of MFG</label>
-            <input type="date" id="prod-modal-mfg" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
-          </div>
+            <!-- 13. GST Rate -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">GST Rate (%) *</label>
+              <select id="prod-modal-gst" class="form-input font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
+                <option value="0">0% (Nil / Exempted)</option>
+                <option value="5" selected>5% (Essential Goods)</option>
+                <option value="12">12% (Standard Low)</option>
+                <option value="18">18% (Standard High)</option>
+                <option value="28">28% (Luxury / Sin)</option>
+              </select>
+            </div>
 
-          <!-- 7. Date of Expiry -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Date of Expiry</label>
-            <input type="date" id="prod-modal-exp" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
-          </div>
+            <!-- 14. MRP -->
+            <div>
+              <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">MRP (₹) *</label>
+              <input type="number" id="prod-modal-mrp" class="form-input mono font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="0.00" step="0.01" min="0" required>
+            </div>
 
-          <!-- 8. Measurement Unit -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Measurement Unit *</label>
-            <select id="prod-modal-unit" class="form-input text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
-              <option value="PCS" selected>PCS (Pieces)</option>
-              <option value="KG">KG (Kilogram)</option>
-              <option value="Gram">Gram</option>
-              <option value="Litre">Litre</option>
-              <option value="ML">ML (Millilitre)</option>
-              <option value="Bag">Bag</option>
-              <option value="Box">Box</option>
-            </select>
-          </div>
+            <!-- 15. Final Selling Price -->
+            <div class="md:col-span-2">
+              <label class="form-label text-xs font-semibold text-blue-600 dark:text-blue-400">Final Selling Price (₹) *</label>
+              <input type="number" id="prod-modal-selling" class="form-input mono font-bold text-blue-600 dark:text-blue-400 text-base bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="0.00" step="0.01" min="0" required>
+            </div>
 
-          <!-- 9. Rate / Unit (Inc. GST) -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Rate / Unit (Inc. GST) (₹) *</label>
-            <input type="number" id="prod-modal-purchase" class="form-input mono font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="0.00" step="0.01" min="0" required>
-          </div>
-
-          <!-- 10. Quantity / Stock -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">Quantity / Stock Units *</label>
-            <input type="number" id="prod-modal-stock" class="form-input mono font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" value="10" min="0" step="1" required>
-          </div>
-
-          <!-- 11. GST Rate -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">GST Rate (%) *</label>
-            <select id="prod-modal-gst" class="form-input font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700">
-              <option value="0">0% (Nil / Exempted)</option>
-              <option value="5" selected>5% (Essential Goods)</option>
-              <option value="12">12% (Standard Low)</option>
-              <option value="18">18% (Standard High)</option>
-              <option value="28">28% (Luxury / Sin)</option>
-            </select>
-          </div>
-
-          <!-- 12. MRP -->
-          <div>
-            <label class="form-label text-xs font-semibold text-slate-700 dark:text-slate-300">MRP (₹) *</label>
-            <input type="number" id="prod-modal-mrp" class="form-input mono font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="0.00" step="0.01" min="0" required>
-          </div>
-
-          <!-- 13. Selling Price -->
-          <div class="md:col-span-2">
-            <label class="form-label text-xs font-semibold text-blue-600 dark:text-blue-400">Final Selling Price (₹) *</label>
-            <input type="number" id="prod-modal-selling" class="form-input mono font-bold text-blue-600 dark:text-blue-400 text-base bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700" placeholder="0.00" step="0.01" min="0" required>
+            <!-- Hidden GST Mode -->
+            <input type="hidden" id="prod-modal-gst-mode" value="INCLUSIVE">
           </div>
         </div>
 
@@ -2843,6 +4075,80 @@
     </div>
   </div>
 
+  <!-- ADMIN AUTHENTICATION DIALOG (FOR WORKSPACE SWITCHER) -->
+  <div id="admin-auth-modal" class="modal-backdrop hidden" style="z-index: 100000;">
+    <div class="modal-card max-w-sm w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-2xl overflow-hidden">
+      <div class="bg-gradient-to-r from-blue-700 to-indigo-800 p-6 text-white text-center relative">
+        <div class="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center mx-auto mb-2 shadow-inner border border-white/20">
+          <i class="fa-solid fa-shield-halved text-2xl text-white"></i>
+        </div>
+        <h3 class="text-lg font-black tracking-tight">Admin Authorization</h3>
+        <p class="text-blue-100 text-xs mt-0.5">Enter Admin PIN / Password to enter ONAM Admin</p>
+      </div>
+
+      <div class="p-6 flex flex-col gap-4">
+        <!-- Error Notice -->
+        <div id="admin-auth-error" class="hidden p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs font-semibold flex items-center gap-2">
+          <i class="fa-solid fa-circle-exclamation text-sm flex-shrink-0"></i>
+          <span id="admin-auth-error-text">Incorrect Admin password. Access denied.</span>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Admin Password / PIN</label>
+          <div class="relative">
+            <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+            <input type="password" id="admin-auth-password-input" class="form-input w-full pl-9 pr-3 py-2.5 font-mono text-center text-lg tracking-widest font-bold bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 rounded-xl" placeholder="••••" maxlength="32">
+          </div>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button type="button" class="btn btn-secondary flex-1 py-2 text-xs font-semibold rounded-xl" onclick="WorkspaceSwitcher.closeAdminAuthModal()">Cancel</button>
+          <button type="button" id="admin-auth-submit-btn" class="btn btn-primary flex-1 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-md transition" onclick="WorkspaceSwitcher.submitAdminAuth()">
+            <i class="fa-solid fa-shield-halved mr-1.5"></i> Unlock ONAM Admin
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN PRODUCT EDIT PASSWORD CONFIRMATION MODAL -->
+  <div id="admin-confirm-edit-modal" class="modal-backdrop hidden" style="z-index: 100050;">
+    <div class="modal-card max-w-sm w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-2xl overflow-hidden">
+      <div class="bg-gradient-to-r from-blue-700 to-indigo-800 p-6 text-white text-center relative">
+        <div class="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center mx-auto mb-2 shadow-inner border border-white/20">
+          <i class="fa-solid fa-lock text-2xl text-white"></i>
+        </div>
+        <h3 class="text-lg font-black tracking-tight">Confirm Product Edit</h3>
+        <p class="text-blue-100 text-xs mt-0.5">Enter Admin Password to save product modifications</p>
+      </div>
+
+      <div class="p-6 flex flex-col gap-4">
+        <!-- Error Notice -->
+        <div id="admin-confirm-edit-error" class="hidden p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs font-semibold flex items-center gap-2">
+          <i class="fa-solid fa-circle-exclamation text-sm flex-shrink-0"></i>
+          <span id="admin-confirm-edit-error-text">Incorrect Admin password. Changes rejected.</span>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Admin Password</label>
+          <div class="relative">
+            <i class="fa-solid fa-key absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+            <input type="password" id="admin-confirm-edit-password" class="form-input w-full pl-9 pr-3 py-2.5 font-mono text-center text-lg tracking-widest font-bold bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 rounded-xl" placeholder="••••" maxlength="32" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 pt-2">
+          <button type="button" class="btn btn-secondary flex-1 py-2.5 text-xs font-bold rounded-xl" onclick="Inventory.closeAdminConfirmEditModal()">
+            Cancel
+          </button>
+          <button type="button" id="admin-confirm-edit-submit" class="btn btn-primary flex-1 py-2.5 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white" onclick="Inventory.submitConfirmedEdit()">
+            <i class="fa-solid fa-check mr-1.5"></i> Confirm & Save
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- STAFF TERMINAL AUTHENTICATION MODAL -->
   <div id="staff-login-modal" class="modal-backdrop hidden" style="z-index: 100000;">
     <div class="modal-card max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-2xl overflow-hidden">
@@ -2866,10 +4172,10 @@
         <div class="space-y-1.5">
           <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Quick Switch Role</label>
           <div class="grid grid-cols-3 gap-2">
-            <button type="button" class="btn border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950 hover:border-blue-300 dark:hover:border-blue-700 text-slate-700 dark:text-slate-200 p-2.5 rounded-xl flex flex-col items-center gap-1 transition" onclick="StaffAuthModal.quickLogin('2307')">
+            <button type="button" class="btn border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950 hover:border-blue-300 dark:hover:border-blue-700 text-slate-700 dark:text-slate-200 p-2.5 rounded-xl flex flex-col items-center gap-1 transition" onclick="WorkspaceSwitcher.openAdminAuthModal()">
               <i class="fa-solid fa-user-shield text-blue-600 text-sm"></i>
               <span class="text-xs font-bold">Admin</span>
-              <span class="text-[10px] text-slate-400 font-mono">PIN: 2307</span>
+              <span class="text-[10px] text-slate-400 font-mono">Password Req.</span>
             </button>
             <button type="button" class="btn border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950 hover:border-indigo-300 dark:hover:border-indigo-700 text-slate-700 dark:text-slate-200 p-2.5 rounded-xl flex flex-col items-center gap-1 transition" onclick="StaffAuthModal.quickLogin('5678')">
               <i class="fa-solid fa-user-tie text-indigo-600 text-sm"></i>
@@ -3132,7 +4438,7 @@
 
   <!-- MODAL: FULL BACKUP RESTORE CONFIRMATION -->
   <div id="full-backup-restore-modal" class="modal-backdrop hidden" style="z-index: 100000;">
-    <div class="modal-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-2xl max-w-lg w-full p-6 flex flex-col gap-5">
+    <div class="modal-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-xl shadow-2xl max-w-lg w-full p-6 flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
       <div class="flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-slate-800 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-lg border border-amber-200 dark:border-slate-700">
@@ -3140,18 +4446,18 @@
           </div>
           <div>
             <h3 class="font-extrabold text-base text-slate-800 dark:text-white">Confirm Full System Restore</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Inspect backup contents before restoring all business records</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Review archive contents, record counts, and data checksums before restoration</p>
           </div>
         </div>
-        <button id="btn-cancel-execute-restore" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg">
+        <button id="btn-cancel-execute-restore" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-lg" onclick="BackupManager.closeRestoreModal()">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
       <!-- File Details -->
-      <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200 dark:border-slate-700 flex flex-col gap-2.5 text-xs">
+      <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3.5 border border-slate-200 dark:border-slate-700 flex flex-col gap-2 text-xs">
         <div class="flex justify-between items-center">
-          <span class="text-slate-500">Backup File:</span>
+          <span class="text-slate-500">Backup Archive:</span>
           <span id="restore-modal-filename" class="font-mono font-bold text-slate-800 dark:text-slate-200 truncate max-w-[220px]">filename.onambackup</span>
         </div>
         <div class="flex justify-between items-center">
@@ -3159,16 +4465,20 @@
           <span id="restore-modal-date" class="font-medium text-slate-700 dark:text-slate-300">2026-11-07</span>
         </div>
         <div class="flex justify-between items-center">
-          <span class="text-slate-500">Application Version:</span>
+          <span class="text-slate-500">App Version:</span>
           <span id="restore-modal-version" class="font-mono font-bold text-blue-600 dark:text-blue-400">v1.0.10</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">Archive File Size:</span>
+          <span id="restore-modal-size" class="font-mono font-bold text-slate-700 dark:text-slate-300">0 KB</span>
         </div>
         <div class="flex justify-between items-center">
           <span class="text-slate-500">Total Business Records:</span>
           <span id="restore-modal-records" class="font-bold text-slate-800 dark:text-white">0 Records</span>
         </div>
         <div class="flex justify-between items-center">
-          <span class="text-slate-500">Integrity & Completeness:</span>
-          <span id="restore-modal-status" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">VERIFIED COMPLETE</span>
+          <span class="text-slate-500">Integrity & Checksum:</span>
+          <span id="restore-modal-status" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800">✓ VERIFIED COMPLETE</span>
         </div>
       </div>
 
@@ -3180,13 +4490,29 @@
         </div>
       </div>
 
-      <!-- Safety Notice Alert -->
-      <div class="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-300">
-        <i class="fa-solid fa-triangle-exclamation text-amber-500 mt-0.5"></i>
-        <div>
-          <strong>Safety Snapshot Guaranteed:</strong>
-          <p class="mt-0.5 text-[11px] leading-relaxed">A safety snapshot will be automatically taken before restoring. If anything unexpected occurs, ONAM will automatically roll back to your current data to protect your store records.</p>
+      <!-- Included Local Stores & Files -->
+      <div class="flex flex-col gap-1.5">
+        <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Included Stores & Files:</span>
+        <div id="restore-modal-files" class="flex flex-wrap gap-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-400">
+          <!-- Populated by BackupManager -->
         </div>
+      </div>
+
+      <!-- Warning & Safety Notice Alert (Point 3 & 4) -->
+      <div class="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-300">
+        <i class="fa-solid fa-triangle-exclamation text-rose-500 mt-0.5 text-sm"></i>
+        <div>
+          <strong class="font-bold">Attention: Restoring replaces current store data.</strong>
+          <p class="mt-0.5 text-[11px] leading-relaxed">All current PostgreSQL records and local configuration will be replaced by the contents of this backup file. A pre-restore safety snapshot will be created automatically before restore so your current data can be recovered if anything fails.</p>
+        </div>
+      </div>
+
+      <!-- Confirmation Input Phrase (Point 5) -->
+      <div class="flex flex-col gap-1.5 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+        <label for="restore-confirm-phrase-input" class="text-xs text-slate-700 dark:text-slate-300 font-semibold">
+          To proceed, please type <span class="font-mono font-bold text-rose-600 dark:text-rose-400 bg-rose-100/70 dark:bg-rose-950/70 px-1.5 py-0.5 rounded border border-rose-200 dark:border-rose-800 select-all">RESTORE BACKUP</span> below to confirm:
+        </label>
+        <input id="restore-confirm-phrase-input" type="text" placeholder="Type RESTORE BACKUP to confirm" class="w-full text-xs font-mono font-bold uppercase tracking-wider px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500" autocomplete="off">
       </div>
 
       <!-- Actions -->
@@ -3194,8 +4520,125 @@
         <button type="button" class="btn btn-secondary text-xs px-4 py-2" onclick="BackupManager.closeRestoreModal()">
           Cancel
         </button>
-        <button id="btn-confirm-execute-restore" type="button" class="btn btn-primary bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2 flex items-center gap-1.5 shadow-sm">
+        <button id="btn-confirm-execute-restore" type="button" class="btn btn-primary bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-4 py-2 flex items-center gap-1.5 shadow-sm opacity-50 cursor-not-allowed" disabled>
           <i class="fa-solid fa-rotate-left"></i> Confirm & Restore All Data
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AUTOMATIC START DAILY SHIFT / REGISTER OPENING -->
+  <div id="shift-opening-modal" class="modal-backdrop hidden" style="z-index: 100000; display: none;">
+    <div class="modal-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-2xl max-w-lg w-full p-6 flex flex-col gap-5 animate-in fade-in zoom-in-95 duration-150">
+      <div class="flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-xl border border-blue-200 dark:border-blue-900 shadow-sm">
+            <i class="fa-solid fa-cash-register"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-base text-slate-900 dark:text-white">Start Daily Shift / Register Opening</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Please record the starting physical float in the drawer</p>
+          </div>
+        </div>
+        <button type="button" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm" onclick="CashClosing.closeShiftOpeningModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Shift Context Banner -->
+      <div class="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Date & Time:</span>
+          <div id="shift-modal-datetime" class="font-semibold text-slate-700 dark:text-slate-300 mt-0.5">--</div>
+        </div>
+        <div>
+          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Staff / Operator:</span>
+          <div id="shift-modal-staff" class="font-semibold text-blue-600 dark:text-blue-400 mt-0.5">Staff Operator</div>
+        </div>
+      </div>
+
+      <form id="shift-modal-opening-form" class="flex flex-col gap-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
+            What is the opening cash balance in the drawer? (₹)
+          </label>
+          <div class="relative">
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-black text-slate-400">₹</span>
+            <input type="number" id="shift-modal-opening-amount" step="0.01" min="0" class="form-input w-full pl-10 pr-4 py-3 font-mono text-2xl font-black text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-800 border-2 border-blue-400 dark:border-blue-600 rounded-xl shadow-inner focus:ring-2 focus:ring-blue-500" placeholder="0.00" required autofocus>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1">
+            <i class="fa-solid fa-circle-info text-blue-500"></i> Count the physical cash float in the till before processing bills
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">
+            Shift Notes / Float Breakdown (Optional)
+          </label>
+          <textarea id="shift-modal-notes" rows="2" class="form-input w-full text-xs bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl" placeholder="e.g. Morning float 10x ₹100, 2x ₹500, coins ₹200..."></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <button type="button" class="btn btn-secondary text-xs px-4 py-2.5 rounded-xl font-semibold" onclick="CashClosing.closeShiftOpeningModal()">
+            Cancel / Later
+          </button>
+          <button type="submit" id="shift-modal-submit-btn" class="btn btn-primary bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-6 py-2.5 rounded-xl shadow-md flex items-center gap-2">
+            <i class="fa-solid fa-play"></i> Start Shift
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: UNCLOSED PREVIOUS SHIFT WARNING & RESOLUTION -->
+  <div id="shift-previous-unclosed-modal" class="modal-backdrop hidden" style="z-index: 100000; display: none;">
+    <div class="modal-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl shadow-2xl max-w-lg w-full p-6 flex flex-col gap-5 animate-in fade-in zoom-in-95 duration-150">
+      <div class="flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-xl border border-amber-200 dark:border-amber-900 shadow-sm">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-base text-slate-900 dark:text-white">Previous Shift Not Closed</h3>
+            <p class="text-xs text-amber-600 dark:text-amber-400 font-semibold mt-0.5">Yesterday's register shift was left unclosed</p>
+          </div>
+        </div>
+        <button type="button" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm" onclick="CashClosing.closeUnclosedPreviousShiftModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-3.5 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-xl flex flex-col gap-2 text-xs">
+        <div class="flex justify-between">
+          <span class="text-slate-500">Unclosed Shift Date:</span>
+          <span id="prev-shift-unclosed-date" class="font-mono font-bold text-slate-800 dark:text-slate-200">--</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-500">Opened By:</span>
+          <span id="prev-shift-unclosed-staff" class="font-semibold text-slate-800 dark:text-slate-200">Staff</span>
+        </div>
+        <div class="flex justify-between border-t border-amber-200/60 dark:border-amber-900/60 pt-1.5">
+          <span class="font-bold text-slate-700 dark:text-slate-300">Expected Physical Till:</span>
+          <span id="prev-shift-unclosed-expected" class="font-mono font-black text-amber-700 dark:text-amber-300">₹0.00</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+          Today's Starting Opening Cash (₹)
+        </label>
+        <div class="relative">
+          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-bold text-slate-400">₹</span>
+          <input type="number" id="prev-shift-new-opening-amount" step="0.01" min="0" class="form-input w-full pl-8 py-2.5 font-mono text-xl font-bold bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-xl" placeholder="0.00" value="0.00">
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <button type="button" class="btn btn-primary bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 shadow-sm" onclick="CashClosing.resolvePreviousShift('close_and_open')">
+          <i class="fa-solid fa-check-double"></i> Reconcile with Expected & Start Today
+        </button>
+        <button type="button" class="btn btn-secondary text-xs py-2 px-4 rounded-xl text-slate-600 dark:text-slate-400 flex items-center justify-center gap-1.5" onclick="CashClosing.resolvePreviousShift('force_open')">
+          <i class="fa-solid fa-forward"></i> Force Open Today's Shift
         </button>
       </div>
     </div>
@@ -3274,7 +4717,10 @@
   <script src="js/cashClosing.js"></script>
   <script src="js/staffManagement.js"></script>
   <script src="js/profitLoss.js"></script>
+  <script src="js/accounting.js"></script>
   <script src="js/backupManager.js"></script>
+  <script src="js/workspaceSwitcher.js"></script>
+  <script src="js/staffOperations.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

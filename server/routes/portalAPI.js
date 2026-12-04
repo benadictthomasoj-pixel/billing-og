@@ -98,7 +98,7 @@ async function authenticatePortalUser(req, res, next) {
       return res.status(401).json({ success: false, message: 'Customer session token has expired. Please re-login.' });
     }
 
-    const result = await db.query('SELECT id, name, mobile, sponsor_id, wallet_balance, created_at FROM users WHERE id = $1', [payload.userId]);
+    const result = await db.query('SELECT id, name, mobile, sponsor_id, created_at FROM users WHERE id = $1', [payload.userId]);
     const user = result.rows[0];
 
     if (!user) {
@@ -128,7 +128,7 @@ router.get('/me', authenticatePortalUser, async (req, res) => {
       SELECT 
         u.id, u.name, u.mobile, u.sponsor_id, 
         s.name AS sponsor_name, s.mobile AS sponsor_mobile,
-        u.wallet_balance, u.created_at
+        u.created_at
       FROM users u
       LEFT JOIN users s ON u.sponsor_id = s.id
       WHERE u.id = $1
@@ -147,12 +147,11 @@ router.get('/me', authenticatePortalUser, async (req, res) => {
     `, [userId]);
     const earningsStats = earningsRes.rows[0];
 
-    // 2. Total Invoices & Points Redeemed
+    // 2. Total Invoices
     const spendingRes = await db.query(`
       SELECT 
         COUNT(*)::int AS total_invoices_count,
-        COALESCE(SUM(final_total), 0)::bigint AS total_spent_paise,
-        COALESCE(SUM(wallet_deducted), 0)::bigint AS total_redeemed_paise
+        COALESCE(SUM(final_total), 0)::bigint AS total_spent_paise
       FROM invoices
       WHERE user_id = $1
     `, [userId]);
@@ -170,11 +169,9 @@ router.get('/me', authenticatePortalUser, async (req, res) => {
         mobile: user.mobile,
         sponsor_name: user.sponsor_name || 'Root / None',
         sponsor_mobile: user.sponsor_mobile || '-',
-        wallet_balance: paiseToRupees(user.wallet_balance),
         created_at: user.created_at
       },
       stats: {
-        wallet_balance: paiseToRupees(user.wallet_balance),
         total_earned: paiseToRupees(earningsStats.total_earned_paise),
         self_cashback: paiseToRupees(earningsStats.self_cashback_paise),
         upline_bonus: paiseToRupees(earningsStats.upline_bonus_paise),
@@ -218,23 +215,6 @@ router.get('/transactions', authenticatePortalUser, async (req, res) => {
     `, [userId]);
     const commissions = commRes.rows;
 
-    // 2. Invoices where customer made purchases / redeemed wallet
-    const invRes = await db.query(`
-      SELECT 
-        id,
-        invoice_no,
-        subtotal,
-        gst_total,
-        final_total,
-        wallet_deducted,
-        created_at
-      FROM invoices
-      WHERE user_id = $1
-      ORDER BY id DESC
-      LIMIT 100
-    `, [userId]);
-    const invoices = invRes.rows;
-
     // Combine into unified chronological ledger
     const ledger = [];
 
@@ -255,72 +235,12 @@ router.get('/transactions', authenticatePortalUser, async (req, res) => {
       });
     });
 
-    // Add Wallet Points Redeemed / Store Purchases
-    invoices.forEach(inv => {
-      const walletDeducted = parseInt(inv.wallet_deducted, 10);
-      if (walletDeducted > 0) {
-        ledger.push({
-          id: `redeem_${inv.id}`,
-          type: 'debit',
-          category: 'Wallet Redemption',
-          title: 'Points Redeemed at POS Checkout',
-          subtitle: `Used on Invoice #${inv.invoice_no}`,
-          amount: paiseToRupees(walletDeducted),
-          raw_amount_paise: walletDeducted,
-          is_credit: false,
-          invoice_no: inv.invoice_no,
-          created_at: inv.created_at
-        });
-      }
-    });
-
-    // 3. Payouts / Bank Withdrawals
-    const payoutRes = await db.query(`
-      SELECT 
-        id,
-        requested_amount,
-        service_fee,
-        net_transfer_amount,
-        payout_method,
-        payout_address,
-        status,
-        created_at,
-        processed_at
-      FROM payouts
-      WHERE user_id = $1
-      ORDER BY id DESC
-      LIMIT 100
-    `, [userId]);
-    const payouts = payoutRes.rows;
-
-    payouts.forEach(p => {
-      ledger.push({
-        id: `payout_${p.id}`,
-        type: 'debit',
-        category: 'Bank / UPI Withdrawal',
-        title: `Bank Withdrawal (${p.payout_method})`,
-        subtitle: `To: ${p.payout_address} | Fee: ₹${(parseInt(p.service_fee, 10) / 100).toFixed(2)} | Net: ₹${(parseInt(p.net_transfer_amount, 10) / 100).toFixed(2)} [Status: ${p.status}]`,
-        amount: paiseToRupees(p.requested_amount),
-        raw_amount_paise: parseInt(p.requested_amount, 10),
-        service_fee: paiseToRupees(p.service_fee),
-        net_transfer: paiseToRupees(p.net_transfer_amount),
-        status: p.status,
-        is_credit: false,
-        created_at: p.created_at
-      });
-    });
-
     // Sort newest first
     ledger.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-
-    // Get live wallet balance
-    const liveUserRes = await db.query('SELECT wallet_balance FROM users WHERE id = $1', [userId]);
-    const liveUser = liveUserRes.rows[0];
 
     res.json({
       success: true,
       count: ledger.length,
-      current_wallet_balance: paiseToRupees(liveUser.wallet_balance),
       transactions: ledger
     });
   } catch (error) {
@@ -329,105 +249,13 @@ router.get('/transactions', authenticatePortalUser, async (req, res) => {
 });
 
 // ============================================================================
-// 4. BANK WITHDRAWAL: POST /api/v1/portal/withdraw (Atomic Transaction)
+// 4. BANK WITHDRAWAL: POST /api/v1/portal/withdraw (Decommissioned)
 // ============================================================================
 router.post('/withdraw', authenticatePortalUser, async (req, res) => {
-  if (!isMlmEnabled()) {
-    return res.status(403).json({
-      success: false,
-      code: 'FEATURE_DISABLED',
-      message: 'Five-Level MLM System is currently disabled in Settings.'
-    });
-  }
-  const client = await db.getClient();
-  try {
-    const userId = req.user.id;
-    const { amount, upi_id } = req.body;
-
-    if (!amount || isNaN(Number(amount))) {
-      return res.status(400).json({ success: false, message: 'Please enter a valid withdrawal amount.' });
-    }
-
-    if (!upi_id || !upi_id.trim()) {
-      return res.status(400).json({ success: false, message: 'Please enter a valid UPI ID / VPA address.' });
-    }
-
-    const requestedPaise = Math.round(Number(amount) * 100);
-    const minWithdrawalPaise = 50000; // ₹500.00 min limit
-    const serviceFeePaise = 500;       // ₹5.00 fixed service fee
-
-    if (requestedPaise < minWithdrawalPaise) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Minimum withdrawal limit is ₹500.00 (50,000 paise).' 
-      });
-    }
-
-    await client.query('BEGIN');
-
-    // 1. Fetch live user record
-    const userRes = await client.query('SELECT id, name, mobile, wallet_balance FROM users WHERE id = $1', [userId]);
-    const currentUser = userRes.rows[0];
-    if (!currentUser) {
-      throw new Error('User not found.');
-    }
-
-    const userWallet = parseInt(currentUser.wallet_balance, 10);
-    if (userWallet < requestedPaise) {
-      throw new Error(`Insufficient wallet balance. You have ₹${(userWallet / 100).toFixed(2)}, but requested ₹${(requestedPaise / 100).toFixed(2)}.`);
-    }
-
-    const netTransferPaise = requestedPaise - serviceFeePaise;
-    const newWalletBalance = userWallet - requestedPaise;
-
-    // 2. Deduct full requested amount from user wallet
-    await client.query('UPDATE users SET wallet_balance = $1 WHERE id = $2', [newWalletBalance, userId]);
-
-    // 3. Insert into payouts table with PENDING status
-    const payoutRes = await client.query(`
-      INSERT INTO payouts (
-        user_id, requested_amount, service_fee, net_transfer_amount,
-        payout_method, payout_address, status
-      ) VALUES ($1, $2, $3, $4, 'UPI', $5, 'PENDING')
-      RETURNING id
-    `, [
-      userId,
-      requestedPaise,
-      serviceFeePaise,
-      netTransferPaise,
-      upi_id.trim()
-    ]);
-
-    const payoutId = payoutRes.rows[0].id;
-
-    await client.query('COMMIT');
-
-    const receipt = {
-      payoutId,
-      user_id: userId,
-      customer_name: currentUser.name,
-      mobile: currentUser.mobile,
-      requested_amount: paiseToRupees(requestedPaise),
-      service_fee: paiseToRupees(serviceFeePaise),
-      net_transfer_amount: paiseToRupees(netTransferPaise),
-      payout_method: 'UPI',
-      payout_address: upi_id.trim(),
-      status: 'PENDING',
-      new_wallet_balance: paiseToRupees(newWalletBalance),
-      created_at: new Date().toISOString()
-    };
-
-    res.status(201).json({
-      success: true,
-      message: `Withdrawal request of ₹${receipt.requested_amount.toFixed(2)} placed successfully! Net ₹${receipt.net_transfer_amount.toFixed(2)} will be transferred to ${upi_id.trim()} after admin verification.`,
-      payout: receipt
-    });
-  } catch (error) {
-    await client.query('ROLLBACK');
-    res.status(400).json({ success: false, message: error.message });
-  } finally {
-    client.release();
-  }
+  return res.status(404).json({
+    success: false,
+    message: 'Withdrawal and credit feature has been decommissioned.'
+  });
 });
 
 // ============================================================================
@@ -470,7 +298,6 @@ router.get('/network', authenticatePortalUser, async (req, res) => {
         u.id,
         u.name,
         u.mobile,
-        u.wallet_balance,
         u.created_at
       FROM users u
       WHERE u.sponsor_id = $1
@@ -497,7 +324,6 @@ router.get('/network', authenticatePortalUser, async (req, res) => {
         name: ref.name,
         mobile: ref.mobile,
         joined_at: ref.created_at,
-        wallet_balance: paiseToRupees(ref.wallet_balance),
         sub_referrals_count: subTeamCount,
         commission_generated_for_you: paiseToRupees(commEarned)
       });

@@ -100,15 +100,15 @@ app.use('/api', (req, res) => {
   });
 });
 
-// Former billing or inventory direct URL redirection & route protection
-app.get(['/billing', '/pos', '/inventory', '/stock'], (req, res) => {
+// Former billing direct URL redirection & route protection
+app.get(['/billing', '/pos'], (req, res) => {
   const isJson = req.xhr || (req.headers.accept && req.headers.accept.includes('application/json'));
   if (isJson) {
     return res.status(403).json({
       success: false,
       error: 'FORBIDDEN',
       code: 'ADMIN_ACCESS_DENIED',
-      message: 'Access denied: Billing (POS) and Inventory operational screens are restricted to the Staff Portal.'
+      message: 'Access denied: Billing (POS) operational screen is restricted to the Staff Portal.'
     });
   }
   return res.redirect('/#dashboard');

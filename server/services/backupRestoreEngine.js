@@ -30,9 +30,9 @@ const BACKUP_EXTENSION = '.onambackup';
 
 // Database tables to capture in dependency-safe order
 const DATABASE_TABLES = [
-  'users',
   'products',
   'staff_users',
+  'users',
   'invoices',
   'invoice_items',
   'invoice_payments',
@@ -40,7 +40,8 @@ const DATABASE_TABLES = [
   'payouts',
   'expenses',
   'cash_closings',
-  'stock_movements'
+  'stock_movements',
+  'accounting_adjustments'
 ];
 
 // Virtual/synthetic join columns added during queries that are not physical DB columns
@@ -55,6 +56,51 @@ const VIRTUAL_COLUMNS = new Set([
   'user_name',
   'user_mobile'
 ]);
+
+/**
+ * Checks if a table physically exists in PostgreSQL public schema.
+ */
+async function tableExists(tableName) {
+  try {
+    const res = await db.query(
+      `SELECT to_regclass('public.' || $1) AS tbl;`,
+      [tableName]
+    );
+    return !!(res.rows && res.rows[0] && res.rows[0].tbl);
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Retrieves valid column names for a table in PostgreSQL.
+ */
+async function getTableColumns(tableName) {
+  try {
+    const res = await db.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1;`,
+      [tableName]
+    );
+    return new Set(res.rows.map(r => r.column_name));
+  } catch (_) {
+    return new Set();
+  }
+}
+
+/**
+ * Sanitizes config to ensure no passwords or connection secrets are persisted in backups.
+ */
+function sanitizeConfig(config) {
+  if (!config || typeof config !== 'object') return config;
+  const clone = JSON.parse(JSON.stringify(config));
+  const sensitiveKeys = ['password', 'secret', 'jwt_secret', 'database_url', 'db_password', 'connection_string', 'api_key', 'token'];
+  for (const k of Object.keys(clone)) {
+    if (sensitiveKeys.some(s => k.toLowerCase().includes(s))) {
+      delete clone[k];
+    }
+  }
+  return clone;
+}
 
 function cleanRowForDatabase(row) {
   if (!row || typeof row !== 'object') return row;
@@ -121,14 +167,34 @@ async function captureDatabaseSnapshot() {
 
   for (const tableName of DATABASE_TABLES) {
     try {
-      const res = await db.query(`SELECT * FROM ${tableName} ORDER BY id ASC;`);
+      const exists = await tableExists(tableName);
+      if (!exists) {
+        snapshot.tables[tableName] = [];
+        snapshot.counts[tableName] = 0;
+        snapshot.hashes[tableName] = computeSha256(JSON.stringify([]));
+        continue;
+      }
+
+      // Check if table has 'id' column for deterministic order
+      let orderBy = '';
+      try {
+        const idColCheck = await db.query(
+          `SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 AND column_name='id';`,
+          [tableName]
+        );
+        if (idColCheck.rows && idColCheck.rows.length > 0) {
+          orderBy = 'ORDER BY id ASC';
+        }
+      } catch (_) {}
+
+      const res = await db.query(`SELECT * FROM ${tableName} ${orderBy};`);
       const rows = res.rows || [];
       snapshot.tables[tableName] = rows;
       snapshot.counts[tableName] = rows.length;
       snapshot.hashes[tableName] = computeSha256(JSON.stringify(rows));
     } catch (err) {
       console.warn(`[BackupEngine] Notice reading table ${tableName}: ${err.message}`);
-      // Record empty array if table does not exist or has zero rows
+      // Record empty array if table error occurs
       snapshot.tables[tableName] = [];
       snapshot.counts[tableName] = 0;
       snapshot.hashes[tableName] = computeSha256(JSON.stringify([]));
@@ -152,15 +218,16 @@ function captureLocalFilesSnapshot() {
     expenses_store: null,
     cash_closings_store: null,
     staff_store: null,
+    stock_movements_store: null,
     offline_queue: [],
     replayed_transactions: [],
     customise_audit_log: null
   };
 
-  // 1. config.json
+  // 1. config.json (Scrubbed of any passwords or DB secrets)
   if (fs.existsSync(configPath)) {
     try {
-      localFiles.config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      localFiles.config = sanitizeConfig(JSON.parse(fs.readFileSync(configPath, 'utf8')));
     } catch (_) {}
   }
 
@@ -188,7 +255,15 @@ function captureLocalFilesSnapshot() {
     } catch (_) {}
   }
 
-  // 5. offline_queue.json
+  // 5. stock_movements_store.json
+  const smPath = path.join(dataDir, 'stock_movements_store.json');
+  if (fs.existsSync(smPath)) {
+    try {
+      localFiles.stock_movements_store = JSON.parse(fs.readFileSync(smPath, 'utf8'));
+    } catch (_) {}
+  }
+
+  // 6. offline_queue.json
   const qPath = path.join(offlineDir, 'offline_queue.json');
   if (fs.existsSync(qPath)) {
     try {
@@ -196,7 +271,7 @@ function captureLocalFilesSnapshot() {
     } catch (_) {}
   }
 
-  // 6. replayed_transactions.json
+  // 7. replayed_transactions.json
   const rPath = path.join(offlineDir, 'replayed_transactions.json');
   if (fs.existsSync(rPath)) {
     try {
@@ -204,7 +279,7 @@ function captureLocalFilesSnapshot() {
     } catch (_) {}
   }
 
-  // 7. customise_audit.log
+  // 8. customise_audit.log
   const auditPath = path.join(logsDir, 'customise_audit.log');
   if (fs.existsSync(auditPath)) {
     try {
@@ -220,10 +295,15 @@ function captureLocalFilesSnapshot() {
  */
 function captureAttachmentsSnapshot() {
   const dataDir = dataPath.getDataDir();
-  const uploadsDir = path.join(dataDir, 'uploads');
+  const candidateDirs = [
+    path.join(dataDir, 'uploads'),
+    path.join(dataDir, 'public', 'uploads')
+  ];
   const attachments = [];
+  const scannedPaths = new Set();
 
-  if (fs.existsSync(uploadsDir)) {
+  for (const uploadDir of candidateDirs) {
+    if (!fs.existsSync(uploadDir)) continue;
     function scanDir(dir) {
       const entries = fs.readdirSync(dir, { withFileTypes: true });
       for (const ent of entries) {
@@ -232,6 +312,9 @@ function captureAttachmentsSnapshot() {
           scanDir(full);
         } else if (ent.isFile()) {
           const rel = path.relative(dataDir, full);
+          if (scannedPaths.has(rel)) continue;
+          scannedPaths.add(rel);
+
           const buf = fs.readFileSync(full);
           attachments.push({
             relative_path: rel,
@@ -243,7 +326,7 @@ function captureAttachmentsSnapshot() {
         }
       }
     }
-    scanDir(uploadsDir);
+    scanDir(uploadDir);
   }
 
   return attachments;
@@ -288,13 +371,13 @@ function packContainer(payloadJsonString, password = null) {
  * Unpacks and decrypts a .onambackup container buffer.
  */
 function unpackContainer(containerBuffer, password = null) {
-  if (containerBuffer.length < 12) {
+  if (!Buffer.isBuffer(containerBuffer) || containerBuffer.length < 12) {
     throw new Error('CORRUPT_BACKUP_FILE: File too small to be a valid .onambackup archive.');
   }
 
   const magic = containerBuffer.subarray(0, 8).toString('ascii');
   if (magic !== MAGIC_HEADER) {
-    throw new Error('INVALID_BACKUP_FORMAT: File does not start with ONAMBKP1 magic header.');
+    throw new Error('INVALID_BACKUP_FORMAT: File does not start with ONAMBKP1 magic header. Only verified .onambackup archives are accepted. Arbitrary ZIP, SQL, or JSON files cannot be restored.');
   }
 
   const flags = containerBuffer.readUInt32BE(8);
@@ -366,6 +449,7 @@ function recordBackupHistory(entry) {
   }
 
   history.unshift({
+    operation: entry.operation || 'CREATE',
     ...entry,
     recorded_at: new Date().toISOString()
   });
@@ -376,6 +460,20 @@ function recordBackupHistory(entry) {
   try {
     fs.writeFileSync(historyPath, JSON.stringify(history, null, 2), 'utf8');
   } catch (_) {}
+}
+
+/**
+ * Returns recorded backup and restore operations history.
+ */
+function getBackupHistory() {
+  const historyPath = path.join(dataPath.getBackupDir(), 'backup_history.json');
+  if (fs.existsSync(historyPath)) {
+    try {
+      const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
+      if (Array.isArray(history)) return history;
+    } catch (_) {}
+  }
+  return [];
 }
 
 /**
@@ -413,20 +511,32 @@ async function rollbackFromSafetySnapshot(snapshotFilepath) {
   const raw = fs.readFileSync(snapshotFilepath, 'utf8');
   const snapshot = JSON.parse(raw);
 
-  // Restore database tables
+  // Clear existing database tables in reverse order
   for (const tableName of [...DATABASE_TABLES].reverse()) {
     try {
-      await db.query(`DELETE FROM ${tableName};`);
+      const exists = await tableExists(tableName);
+      if (exists) {
+        await db.query(`DELETE FROM ${tableName};`);
+      }
     } catch (_) {}
   }
 
+  // Restore database tables in forward dependency order
   for (const tableName of DATABASE_TABLES) {
+    const exists = await tableExists(tableName);
+    if (!exists) continue;
+
+    const validCols = await getTableColumns(tableName);
     const rawRows = snapshot.database?.tables?.[tableName] || [];
     const rows = rawRows.map(cleanRowForDatabase);
+
     if (tableName === 'users') {
       const deferredSponsors = [];
       for (const row of rows) {
-        const rowCopy = { ...row };
+        const rowCopy = {};
+        for (const [k, v] of Object.entries(row)) {
+          if (validCols.has(k)) rowCopy[k] = v;
+        }
         if (rowCopy.sponsor_id !== null && rowCopy.sponsor_id !== undefined) {
           deferredSponsors.push({ id: rowCopy.id, sponsor_id: rowCopy.sponsor_id });
           rowCopy.sponsor_id = null;
@@ -447,16 +557,24 @@ async function rollbackFromSafetySnapshot(snapshotFilepath) {
       }
     } else {
       for (const row of rows) {
-        const keys = Object.keys(row);
+        const rowCopy = {};
+        for (const [k, v] of Object.entries(row)) {
+          if (validCols.has(k)) rowCopy[k] = v;
+        }
+        const keys = Object.keys(rowCopy);
         if (keys.length === 0) continue;
         const cols = keys.join(', ');
         const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
-        const vals = keys.map(k => row[k]);
+        const vals = keys.map(k => rowCopy[k]);
         try {
           await db.query(`INSERT INTO ${tableName} (${cols}) VALUES (${placeholders});`, vals);
         } catch (_) {}
       }
     }
+
+    try {
+      await db.query(`SELECT setval(pg_get_serial_sequence('${tableName}', 'id'), COALESCE((SELECT MAX(id) FROM ${tableName}), 1), (SELECT MAX(id) IS NOT NULL FROM ${tableName}));`);
+    } catch (_) {}
   }
 
   // Restore local files
@@ -472,6 +590,19 @@ async function rollbackFromSafetySnapshot(snapshotFilepath) {
   }
   if (snapshot.local_files?.staff_store) {
     fs.writeFileSync(path.join(dataDir, 'staff_store.json'), JSON.stringify(snapshot.local_files.staff_store, null, 2), 'utf8');
+  }
+  if (snapshot.local_files?.stock_movements_store) {
+    fs.writeFileSync(path.join(dataDir, 'stock_movements_store.json'), JSON.stringify(snapshot.local_files.stock_movements_store, null, 2), 'utf8');
+  }
+  if (Array.isArray(snapshot.local_files?.offline_queue)) {
+    const offlineDir = dataPath.getOfflineQueueDir();
+    if (!fs.existsSync(offlineDir)) fs.mkdirSync(offlineDir, { recursive: true });
+    fs.writeFileSync(path.join(offlineDir, 'offline_queue.json'), JSON.stringify(snapshot.local_files.offline_queue, null, 2), 'utf8');
+  }
+  if (Array.isArray(snapshot.local_files?.replayed_transactions)) {
+    const offlineDir = dataPath.getOfflineQueueDir();
+    if (!fs.existsSync(offlineDir)) fs.mkdirSync(offlineDir, { recursive: true });
+    fs.writeFileSync(path.join(offlineDir, 'replayed_transactions.json'), JSON.stringify(snapshot.local_files.replayed_transactions, null, 2), 'utf8');
   }
 }
 
@@ -641,6 +772,10 @@ function validateBackupFile(filePath, password = null) {
     throw new Error(`FILE_NOT_FOUND: Backup file does not exist at ${filePath}`);
   }
 
+  if (!filePath.toLowerCase().endsWith(BACKUP_EXTENSION)) {
+    throw new Error(`INVALID_BACKUP_EXTENSION: File "${path.basename(filePath)}" does not have .onambackup extension. Only verified .onambackup archives are accepted. Arbitrary ZIP, SQL, or JSON files cannot be restored.`);
+  }
+
   const stat = fs.statSync(filePath);
   const buffer = fs.readFileSync(filePath);
 
@@ -651,11 +786,26 @@ function validateBackupFile(filePath, password = null) {
   }
 
   const manifest = payload.manifest;
+  if (manifest.magic !== MAGIC_HEADER || manifest.app_name !== 'ONAM') {
+    throw new Error('INVALID_BACKUP_MANIFEST: Archive manifest does not belong to ONAM POS system.');
+  }
 
   // Validate format version compatibility
   const major = parseInt((manifest.format_version || '1').split('.')[0], 10);
   if (major > 1) {
     throw new Error(`INCOMPATIBLE_BACKUP_VERSION: Backup format v${manifest.format_version} is not supported by this ONAM version.`);
+  }
+
+  // Collect list of included local store files
+  const includedFiles = [];
+  if (payload.local_files?.config) includedFiles.push('config.json');
+  if (payload.local_files?.expenses_store) includedFiles.push('expenses_store.json');
+  if (payload.local_files?.cash_closings_store) includedFiles.push('cash_closings_store.json');
+  if (payload.local_files?.staff_store) includedFiles.push('staff_store.json');
+  if (payload.local_files?.stock_movements_store) includedFiles.push('stock_movements_store.json');
+  if (payload.local_files?.offline_queue) includedFiles.push('offline_queue.json');
+  if (Array.isArray(payload.attachments) && payload.attachments.length > 0) {
+    includedFiles.push(`${payload.attachments.length} attachment file(s)`);
   }
 
   return {
@@ -664,7 +814,10 @@ function validateBackupFile(filePath, password = null) {
     size_bytes: stat.size,
     size_formatted: `${(stat.size / 1024).toFixed(1)} KB`,
     manifest,
-    summary: manifest.summary,
+    summary: {
+      ...manifest.summary,
+      included_files: includedFiles
+    },
     verification: manifest.verification_report,
     payload
   };
@@ -679,6 +832,15 @@ function validateBackupFile(filePath, password = null) {
 async function restoreFullBackup(filePath, options = {}) {
   const password = options.password || null;
   const user = options.user || { name: 'Store Administrator', role: 'ADMIN' };
+  const confirmPhrase = options.confirmPhrase || null;
+
+  if (confirmPhrase !== null && confirmPhrase !== undefined) {
+    if (confirmPhrase.trim().toUpperCase() !== 'RESTORE BACKUP') {
+      const err = new Error('CONFIRMATION_MISMATCH: Confirmation phrase must be RESTORE BACKUP to authorize system restore.');
+      err.code = 'CONFIRMATION_REQUIRED';
+      throw err;
+    }
+  }
 
   console.log(`[BackupEngine] Initiating full restoration from: ${filePath}...`);
 
@@ -697,7 +859,10 @@ async function restoreFullBackup(filePath, options = {}) {
     // Step A: Clear existing rows in reverse dependency order
     for (const tableName of [...DATABASE_TABLES].reverse()) {
       try {
-        await db.query(`DELETE FROM ${tableName};`);
+        const exists = await tableExists(tableName);
+        if (exists) {
+          await db.query(`DELETE FROM ${tableName};`);
+        }
       } catch (delErr) {
         console.warn(`[BackupEngine] Notice clearing table ${tableName}: ${delErr.message}`);
       }
@@ -706,16 +871,25 @@ async function restoreFullBackup(filePath, options = {}) {
     // Step B: Insert restored rows in forward dependency order
     const restoredCounts = {};
     for (const tableName of DATABASE_TABLES) {
+      const exists = await tableExists(tableName);
+      if (!exists) {
+        restoredCounts[tableName] = 0;
+        continue;
+      }
+
+      const validCols = await getTableColumns(tableName);
       const rawRows = payload.database?.tables?.[tableName] || [];
       const rows = rawRows.map(cleanRowForDatabase);
       restoredCounts[tableName] = 0;
 
       if (tableName === 'users') {
-        // Special 2-phase insert for users to guarantee self-referential sponsor_id foreign key safety:
-        // Phase 1: Insert all users with sponsor_id = null
+        // Special 2-phase insert for users to guarantee self-referential sponsor_id foreign key safety
         const deferredSponsors = [];
         for (const row of rows) {
-          const rowCopy = { ...row };
+          const rowCopy = {};
+          for (const [k, v] of Object.entries(row)) {
+            if (validCols.has(k)) rowCopy[k] = v;
+          }
           if (rowCopy.sponsor_id !== null && rowCopy.sponsor_id !== undefined) {
             deferredSponsors.push({ id: rowCopy.id, sponsor_id: rowCopy.sponsor_id });
             rowCopy.sponsor_id = null;
@@ -741,24 +915,26 @@ async function restoreFullBackup(filePath, options = {}) {
         }
       } else {
         for (const row of rows) {
-          const keys = Object.keys(row);
+          const rowCopy = {};
+          for (const [k, v] of Object.entries(row)) {
+            if (validCols.has(k)) rowCopy[k] = v;
+          }
+          const keys = Object.keys(rowCopy);
           if (keys.length === 0) continue;
 
           const cols = keys.join(', ');
           const placeholders = keys.map((_, i) => `$${i + 1}`).join(', ');
-          const vals = keys.map(k => row[k]);
+          const vals = keys.map(k => rowCopy[k]);
 
           await db.query(`INSERT INTO ${tableName} (${cols}) VALUES (${placeholders});`, vals);
           restoredCounts[tableName]++;
         }
       }
 
-      // Reset auto-increment sequence if supported
+      // Reset auto-increment sequence in PostgreSQL
       try {
-        await db.query(`SELECT setval(pg_get_serial_sequence('${tableName}', 'id'), COALESCE((SELECT MAX(id) + 1 FROM ${tableName}), 1), false);`);
-      } catch (_) {
-        // SQLite or non-Postgres handles max(id) automatically
-      }
+        await db.query(`SELECT setval(pg_get_serial_sequence('${tableName}', 'id'), COALESCE((SELECT MAX(id) FROM ${tableName}), 1), (SELECT MAX(id) IS NOT NULL FROM ${tableName}));`);
+      } catch (_) {}
     }
 
     // 4. Restore local stores
@@ -784,13 +960,26 @@ async function restoreFullBackup(filePath, options = {}) {
       fs.writeFileSync(path.join(dataDir, 'staff_store.json'), JSON.stringify(payload.local_files.staff_store, null, 2), 'utf8');
     }
 
-    // E. offline/offline_queue.json
+    // E. stock_movements_store.json
+    if (payload.local_files?.stock_movements_store) {
+      fs.writeFileSync(path.join(dataDir, 'stock_movements_store.json'), JSON.stringify(payload.local_files.stock_movements_store, null, 2), 'utf8');
+    }
+
+    // F. offline/offline_queue.json
     if (Array.isArray(payload.local_files?.offline_queue)) {
       const offlineDir = dataPath.getOfflineQueueDir();
+      if (!fs.existsSync(offlineDir)) fs.mkdirSync(offlineDir, { recursive: true });
       fs.writeFileSync(path.join(offlineDir, 'offline_queue.json'), JSON.stringify(payload.local_files.offline_queue, null, 2), 'utf8');
     }
 
-    // F. Attachments
+    // G. offline/replayed_transactions.json
+    if (Array.isArray(payload.local_files?.replayed_transactions)) {
+      const offlineDir = dataPath.getOfflineQueueDir();
+      if (!fs.existsSync(offlineDir)) fs.mkdirSync(offlineDir, { recursive: true });
+      fs.writeFileSync(path.join(offlineDir, 'replayed_transactions.json'), JSON.stringify(payload.local_files.replayed_transactions, null, 2), 'utf8');
+    }
+
+    // H. Attachments
     if (Array.isArray(payload.attachments)) {
       for (const att of payload.attachments) {
         if (att.relative_path && att.data_base64) {
@@ -805,6 +994,8 @@ async function restoreFullBackup(filePath, options = {}) {
     // 5. Post-restore verification
     let allRestoredVerified = true;
     for (const tableName of DATABASE_TABLES) {
+      const exists = await tableExists(tableName);
+      if (!exists) continue;
       const expected = payload.database?.counts?.[tableName] || 0;
       const actual = restoredCounts[tableName] || 0;
       if (expected !== actual) {
@@ -818,10 +1009,12 @@ async function restoreFullBackup(filePath, options = {}) {
     // Record restore event
     recordBackupHistory({
       operation: 'RESTORE',
+      filename: path.basename(filePath),
       source_file: path.basename(filePath),
       restored_by: user.name || user.username || 'Administrator',
       restored_at: new Date().toISOString(),
       completeness_status: allRestoredVerified ? 'RESTORE_VERIFIED' : 'RESTORE_WITH_DISCREPANCIES',
+      total_records: Object.values(restoredCounts).reduce((a, b) => a + b, 0),
       total_records_restored: Object.values(restoredCounts).reduce((a, b) => a + b, 0),
       safety_snapshot: safetySnapshot.filename
     });
@@ -898,6 +1091,9 @@ module.exports = {
   FORMAT_VERSION,
   BACKUP_EXTENSION,
   DATABASE_TABLES,
+  tableExists,
+  getTableColumns,
+  sanitizeConfig,
   generateBackupFilename,
   resolveUniqueBackupPath,
   captureDatabaseSnapshot,
@@ -909,6 +1105,7 @@ module.exports = {
   validateBackupFile,
   restoreFullBackup,
   listFullBackups,
+  getBackupHistory,
   createPreRestoreSafetySnapshot,
   rollbackFromSafetySnapshot
 };

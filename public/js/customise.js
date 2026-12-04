@@ -66,22 +66,10 @@ const FeatureFlags = {
       mlmPreview.style.display = mlm ? 'flex' : 'none';
     }
 
-    // 3. Billing (POS): Redeem Wallet Checkbox Container
-    const walletRedeemBox = document.getElementById('pos-wallet-redeem-container');
-    if (walletRedeemBox) {
-      walletRedeemBox.style.display = mlm ? 'block' : 'none';
-    }
-
     // 4. Dashboard: Today's MLM Pool Card
     const dashPoolCard = document.getElementById('dash-card-mlm-pool');
     if (dashPoolCard) {
       dashPoolCard.style.display = mlm ? 'flex' : 'none';
-    }
-
-    // 5. Dashboard: Wallet Liability subtext
-    const dashWalletLiab = document.getElementById('dash-wallet-liability-container');
-    if (dashWalletLiab) {
-      dashWalletLiab.style.display = mlm ? 'block' : 'none';
     }
 
     // 6. Reports: MLM Commission Logs Subtab & Panel
@@ -116,15 +104,6 @@ const FeatureFlags = {
     // 9. Customer Table: View Lineage / Tree Action Button
     document.querySelectorAll('.cust-action-tree-btn').forEach(btn => {
       btn.style.display = network ? 'inline-flex' : 'none';
-    });
-
-    // 10. Customer Table: Wallet Balance Column
-    const walletTh = document.getElementById('cust-th-wallet');
-    if (walletTh) {
-      walletTh.style.display = mlm ? '' : 'none';
-    }
-    document.querySelectorAll('.cust-td-wallet').forEach(td => {
-      td.style.display = mlm ? '' : 'none';
     });
   }
 };
@@ -266,8 +245,8 @@ const CustomiseManager = {
     this.showConfirmModal({
       title: willEnable ? 'Enable Five-Level MLM System?' : 'Disable Five-Level MLM System?',
       message: willEnable
-        ? 'Are you sure you want to activate the Five-Level System?\n\nThis will enable the 35% dividend pool, customer cashback, upline commission distributions, and payout requests. Normal retail billing calculations and existing data remain preserved.'
-        : 'Are you sure you want to disable the Five-Level System?\n\nThis will deactivate new commission calculations, dividend distributions, and payout workflows. All existing historical commission records, wallet balances, and customer network data will remain strictly preserved in the database.',
+        ? 'Are you sure you want to activate the Five-Level System?\n\nThis will enable the 35% dividend pool, customer cashback, and upline commission distributions. Normal retail billing calculations and existing data remain preserved.'
+        : 'Are you sure you want to disable the Five-Level System?\n\nThis will deactivate new commission calculations and dividend distributions. All existing historical commission records and customer network data will remain strictly preserved in the database.',
       confirmButtonText: willEnable ? 'Yes, Enable Five-Level System' : 'Yes, Disable Five-Level System',
       isDestructive: !willEnable,
       payload: {

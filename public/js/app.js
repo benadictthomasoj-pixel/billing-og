@@ -29,11 +29,17 @@ window.App = {
     POS.init();
     Inventory.init();
     Customers.init();
-    Payouts.init();
     Reports.init();
     Dashboard.init();
+    if (window.SalesHistory) SalesHistory.init();
+    if (window.SalesReports) SalesReports.init();
+    if (window.KhataManager) KhataManager.init();
+    if (window.MyActivityManager) MyActivityManager.init();
     if (window.Expenses) Expenses.init();
-    if (window.CashClosing) CashClosing.init();
+    if (window.CashClosing) {
+      CashClosing.init();
+      CashClosing.checkDailyShiftPrompt();
+    }
     if (window.StaffManagement) StaffManagement.init();
     if (window.ProfitLoss) ProfitLoss.init();
     if (window.SettingsManager) {
@@ -45,9 +51,30 @@ window.App = {
     if (window.OfflineSync) {
       OfflineSync.init();
     }
+    if (window.Accounting) {
+      Accounting.init();
+    }
 
-    // Default to POS Billing screen
-    this.switchTab('pos');
+    // Default screen based on active workspace:
+    // Admin defaults to Admin Dashboard; Staff defaults to POS Billing
+    const activeWs = (window.WorkspaceSwitcher && window.WorkspaceSwitcher.currentWorkspace) || sessionStorage.getItem('onam_workspace') || 'STAFF';
+    const initialHash = window.location.hash ? window.location.hash.replace('#', '') : '';
+    
+    if (initialHash) {
+      this.switchTab(initialHash);
+    } else if (activeWs === 'ADMIN') {
+      this.switchTab('dashboard');
+    } else {
+      this.switchTab('pos');
+    }
+
+    // Hash change router listener
+    window.addEventListener('hashchange', () => {
+      const newHash = window.location.hash ? window.location.hash.replace('#', '') : '';
+      if (newHash) {
+        this.switchTab(newHash);
+      }
+    });
   },
 
   refreshCurrentView() {
@@ -66,16 +93,30 @@ window.App = {
 
   switchTab(tabName) {
     if (tabName === 'billing') tabName = 'pos';
+    if (tabName === 'stock') tabName = 'inventory';
     if (tabName === 'payouts' && window.FeatureFlags && !FeatureFlags.isMlmEnabled()) {
-      tabName = 'pos';
+      tabName = 'dashboard';
     }
 
     const currentStaff = API.getCurrentStaff();
     const isStaffUser = currentStaff && (currentStaff.role === 'CASHIER' || currentStaff.role === 'STAFF');
+    const isStaffWorkspace = window.WorkspaceSwitcher && window.WorkspaceSwitcher.currentWorkspace === 'STAFF';
+    const isAdminWorkspace = !isStaffWorkspace;
 
-    // Admin-only views protection on frontend router
-    if (isStaffUser && ['profit-loss', 'staff-management', 'settings', 'payouts'].includes(tabName)) {
-      tabName = 'pos';
+    // 1. Staff route protection: Staff cannot access admin-only views
+    if ((isStaffUser || isStaffWorkspace) && ['profit-loss', 'staff-management', 'settings', 'payouts', 'accounting'].includes(tabName)) {
+      tabName = 'dashboard';
+    }
+
+    // 2. Admin route protection: Admin cannot access Billing (POS) operational screen
+    if (isAdminWorkspace && ['pos', 'billing'].includes(tabName)) {
+      if (window.POS && typeof window.POS.showToast === 'function') {
+        window.POS.showToast('Billing (POS) operational screen is restricted to the Staff Portal.', 'warning');
+      }
+      tabName = 'dashboard';
+      if (window.location.hash && ['#pos', '#billing'].includes(window.location.hash)) {
+        window.location.hash = '#dashboard';
+      }
     }
 
     this.currentTab = tabName;
@@ -106,8 +147,14 @@ window.App = {
       Inventory.loadProducts();
     } else if (tabName === 'customers') {
       Customers.loadCustomers();
-    } else if (tabName === 'payouts') {
-      Payouts.loadPayouts();
+    } else if (tabName === 'sales-history') {
+      if (window.SalesHistory) SalesHistory.load();
+    } else if (tabName === 'sales-reports') {
+      if (window.SalesReports) SalesReports.load();
+    } else if (tabName === 'khata') {
+      if (window.KhataManager) KhataManager.load();
+    } else if (tabName === 'my-activity') {
+      if (window.MyActivityManager) MyActivityManager.load();
     } else if (tabName === 'reports') {
       Reports.loadCurrentTab();
     } else if (tabName === 'expenses') {
@@ -118,9 +165,17 @@ window.App = {
       if (window.StaffManagement) StaffManagement.loadStaff();
     } else if (tabName === 'profit-loss') {
       if (window.ProfitLoss) ProfitLoss.loadReport();
+    } else if (tabName === 'accounting') {
+      if (window.Accounting) Accounting.loadLedger();
     } else if (tabName === 'settings') {
       if (window.SettingsManager) {
         SettingsManager.loadSettings();
+      }
+      if (window.BackupManager && typeof BackupManager.loadBackups === 'function') {
+        BackupManager.loadBackups();
+      }
+      if (window.UpdateManager && typeof UpdateManager.loadHistory === 'function') {
+        UpdateManager.loadHistory();
       }
     } else if (tabName === 'pos') {
       // Auto-focus barcode / SKU search on POS
@@ -139,24 +194,10 @@ window.App = {
     Dashboard.loadStats();
     Inventory.loadProducts();
     Customers.loadCustomers();
-    Payouts.loadPayouts();
   },
 
   startLiveClock() {
-    const clockEl = document.getElementById('live-clock');
-    const updateTime = () => {
-      if (clockEl) {
-        const now = new Date();
-        clockEl.textContent = now.toLocaleTimeString('en-IN', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: true
-        });
-      }
-    };
-    updateTime();
-    setInterval(updateTime, 1000);
+    // Timing clock removed from UI: store operates without timing lock
   }
 };
 

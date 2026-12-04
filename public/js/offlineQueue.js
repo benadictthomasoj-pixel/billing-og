@@ -71,7 +71,6 @@ const OfflineQueue = {
       name: name.trim(),
       mobile: mobile.trim(),
       sponsor_mobile: sponsor_mobile ? sponsor_mobile.trim() : null,
-      wallet_balance: 0,
       pending_balance: 0,
       is_offline: true,
       created_at: new Date().toISOString()
@@ -193,13 +192,7 @@ const OfflineQueue = {
 
     const discountPaise = Math.max(0, Math.round(Number(payload.discount_amount || 0) * 100));
     const grossAfterDiscount = Math.max(0, subtotal + gst_total - discountPaise);
-
-    let walletDeducted = 0;
-    if (payload.redeem_wallet && customer && customer.wallet_balance > 0) {
-      walletDeducted = Math.min(customer.wallet_balance, grossAfterDiscount);
-    }
-
-    const finalTotal = Math.max(0, grossAfterDiscount - walletDeducted);
+    const finalTotal = grossAfterDiscount;
     const amountPaidPaise = payload.amount_paid !== undefined
       ? Math.round(Number(payload.amount_paid) * 100)
       : finalTotal;
@@ -220,14 +213,12 @@ const OfflineQueue = {
         id: customer.id,
         name: customer.name,
         mobile: customer.mobile,
-        wallet_balance: Math.max(0, (customer.wallet_balance || 0) - walletDeducted),
         pending_balance: (customer.pending_balance || 0) + balanceDuePaise
       } : null,
       subtotal,
       gst_total,
       discount_amount: discountPaise,
       final_total: finalTotal,
-      wallet_deducted: walletDeducted,
       gross_profit,
       net_profit: netProfit,
       dividend_pool: dividendPool,

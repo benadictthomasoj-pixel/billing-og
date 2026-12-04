@@ -95,23 +95,15 @@ async function runTests() {
     assert(hasNsisX64, 'win.target must contain nsis with x64 architecture');
   });
 
-  test('1.2: platforms/macos/electron-builder.json defines DMG arm64 target', () => {
-    const macConfigPath = path.join(REPO_ROOT, 'platforms', 'macos', 'electron-builder.json');
-    assert(fs.existsSync(macConfigPath), 'platforms/macos/electron-builder.json must exist');
-    const macConfig = JSON.parse(fs.readFileSync(macConfigPath, 'utf8'));
-
-    assert.strictEqual(macConfig.directories.output, 'dist/macos');
-    assert(Array.isArray(macConfig.mac.target), 'mac.target must be an array');
-    const hasDmgArm64 = macConfig.mac.target.some(t => t.target === 'dmg' && t.arch.includes('arm64'));
-    assert(hasDmgArm64, 'mac.target must contain dmg with arm64 architecture');
+  test('1.2: platforms/macos is completely eradicated (Windows-only architecture)', () => {
+    const macConfigPath = path.join(REPO_ROOT, 'platforms', 'macos');
+    assert(!fs.existsSync(macConfigPath), 'platforms/macos must be completely removed for Windows-only target');
   });
 
-  test('1.3: Windows config excludes macOS platform files and vice versa', () => {
+  test('1.3: Windows config exclusively defines Windows NSIS x64 targets and excludes macOS', () => {
     const winConfig = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'platforms', 'windows', 'electron-builder.json'), 'utf8'));
-    const macConfig = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'platforms', 'macos', 'electron-builder.json'), 'utf8'));
-
-    assert(winConfig.files.includes('!platforms/macos/*'), 'Windows build must exclude platforms/macos/*');
-    assert(macConfig.files.includes('!platforms/windows/*'), 'macOS build must exclude platforms/windows/*');
+    assert(!winConfig.mac, 'Windows config must not contain macOS target block');
+    assert(winConfig.win && winConfig.win.target.some(t => t.target === 'nsis' && t.arch.includes('x64')), 'Must contain nsis x64');
   });
 
   // ----------------------------------------------------------------------------
@@ -315,18 +307,11 @@ async function runTests() {
     const buildSafe = require('../scripts/buildSafe');
     assert.strictEqual(buildSafe.detectTargetPlatform(['--win', '--x64']), 'windows');
     assert.strictEqual(buildSafe.detectTargetPlatform(['-w']), 'windows');
-    assert.strictEqual(buildSafe.detectTargetPlatform(['--mac', '--arm64']), 'macos');
-    assert.strictEqual(buildSafe.detectTargetPlatform(['-m']), 'macos');
+    assert.strictEqual(buildSafe.detectTargetPlatform([]), 'windows');
   });
 
-  test('6.2: buildSafe correctly isolates macOS DMG collection from Windows EXE collection', () => {
+  test('6.2: buildSafe correctly collects Windows installer packages (.exe, .msi, .zip)', () => {
     const buildSafe = require('../scripts/buildSafe');
-    const macInstallers = buildSafe.collectExistingInstallers('macos');
-    for (const item of macInstallers) {
-      assert(item.filename.endsWith('.dmg'), 'macOS installer must end with .dmg');
-      assert(!item.filename.endsWith('.exe'), 'macOS installer list must not contain .exe');
-    }
-
     const winInstallers = buildSafe.collectExistingInstallers('windows');
     for (const item of winInstallers) {
       assert(item.filename.endsWith('.exe') || item.filename.endsWith('.msi') || item.filename.endsWith('.zip'), 'Windows installer must end with .exe, .msi, or .zip');
@@ -1429,8 +1414,7 @@ SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_secret_key
     assert(pubHtml.includes('POS.promptCustomerRegistration()'), 'New Customer button must call POS.promptCustomerRegistration()');
     assert(pubHtml.includes('id="pos-customer-card"'), 'Customer card must be present');
     assert(pubHtml.includes('id="pos-customer-name"'), 'Customer name element must be present');
-    assert(pubHtml.includes('id="pos-customer-wallet"'), 'Customer wallet element must be present');
-    assert(pubHtml.includes('id="pos-customer-badge"'), 'Customer badge element must be present');
+    assert(pubHtml.includes('id="pos-customer-phone"'), 'Customer phone element must be present');
   });
 
   test('15.2: CSS rules in public/css/pos.css enforce non-overlapping min-width and flex wrapping', () => {
@@ -1479,8 +1463,7 @@ SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_secret_key
     assert(posJs.includes('clearCustomer'), 'POS.clearCustomer must be defined');
     assert(posJs.includes('pos-customer-search'), 'Customer search input must be handled');
     assert(posJs.includes('pos-customer-name'), 'pos-customer-name must be updated');
-    assert(posJs.includes('pos-customer-wallet'), 'pos-customer-wallet must be updated');
-    assert(posJs.includes('pos-customer-badge'), 'pos-customer-badge must be updated');
+    assert(posJs.includes('pos-customer-phone'), 'pos-customer-phone must be updated');
   });
 
   cleanupSandbox();

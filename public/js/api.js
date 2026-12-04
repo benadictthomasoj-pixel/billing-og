@@ -93,9 +93,10 @@ const API = {
     if (staff) return staff;
 
     // 2. Desktop POS Terminal Auto-Session Bootstrap:
-    // If running on local terminal and no credentials exist, bootstrap terminal session with default Admin PIN (1234)
+    // Bootstrap common staff terminal session with default Cashier PIN (8492)
+    // Admin access strictly requires explicit password entry (1976) via workspace switcher
     try {
-      const res = await this.loginStaff('admin', '1234', 'ADMIN');
+      const res = await this.loginStaff('cashier', '8492', 'CASHIER');
       if (res && res.token && res.staff) {
         return res.staff;
       }
@@ -114,11 +115,18 @@ const API = {
     const token = this.getStaffToken();
     const authHeader = token ? { 'Authorization': `Bearer ${token}` } : {};
 
+    // Forward current workspace role context
+    const currentWs = (typeof window !== 'undefined' && window.WorkspaceSwitcher && window.WorkspaceSwitcher.currentWorkspace)
+      ? window.WorkspaceSwitcher.currentWorkspace 
+      : ((typeof localStorage !== 'undefined' && localStorage.getItem('onam_workspace')) || 'ADMIN');
+    const wsHeader = { 'X-Workspace': currentWs };
+
     try {
       const res = await fetch(endpoint, {
         headers: {
           'Content-Type': 'application/json',
           ...authHeader,
+          ...wsHeader,
           ...(options.headers || {})
         },
         signal: options.signal || controller.signal,
@@ -128,6 +136,14 @@ const API = {
       const data = await res.json();
       if (!res.ok || data.success === false) {
         if (res.status === 401 && endpoint !== '/api/auth/staff-login') {
+          if (!options._retry) {
+            try {
+              const recovered = await this.initStaffSession();
+              if (recovered) {
+                return this.request(endpoint, { ...options, _retry: true });
+              }
+            } catch (_) {}
+          }
           this.clearStaffToken();
           if (window.StaffAuthModal && typeof window.StaffAuthModal.open === 'function') {
             window.StaffAuthModal.open('Authentication required. Please enter your staff PIN.');
@@ -186,6 +202,13 @@ const API = {
 
   deleteProduct(id) {
     return this.request(`/api/v1/products/${id}`, { method: 'DELETE' });
+  },
+
+  restoreProduct(id, options = {}) {
+    return this.request(`/api/v1/products/${id}/restore`, {
+      method: 'POST',
+      body: JSON.stringify(options)
+    });
   },
 
   // Customers
@@ -335,30 +358,36 @@ const API = {
     });
   },
 
-  // Payouts & Withdrawals
-  getPayouts(status = '') {
-    const q = status ? `?status=${encodeURIComponent(status)}` : '';
-    return this.request(`/api/v1/payouts${q}`);
-  },
-
-  completePayout(id, transaction_ref = '') {
-    return this.request(`/api/v1/payouts/${id}/complete`, {
-      method: 'POST',
-      body: JSON.stringify({ transaction_ref })
-    });
-  },
-
-  rejectPayout(id, reason = '') {
-    return this.request(`/api/v1/payouts/${id}/reject`, {
-      method: 'POST',
-      body: JSON.stringify({ reason })
-    });
-  },
-
   // Staff & Admin Portals
   getStaffDashboard(date = '') {
     const q = date ? `?date=${encodeURIComponent(date)}` : '';
     return this.request(`/api/reports/staff-dashboard${q}`);
+  },
+
+  getSalesHistory(params = {}) {
+    const q = new URLSearchParams();
+    if (params.from) q.set('from', params.from);
+    if (params.to) q.set('to', params.to);
+    if (params.search || params.q) q.set('search', params.search || params.q);
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return this.request(`/api/reports/sales-history${qs}`);
+  },
+
+  getSalesSummary(params = {}) {
+    const q = new URLSearchParams();
+    if (params.from) q.set('from', params.from);
+    if (params.to) q.set('to', params.to);
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return this.request(`/api/reports/sales-summary${qs}`);
+  },
+
+  getMyActivity() {
+    return this.request('/api/reports/my-activity');
+  },
+
+  getKhataList(q = '') {
+    const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+    return this.request(`/api/customers/khata-list${qs}`);
   },
 
   getProfitLoss(params = {}) {
@@ -401,6 +430,10 @@ const API = {
     });
   },
 
+  deleteExpense(id) {
+    return this.request(`/api/v1/expenses/${id}`, { method: 'DELETE' });
+  },
+
   approveExpense(id) {
     return this.request(`/api/v1/expenses/${id}/approve`, { method: 'POST' });
   },
@@ -424,11 +457,42 @@ const API = {
     return this.request(`/api/v1/cash-closing/today${q}`);
   },
 
+  getShiftStatus(date = '') {
+    const q = date ? `?date=${encodeURIComponent(date)}` : '';
+    return this.request(`/api/v1/cash-closing/shift-status${q}`);
+  },
+
+  openShift(openingRupees, notes = '') {
+    return this.request('/api/v1/cash-closing/open-shift', {
+      method: 'POST',
+      body: JSON.stringify({
+        opening_balance_rupees: openingRupees,
+        notes: notes
+      })
+    });
+  },
+
   recordCashClosing(payload) {
     return this.request('/api/v1/cash-closing', {
       method: 'POST',
       body: JSON.stringify(payload)
     });
+  },
+
+  correctCashClosing(date, data) {
+    return this.request(`/api/v1/cash-closing/${encodeURIComponent(date)}/correct`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  },
+
+  getFinancialReport(params = {}) {
+    const q = new URLSearchParams();
+    if (params.period) q.set('period', params.period);
+    if (params.startDate) q.set('startDate', params.startDate);
+    if (params.endDate) q.set('endDate', params.endDate);
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return this.request(`/api/reports/financial-report${qs}`);
   },
 
   getCashClosingHistory(params = {}) {
@@ -465,5 +529,23 @@ const API = {
 
   getStaffActivity(id) {
     return this.request(`/api/v1/staff/${id}/activity`);
+  },
+
+  // Accounting Module (Admin Only)
+  getAccountingLedger(params = {}) {
+    const q = new URLSearchParams(params).toString();
+    return this.request(`/api/v1/accounting/ledger${q ? '?' + q : ''}`);
+  },
+
+  createAccountingAdjustment(payload) {
+    return this.request('/api/v1/accounting/adjustments', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  getAccountingDrilldown(type, sourceId) {
+    const q = new URLSearchParams({ type, source_id: sourceId }).toString();
+    return this.request(`/api/v1/accounting/drilldown?${q}`);
   }
 };

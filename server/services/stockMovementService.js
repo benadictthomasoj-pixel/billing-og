@@ -80,6 +80,35 @@ async function recordMovement({
 
   store.movements.unshift(entry);
   writeLocalStore(store);
+
+  // Also persist to PostgreSQL if table exists
+  try {
+    const db = require('../db');
+    await db.query(`
+      INSERT INTO stock_movements (
+        product_id, product_name, movement_type, quantity_changed,
+        previous_stock, new_stock, purchase_price, supplier_name,
+        notes, created_by, created_by_name, created_at
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    `, [
+      entry.product_id,
+      entry.product_name,
+      entry.movement_type,
+      entry.quantity_changed,
+      entry.previous_stock,
+      entry.new_stock,
+      entry.purchase_price,
+      entry.supplier_name,
+      entry.notes,
+      entry.created_by,
+      entry.created_by_name,
+      entry.created_at
+    ]);
+  } catch (dbErr) {
+    // Non-fatal fallback
+  }
+
   return entry;
 }
 

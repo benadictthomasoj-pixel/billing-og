@@ -93,6 +93,14 @@ const SettingsManager = {
     if (window.UpdateManager && typeof UpdateManager.loadSystemInfo === 'function') {
       UpdateManager.loadSystemInfo();
     }
+    if (window.UpdateManager && typeof UpdateManager.loadHistory === 'function') {
+      UpdateManager.loadHistory();
+    }
+
+    // Refresh Complete Backup Archives & History
+    if (window.BackupManager && typeof BackupManager.loadBackups === 'function') {
+      BackupManager.loadBackups();
+    }
 
     // Refresh Customise Feature Controls
     if (window.FeatureFlags && typeof FeatureFlags.fetch === 'function') {

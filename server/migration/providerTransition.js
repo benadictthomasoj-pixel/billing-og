@@ -14,8 +14,7 @@ const CORE_TABLES = [
   'invoices',
   'invoice_items',
   'invoice_payments',
-  'commissions',
-  'payouts'
+  'commissions'
 ];
 
 /**
@@ -44,7 +43,7 @@ function initSqliteTargetSchema(sqliteDb) {
       name TEXT NOT NULL,
       mobile TEXT UNIQUE NOT NULL,
       sponsor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-      wallet_balance INTEGER NOT NULL DEFAULT 0,
+      wallet_balance INTEGER DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now'))
     );
 
@@ -117,20 +116,6 @@ function initSqliteTargetSchema(sqliteDb) {
       percentage INTEGER NOT NULL,
       amount INTEGER NOT NULL,
       created_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS payouts (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL REFERENCES users(id),
-      requested_amount INTEGER NOT NULL,
-      service_fee INTEGER NOT NULL DEFAULT 500,
-      net_transfer_amount INTEGER NOT NULL,
-      payout_method TEXT NOT NULL DEFAULT 'UPI',
-      payout_address TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'PENDING',
-      transaction_ref TEXT,
-      created_at TEXT DEFAULT (datetime('now')),
-      processed_at TEXT
     );
   `);
 }

@@ -857,7 +857,8 @@ async function runAllTests() {
               throw err;
             }
             const invId = state.invoices.length + 1;
-            const isMigrated = params.length === 14;
+            const clientTxn = params.length === 17 ? params[12] : (params.length === 14 ? params[13] : (params.length === 13 ? params[12] : null));
+            const isMigrated = Boolean(clientTxn);
             const newInv = {
               id: invId,
               invoice_no: params[0],
@@ -866,14 +867,14 @@ async function runAllTests() {
               gst_total: params[3],
               discount_amount: params[4],
               final_total: params[5],
-              wallet_deducted: params[6],
-              net_profit: params[7],
-              dividend_pool: params[8],
-              payment_status: params[9],
-              amount_paid: params[10],
-              balance_due: params[11],
-              commission_paid: params[12],
-              client_txn_id: isMigrated ? params[13] : null
+              wallet_deducted: 0,
+              net_profit: params[6],
+              dividend_pool: params[7],
+              payment_status: params[8],
+              amount_paid: params[9],
+              balance_due: params[10],
+              commission_paid: params[11],
+              client_txn_id: clientTxn
             };
             if (hasClientTxnIdColumn && newInv.client_txn_id) {
               const exists = state.invoices.some(i => i.client_txn_id === newInv.client_txn_id);

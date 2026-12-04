@@ -30,8 +30,9 @@ window.Dashboard = {
   },
 
   async loadStats() {
+    const isStaffWorkspace = window.WorkspaceSwitcher && window.WorkspaceSwitcher.currentWorkspace === 'STAFF';
     const staff = API.getCurrentStaff();
-    const isAdmin = staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER');
+    const isAdmin = !isStaffWorkspace && staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER');
 
     const adminContainer = document.getElementById('admin-dashboard-container');
     const staffContainer = document.getElementById('staff-dashboard-container');
@@ -77,8 +78,6 @@ window.Dashboard = {
       // Customer stats
       const custCountEl = document.getElementById('dash-customer-count');
       if (custCountEl) custCountEl.textContent = users.customer_count || 0;
-      const liabilityEl = document.getElementById('dash-wallet-liability');
-      if (liabilityEl) liabilityEl.textContent = API.formatINR(users.total_wallet_liability || 0);
 
       // Low stock items
       const lowStockTbody = document.getElementById('dash-low-stock-tbody');
@@ -97,9 +96,9 @@ window.Dashboard = {
               </td>
               <td class="mono text-slate-700 dark:text-slate-300">${API.formatINR(p.selling_price)}</td>
               <td>
-                <button class="btn btn-secondary py-1 px-2 text-xs" onclick="Inventory.openStockModal(${p.id}, '${(p.name || '').replace(/'/g, "\\'")}', ${p.stock})">
-                  <i class="fa-solid fa-plus"></i> Restock
-                </button>
+                <span class="badge bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[11px] font-semibold px-2 py-0.5 rounded">
+                  <i class="fa-solid fa-triangle-exclamation mr-1"></i> Reorder
+                </span>
               </td>
             </tr>
           `).join('');
@@ -161,6 +160,74 @@ window.Dashboard = {
       if (upiSalesEl) upiSalesEl.textContent = API.formatINR(m.upi_sales_paise || 0);
       if (paymentsEl) paymentsEl.textContent = API.formatINR(m.payments_received_paise || 0);
       if (duesEl) duesEl.textContent = API.formatINR(m.outstanding_khata_paise || 0);
+
+      // Active Customers & Available Inventory
+      const activeCustEl = document.getElementById('staff-dash-active-customers');
+      if (activeCustEl) activeCustEl.textContent = `${m.active_customers_count || 0} Customers`;
+
+      const invTotalEl = document.getElementById('staff-dash-inventory-total');
+      const invUnitsEl = document.getElementById('staff-dash-inventory-units');
+      if (invTotalEl) invTotalEl.textContent = `${m.available_inventory?.total_products || 0} SKUs`;
+      if (invUnitsEl) invUnitsEl.textContent = `${m.available_inventory?.total_stock_units || 0} In-Stock Units`;
+
+      // Current Shift Status
+      const shiftBadgeEl = document.getElementById('staff-dash-shift-badge');
+      const shiftOpeningEl = document.getElementById('staff-dash-shift-opening');
+      const shiftData = res.current_shift;
+      if (shiftBadgeEl) {
+        const status = shiftData?.status || 'NOT_STARTED';
+        if (status === 'OPEN') {
+          shiftBadgeEl.innerHTML = '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-800"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Shift Active</span>';
+        } else if (status === 'CLOSED') {
+          shiftBadgeEl.innerHTML = '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">Shift Closed</span>';
+        } else {
+          shiftBadgeEl.innerHTML = '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-600 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-400 dark:border-amber-800">Shift Not Started</span>';
+        }
+      }
+      if (shiftOpeningEl) {
+        const openingPaise = shiftData?.shift?.opening_balance || shiftData?.summary?.opening_balance || 0;
+        shiftOpeningEl.textContent = API.formatINR(openingPaise);
+      }
+
+      // Render Low-Stock Warnings Alert Table (Zero profit/margins)
+      const lowStockTbody = document.getElementById('staff-dash-low-stock-tbody');
+      if (lowStockTbody) {
+        const lowItems = res.low_stock_items || [];
+        if (lowItems.length === 0) {
+          lowStockTbody.innerHTML = `<tr><td colspan="4" class="text-center py-5 text-emerald-600 dark:text-emerald-400 font-semibold"><i class="fa-solid fa-circle-check mr-1.5"></i> All stock levels are healthy</td></tr>`;
+        } else {
+          lowStockTbody.innerHTML = lowItems.slice(0, 6).map(p => `
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors border-b border-slate-100 dark:border-slate-800">
+              <td class="font-semibold text-slate-800 dark:text-slate-100 text-xs">${p.name}</td>
+              <td class="font-mono text-center text-xs text-slate-400">${p.sku}</td>
+              <td class="font-mono text-center font-bold text-rose-600 dark:text-rose-400 text-xs">${p.stock} left</td>
+              <td class="text-center">
+                <button class="btn btn-secondary py-1 px-2 text-[11px] font-bold" onclick="Inventory.openStockModal(${p.id}, '${(p.name || '').replace(/'/g, "\\'")}', ${p.stock})">
+                  <i class="fa-solid fa-plus mr-0.5 text-blue-600"></i> Stock
+                </button>
+              </td>
+            </tr>
+          `).join('');
+        }
+      }
+
+      // Render Staff Operational Activity
+      const actTbody = document.getElementById('staff-dash-activity-tbody');
+      if (actTbody) {
+        const acts = res.staff_activity || [];
+        if (acts.length === 0) {
+          actTbody.innerHTML = `<tr><td colspan="4" class="text-center py-5 text-slate-400">No operational activity yet today</td></tr>`;
+        } else {
+          actTbody.innerHTML = acts.map(a => `
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors border-b border-slate-100 dark:border-slate-800 text-xs">
+              <td class="font-bold text-blue-600 dark:text-blue-400 font-mono">${a.title}</td>
+              <td class="text-slate-600 dark:text-slate-300">${a.description}</td>
+              <td class="font-mono font-bold text-right text-emerald-600">${API.formatINR(a.amount_paise)}</td>
+              <td class="font-mono text-slate-400 text-[11px] text-right">${new Date(a.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</td>
+            </tr>
+          `).join('');
+        }
+      }
 
       // Render Today's Products Sold Table
       const prodsTbody = document.getElementById('staff-dash-products-sold-tbody');

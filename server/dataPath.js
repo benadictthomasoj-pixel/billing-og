@@ -128,7 +128,23 @@ function getDataDir() {
     }
     return customDir;
   }
-  return path.join(__dirname, '..');
+  const candidate = path.join(__dirname, '..');
+  if (candidate.endsWith('.asar') || candidate.includes('.asar' + path.sep)) {
+    let appDataDir = '';
+    try {
+      appDataDir = process.platform === 'win32'
+        ? (process.env.APPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Roaming'))
+        : (process.platform === 'darwin'
+            ? path.join(process.env.HOME || '', 'Library', 'Application Support')
+            : (process.env.XDG_CONFIG_HOME || path.join(process.env.HOME || '', '.config')));
+    } catch (_) {}
+    const fallbackDir = path.join(appDataDir || process.resourcesPath || __dirname, 'ONAM');
+    if (!fs.existsSync(fallbackDir)) {
+      try { fs.mkdirSync(fallbackDir, { recursive: true }); } catch (_) {}
+    }
+    return fallbackDir;
+  }
+  return candidate;
 }
 
 /**

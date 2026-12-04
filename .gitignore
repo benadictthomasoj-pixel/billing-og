@@ -13,8 +13,13 @@ backups/
 .wwebjs_cache/
 dist/
 journal/
+logs/
+offline/
 runtime/
 runtimes/
+undefined/
+project-audit.zip
+*.log
 *.key
 *.pem
 *.p12

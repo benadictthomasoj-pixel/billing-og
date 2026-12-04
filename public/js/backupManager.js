@@ -28,6 +28,12 @@ const BackupManager = {
       btnCreate.addEventListener('click', () => this.handleCreateBackup());
     }
 
+    // Upload backup file button in Settings
+    const btnUpload = document.getElementById('btn-upload-backup-file');
+    if (btnUpload) {
+      btnUpload.addEventListener('click', () => this.handleUploadBackup());
+    }
+
     // Restore backup button in Settings
     const btnRestore = document.getElementById('btn-select-restore-backup');
     if (btnRestore) {
@@ -44,6 +50,12 @@ const BackupManager = {
     const fileInput = document.getElementById('backup-file-upload-input');
     if (fileInput) {
       fileInput.addEventListener('change', (e) => this.handleBrowserFileSelect(e));
+    }
+
+    // Restore confirmation phrase input
+    const confirmInput = document.getElementById('restore-confirm-phrase-input');
+    if (confirmInput) {
+      confirmInput.addEventListener('input', (e) => this.handleConfirmPhraseInput(e));
     }
 
     // Modal confirm restore button
@@ -81,16 +93,19 @@ const BackupManager = {
       }
     }
 
-    // 2. Optional encryption prompt
+    // 2. Optional encryption prompt (non-blocking fallback)
     let password = null;
-    const wantPassword = confirm('Would you like to encrypt this backup with a password?\n\nClick "OK" to set a password, or "Cancel" for standard verified backup.');
-    if (wantPassword) {
-      password = prompt('Enter a secure password for this backup:');
-      if (password === null) return; // User cancelled
-      if (!password.trim()) {
-        alert('Empty password provided. Creating unencrypted backup.');
-        password = null;
+    try {
+      const wantPassword = confirm('Would you like to encrypt this backup with a password?\n\nClick "OK" to set a password, or "Cancel" for standard verified backup.');
+      if (wantPassword) {
+        password = prompt('Enter a secure password for this backup:');
+        if (password === null) return; // User cancelled
+        if (!password.trim()) {
+          password = null;
+        }
       }
+    } catch (_) {
+      password = null;
     }
 
     const btn = document.getElementById('btn-create-full-backup');
@@ -110,14 +125,21 @@ const BackupManager = {
         if (window.POS) {
           POS.showToast(`Full backup created successfully! (${res.backup.size_formatted})`, 'success');
         }
+
+        // Trigger automatic file download to the user's browser/computer
+        try {
+          await this.downloadBackupFile(res.backup.filename);
+        } catch (dlErr) {
+          console.warn('[BackupManager] Auto-download note:', dlErr.message);
+        }
+
         alert(
           `✓ FULL SYSTEM BACKUP COMPLETED!\n\n` +
           `File: ${res.backup.filename}\n` +
-          `Location: ${res.backup.filepath}\n` +
           `Size: ${res.backup.size_formatted}\n` +
           `Total Records: ${res.backup.manifest.summary.total_records}\n` +
           `Status: 100% VERIFIED COMPLETE\n\n` +
-          `Your store's entire data is safely preserved.`
+          `The .onambackup file has been created, saved to archive history, and downloaded to your computer.`
         );
         this.loadBackups();
       } else {
@@ -136,9 +158,9 @@ const BackupManager = {
   },
 
   /**
-   * Prompts user to choose a .onambackup file to restore.
+   * Prompts user to choose a .onambackup file from disk/USB to upload.
    */
-  async handleSelectBackup() {
+  async handleUploadBackup() {
     if (!this.checkAdminPrivilege()) return;
 
     // 1. If running inside Electron desktop shell, use native Windows Open Dialog
@@ -154,11 +176,20 @@ const BackupManager = {
       }
     }
 
-    // 2. Web fallback: Trigger hidden file input
+    // 2. Web fallback: Trigger file input
     const fileInput = document.getElementById('backup-file-upload-input');
     if (fileInput) {
+      fileInput.value = '';
       fileInput.click();
     }
+  },
+
+  /**
+   * Prompts user to choose a .onambackup file to restore.
+   */
+  async handleSelectBackup() {
+    if (!this.checkAdminPrivilege()) return;
+    this.handleUploadBackup();
   },
 
   /**
@@ -168,8 +199,8 @@ const BackupManager = {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
 
-    if (!file.name.endsWith('.onambackup')) {
-      alert('Please select a valid ONAM backup file ending with .onambackup');
+    if (!file.name.toLowerCase().endsWith('.onambackup')) {
+      alert('Invalid backup file format. Only verified .onambackup archives created by ONAM are accepted. Arbitrary ZIP, SQL, or JSON files cannot be restored.');
       e.target.value = '';
       return;
     }
@@ -184,7 +215,7 @@ const BackupManager = {
         });
 
         if (uploadRes && uploadRes.success) {
-          await this.inspectAndStageBackup(uploadRes.filePath, uploadRes.filename);
+          await this.inspectAndStageBackup(uploadRes.filePath, uploadRes.filename, null, uploadRes.validation);
         } else {
           throw new Error(uploadRes?.message || 'Upload failed');
         }
@@ -200,7 +231,7 @@ const BackupManager = {
                 fileBase64: base64Data,
                 password: pass
               });
-              await this.inspectAndStageBackup(res2.filePath, res2.filename, pass);
+              await this.inspectAndStageBackup(res2.filePath, res2.filename, pass, res2.validation);
             } catch (pErr) {
               alert(`Validation failed: ${pErr.message}`);
             }
@@ -218,19 +249,21 @@ const BackupManager = {
   /**
    * Validates target backup and displays confirmation modal.
    */
-  async inspectAndStageBackup(filePath, filename = null, password = null) {
+  async inspectAndStageBackup(filePath, filename = null, password = null, preValidation = null) {
     try {
-      let validation = null;
-      try {
-        validation = await API.validateBackup({ filePath, filename, password });
-      } catch (valErr) {
-        if (valErr.code === 'PASSWORD_REQUIRED') {
-          const pass = prompt('This backup is encrypted. Please enter the password:');
-          if (!pass) return;
-          validation = await API.validateBackup({ filePath, filename, password: pass });
-          password = pass;
-        } else {
-          throw valErr;
+      let validation = preValidation;
+      if (!validation) {
+        try {
+          validation = await API.validateBackup({ filePath, filename, password });
+        } catch (valErr) {
+          if (valErr.code === 'PASSWORD_REQUIRED') {
+            const pass = prompt('This backup is encrypted. Please enter the password:');
+            if (!pass) return;
+            validation = await API.validateBackup({ filePath, filename, password: pass });
+            password = pass;
+          } else {
+            throw valErr;
+          }
         }
       }
 
@@ -249,6 +282,25 @@ const BackupManager = {
   },
 
   /**
+   * Handles user typing confirmation phrase "RESTORE BACKUP".
+   */
+  handleConfirmPhraseInput(e) {
+    const btn = document.getElementById('btn-confirm-execute-restore');
+    if (!btn) return;
+
+    const phrase = (e.target.value || '').trim().toUpperCase();
+    if (phrase === 'RESTORE BACKUP') {
+      btn.disabled = false;
+      btn.classList.remove('opacity-50', 'cursor-not-allowed');
+      btn.classList.add('cursor-pointer');
+    } else {
+      btn.disabled = true;
+      btn.classList.add('opacity-50', 'cursor-not-allowed');
+      btn.classList.remove('cursor-pointer');
+    }
+  },
+
+  /**
    * Shows restore confirmation modal with complete details.
    */
   showRestoreModal(validation) {
@@ -262,17 +314,20 @@ const BackupManager = {
     const fileNameEl = document.getElementById('restore-modal-filename');
     const dateEl = document.getElementById('restore-modal-date');
     const verEl = document.getElementById('restore-modal-version');
+    const sizeEl = document.getElementById('restore-modal-size');
     const recordsEl = document.getElementById('restore-modal-records');
     const statusEl = document.getElementById('restore-modal-status');
     const breakdownEl = document.getElementById('restore-modal-breakdown');
+    const filesEl = document.getElementById('restore-modal-files');
 
-    if (fileNameEl) fileNameEl.textContent = validation.filename || 'ONAM_Backup';
+    if (fileNameEl) fileNameEl.textContent = validation.filename || 'ONAM_Backup.onambackup';
     if (dateEl) dateEl.textContent = new Date(manifest.created_at || Date.now()).toLocaleString();
     if (verEl) verEl.textContent = `v${manifest.app_version || '1.0.10'}`;
+    if (sizeEl) sizeEl.textContent = validation.size_formatted || (validation.size_bytes ? `${(validation.size_bytes / 1024).toFixed(1)} KB` : 'N/A');
     if (recordsEl) recordsEl.textContent = `${summary.total_records || 0} Records`;
     if (statusEl) {
-      statusEl.className = 'text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800';
-      statusEl.textContent = '✓ 100% COMPLETE & VERIFIED';
+      statusEl.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800';
+      statusEl.textContent = '✓ 100% VERIFIED & INTEGRITY VALID';
     }
 
     if (breakdownEl) {
@@ -294,18 +349,60 @@ const BackupManager = {
             <span class="text-slate-500">Khata Payments:</span> <strong class="text-slate-800 dark:text-white">${counts.invoice_payments || 0}</strong>
           </div>
           <div class="p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-            <span class="text-slate-500">Shop Expenses:</span> <strong class="text-slate-800 dark:text-white">${counts.expenses || 'JSON'}</strong>
+            <span class="text-slate-500">Shop Expenses:</span> <strong class="text-slate-800 dark:text-white">${counts.expenses || 0}</strong>
+          </div>
+          <div class="p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <span class="text-slate-500">Cash Closings:</span> <strong class="text-slate-800 dark:text-white">${counts.cash_closings || 0}</strong>
+          </div>
+          <div class="p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <span class="text-slate-500">Accounting Ledger:</span> <strong class="text-slate-800 dark:text-white">${counts.accounting_adjustments || 0}</strong>
+          </div>
+          <div class="p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <span class="text-slate-500">Staff Accounts:</span> <strong class="text-slate-800 dark:text-white">${counts.staff_users || 0}</strong>
+          </div>
+          <div class="p-2 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <span class="text-slate-500">Commissions:</span> <strong class="text-slate-800 dark:text-white">${counts.commissions || 0}</strong>
           </div>
         </div>
       `;
     }
 
+    if (filesEl) {
+      const files = summary.included_files || ['config.json', 'expenses_store.json', 'cash_closings_store.json', 'staff_store.json'];
+      filesEl.innerHTML = files.map(f => `
+        <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+          <i class="fa-solid fa-file-code text-blue-500 mr-1"></i>${f}
+        </span>
+      `).join('');
+    }
+
+    // Reset confirmation input & disable confirm button
+    const confirmInput = document.getElementById('restore-confirm-phrase-input');
+    if (confirmInput) {
+      confirmInput.value = '';
+    }
+    const btn = document.getElementById('btn-confirm-execute-restore');
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add('opacity-50', 'cursor-not-allowed');
+      btn.classList.remove('cursor-pointer');
+    }
+
     modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    modal.style.display = 'flex';
+    if (confirmInput) {
+      setTimeout(() => confirmInput.focus(), 100);
+    }
   },
 
   closeRestoreModal() {
     const modal = document.getElementById('full-backup-restore-modal');
-    if (modal) modal.classList.add('hidden');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      modal.style.display = 'none';
+    }
     this.currentStagedRestore = null;
   },
 
@@ -314,6 +411,14 @@ const BackupManager = {
    */
   async executeStagedRestore() {
     if (!this.currentStagedRestore) return;
+
+    const confirmInput = document.getElementById('restore-confirm-phrase-input');
+    const phrase = (confirmInput ? confirmInput.value : '').trim().toUpperCase();
+    if (phrase !== 'RESTORE BACKUP') {
+      alert('To confirm system restore, please type RESTORE BACKUP in the confirmation box.');
+      if (confirmInput) confirmInput.focus();
+      return;
+    }
 
     const btn = document.getElementById('btn-confirm-execute-restore');
     const originalText = btn ? btn.innerHTML : '';
@@ -326,7 +431,8 @@ const BackupManager = {
       const res = await API.restoreFullBackup({
         filePath: this.currentStagedRestore.filePath,
         filename: this.currentStagedRestore.filename,
-        password: this.currentStagedRestore.password
+        password: this.currentStagedRestore.password,
+        confirmPhrase: 'RESTORE BACKUP'
       });
 
       if (res && res.success) {
@@ -344,7 +450,7 @@ const BackupManager = {
       }
     } catch (err) {
       console.error('[BackupManager] Restore failed:', err);
-      alert(`Restoration failed: ${err.message}\n\nA safety snapshot was retained to protect your business records.`);
+      alert(`Restoration failed: ${err.message}\n\nA safety snapshot was created before restore, and your current data was automatically preserved.`);
     } finally {
       if (btn) {
         btn.disabled = false;
@@ -441,15 +547,29 @@ const BackupManager = {
   },
 
   checkAdminPrivilege() {
-    if (window.StaffAuth && typeof window.StaffAuth.isAdmin === 'function') {
-      if (!window.StaffAuth.isAdmin()) {
-        alert('Access Restricted: Full System Backup & Restore requires Store Administrator privileges.');
-        return false;
-      }
+    const ws = (typeof window !== 'undefined' && window.WorkspaceSwitcher && window.WorkspaceSwitcher.currentWorkspace)
+      || (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('onam_workspace'))
+      || (typeof localStorage !== 'undefined' && localStorage.getItem('onam_workspace'));
+    const staff = (typeof API !== 'undefined' && typeof API.getCurrentStaff === 'function') ? API.getCurrentStaff() : null;
+    const isAdmin = (ws === 'ADMIN') || (staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER'));
+
+    if (!isAdmin) {
+      alert('Access Restricted: Full System Backup & Restore requires Store Administrator privileges.');
+      return false;
     }
     return true;
   }
 };
 
-window.BackupManager = BackupManager;
+// Self-initialize on DOMContentLoaded as well as when window.BackupManager is defined
+if (typeof window !== 'undefined') {
+  window.BackupManager = BackupManager;
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', () => {
+      BackupManager.init();
+    });
+  } else {
+    BackupManager.init();
+  }
+}
 

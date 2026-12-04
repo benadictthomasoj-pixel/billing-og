@@ -47,7 +47,7 @@ async function batchInsertInvoiceItems(client, invoiceId, items) {
   const params = [];
   let idx = 1;
   for (const item of items) {
-    values.push(`($${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++})`);
+    values.push(`($${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++}, $${idx++})`);
     params.push(
       invoiceId,
       item.product_id,
@@ -59,13 +59,20 @@ async function batchInsertInvoiceItems(client, invoiceId, items) {
       item.gst_rate,
       item.item_subtotal,
       item.item_gst,
-      item.item_total
+      item.item_total,
+      item.default_selling_price || item.selling_price,
+      Boolean(item.is_price_overridden),
+      item.price_override_reason || null,
+      item.cgst || 0,
+      item.sgst || 0,
+      item.igst || 0
     );
   }
   const sql = `
     INSERT INTO invoice_items (
       invoice_id, product_id, product_name, sku, quantity,
-      purchase_price, selling_price, gst_rate, item_subtotal, item_gst, item_total
+      purchase_price, selling_price, gst_rate, item_subtotal, item_gst, item_total,
+      default_selling_price, is_price_overridden, price_override_reason, cgst, sgst, igst
     ) VALUES ${values.join(', ')}
   `;
   return client.query(sql, params);
@@ -117,8 +124,18 @@ function _setInvoiceTxnIdColCache(val) {
 
 // POST /api/billing/checkout - High-Speed Atomic POS Checkout & Commission Distribution
 router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
-  const { user_id, items, redeem_wallet, client_txn_id } = req.body;
+  const { user_id, items, client_txn_id } = req.body;
   const effectiveUserId = user_id !== undefined && user_id !== null ? user_id : req.body.customer_id;
+
+  // Role & Workspace Restriction: Admin Portal is restricted from executing checkouts
+  if ((req.headers['x-workspace'] || '').toUpperCase() === 'ADMIN') {
+    return res.status(403).json({
+      success: false,
+      error: 'FORBIDDEN',
+      code: 'ADMIN_CHECKOUT_RESTRICTED',
+      message: 'Access denied: Checkout actions are restricted to the Staff Portal. Please switch to ONAM Staff to execute bills.'
+    });
+  }
 
   // Maintenance guard: reject new checkouts during active system update maintenance window
   if (financialCoordinator.isMaintenanceWindowActive()) {
@@ -202,7 +219,7 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
         const invRes = await client.query('SELECT * FROM invoices WHERE id = $1', [existingInvoiceId]);
         if (invRes.rows && invRes.rows.length > 0) {
           const itemsRes = await client.query('SELECT * FROM invoice_items WHERE invoice_id = $1', [existingInvoiceId]);
-          const custRes = await client.query('SELECT id, name, mobile, sponsor_id, wallet_balance FROM users WHERE id = $1', [invRes.rows[0].user_id]);
+          const custRes = await client.query('SELECT id, name, mobile, sponsor_id FROM users WHERE id = $1', [invRes.rows[0].user_id]);
           return res.status(200).json({
             success: true,
             duplicate: true,
@@ -226,9 +243,9 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
 
     const [customerRes, productsRes, invoice_no] = await Promise.all([
       isNumericId
-        ? client.query('SELECT id, name, mobile, sponsor_id, wallet_balance FROM users WHERE id = $1', [parseInt(effectiveUserId, 10)])
+        ? client.query('SELECT id, name, mobile, sponsor_id FROM users WHERE id = $1', [parseInt(effectiveUserId, 10)])
         : (req.body.customer_mobile
-            ? client.query('SELECT id, name, mobile, sponsor_id, wallet_balance FROM users WHERE mobile = $1', [String(req.body.customer_mobile).replace(/\D/g, '').slice(-10)])
+            ? client.query('SELECT id, name, mobile, sponsor_id FROM users WHERE mobile = $1', [String(req.body.customer_mobile).replace(/\D/g, '').slice(-10)])
             : Promise.resolve({ rows: [] })),
       client.query('SELECT * FROM products WHERE id = ANY($1)', [productIds]),
       generateInvoiceNo(client)
@@ -239,7 +256,7 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
 
     if (!customer && req.body.customer_mobile) {
       const cleanMob = String(req.body.customer_mobile).replace(/\D/g, '').slice(-10);
-      const custFallback = await client.query('SELECT id, name, mobile, sponsor_id, wallet_balance FROM users WHERE mobile = $1', [cleanMob]);
+      const custFallback = await client.query('SELECT id, name, mobile, sponsor_id FROM users WHERE mobile = $1', [cleanMob]);
       customer = custFallback.rows[0];
     }
 
@@ -249,10 +266,38 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
 
     const productMap = new Map((productsRows || []).map(p => [p.id, p]));
 
-    // 2. Validate and prepare items in memory
+    // 2. Validate and prepare items in memory with flexible pricing & authoritative GST
     const preparedItems = [];
-    let subtotal = 0;
-    let gst_total = 0;
+    let subtotal = 0; // Taxable value (revenue excluding GST)
+    let gst_total = 0; // Total GST
+    let cgst_total = 0;
+    let sgst_total = 0;
+    let igst_total = 0;
+    let totalCogs = 0;
+    let totalInclusivePayable = 0;
+
+    const userRole = req.user ? (req.user.role || '').toUpperCase() : '';
+    const isAdmin = userRole === ROLES.ADMIN || userRole === ROLES.STORE_MANAGER;
+
+    // Place of Supply Determination
+    let storeStateCode = '32';
+    try {
+      const { getConfigPath } = require('../dataPath');
+      const fs = require('fs');
+      const cfgPath = getConfigPath();
+      if (fs.existsSync(cfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+        const gstin = cfg?.billDesign?.gstin_number || cfg?.gstin || '';
+        if (gstin && gstin.length >= 2 && /^\d{2}/.test(gstin)) {
+          storeStateCode = gstin.slice(0, 2);
+        }
+      }
+    } catch (_) {}
+
+    const supplyTypeParam = (req.body.supply_type || req.body.place_of_supply || '').toUpperCase();
+    const isInterState = supplyTypeParam === 'INTER_STATE' || 
+                         (req.body.customer_state_code && String(req.body.customer_state_code) !== storeStateCode);
+    const placeOfSupply = isInterState ? 'INTER_STATE' : 'INTRA_STATE';
 
     for (const item of items) {
       const prodId = Number(item.product_id);
@@ -270,41 +315,105 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
         throw new Error(`Insufficient stock for "${product.name}". Available: ${product.stock}, Requested: ${qty}`);
       }
 
-      const item_subtotal = product.selling_price * qty;
-      const item_gst = Math.round((item_subtotal * product.gst_rate) / 100);
-      const item_total = item_subtotal + item_gst;
+      // Flexible selling price: Check if custom selling price provided for this invoice
+      let actualSellingPrice = product.selling_price;
+      let isOverridden = false;
+      let overrideReason = null;
 
-      subtotal += item_subtotal;
-      gst_total += item_gst;
+      if (item.selling_price !== undefined && item.selling_price !== null && item.selling_price !== '') {
+        const parsedOverride = Math.round(Number(item.selling_price));
+        if (!isNaN(parsedOverride) && parsedOverride >= 0 && parsedOverride !== product.selling_price) {
+          // Verify price override permissions
+          if (!isAdmin) {
+            // Price below acquisition cost requires Admin authorization
+            if (parsedOverride < product.purchase_price) {
+              if (!req.body.authorized_by && !req.body.admin_override_token) {
+                throw new Error(`Price override below purchase cost (₹${(parsedOverride/100).toFixed(2)} < ₹${(product.purchase_price/100).toFixed(2)}) requires Admin authorization.`);
+              }
+              overrideReason = `Cashier override below cost authorized by ${req.body.authorized_by || 'Admin'}`;
+            } else {
+              overrideReason = 'Cashier flexible price override for this bill';
+            }
+          } else {
+            overrideReason = 'Admin flexible price override for this bill';
+          }
+          actualSellingPrice = parsedOverride;
+          isOverridden = true;
+        }
+      }
+
+      // GST Calculation Mode (defaults to INCLUSIVE as requested)
+      const gstMode = (product.gst_mode || 'INCLUSIVE').toUpperCase();
+      const gstRate = Number(product.gst_rate || 0);
+
+      let lineTotalPaise = 0;
+      let lineTaxablePaise = 0;
+      let lineGstPaise = 0;
+
+      if (gstMode === 'INCLUSIVE') {
+        // Formula: taxableValue = inclusivePrice / (1 + gstRate / 100); totalGST = inclusivePrice - taxableValue;
+        lineTotalPaise = actualSellingPrice * qty;
+        lineTaxablePaise = gstRate > 0 ? Math.round(lineTotalPaise / (1 + (gstRate / 100))) : lineTotalPaise;
+        lineGstPaise = lineTotalPaise - lineTaxablePaise;
+      } else {
+        // Exclusive mode
+        lineTaxablePaise = actualSellingPrice * qty;
+        lineGstPaise = gstRate > 0 ? Math.round((lineTaxablePaise * gstRate) / 100) : 0;
+        lineTotalPaise = lineTaxablePaise + lineGstPaise;
+      }
+
+      // Tax split based on place of supply
+      let itemCgst = 0;
+      let itemSgst = 0;
+      let itemIgst = 0;
+
+      if (isInterState) {
+        itemIgst = lineGstPaise;
+      } else {
+        itemCgst = Math.floor(lineGstPaise / 2);
+        itemSgst = lineGstPaise - itemCgst;
+      }
+
+      subtotal += lineTaxablePaise;
+      gst_total += lineGstPaise;
+      cgst_total += itemCgst;
+      sgst_total += itemSgst;
+      igst_total += itemIgst;
+      totalCogs += product.purchase_price * qty;
+      totalInclusivePayable += lineTotalPaise;
+
+      // Format variant description with pack size and unit (e.g. "Basmati Rice - 1 KG")
+      const packSizeNum = product.pack_size ? parseFloat(Number(product.pack_size).toFixed(4)) : null;
+      const packUnitStr = (product.measurement_unit || '').trim();
+      const variantDesc = packSizeNum ? `${packSizeNum} ${packUnitStr}`.trim() : '';
+      const resolvedProductName = variantDesc && !product.name.toLowerCase().includes(variantDesc.toLowerCase())
+        ? `${product.name} - ${variantDesc}`
+        : product.name;
 
       preparedItems.push({
         product_id: product.id,
-        product_name: product.name,
+        product_name: resolvedProductName,
         sku: product.sku,
         hsn_code: product.hsn_code || 'N/A',
         quantity: qty,
         purchase_price: product.purchase_price,
-        selling_price: product.selling_price,
-        gst_rate: product.gst_rate,
-        item_subtotal,
-        item_gst,
-        item_total
+        selling_price: actualSellingPrice,
+        default_selling_price: product.selling_price,
+        is_price_overridden: isOverridden,
+        price_override_reason: overrideReason,
+        gst_rate: gstRate,
+        item_subtotal: lineTaxablePaise,
+        item_gst: lineGstPaise,
+        item_total: lineTotalPaise,
+        cgst: itemCgst,
+        sgst: itemSgst,
+        igst: itemIgst
       });
     }
 
     const discount_amount_paise = Math.max(0, Math.round(Number(req.body.discount_amount || 0) * 100));
-    const gross_after_discount = Math.max(0, subtotal + gst_total - discount_amount_paise);
-
-    // 3. Handle Wallet Redemption (Available only when Five-Level MLM System is enabled)
-    let wallet_deducted = 0;
-    let currentCustomerWallet = customer.wallet_balance;
-
-    if (isMlmEnabled() && redeem_wallet && currentCustomerWallet > 0) {
-      wallet_deducted = Math.min(currentCustomerWallet, gross_after_discount);
-      currentCustomerWallet -= wallet_deducted;
-    }
-
-    const final_total = Math.max(0, gross_after_discount - wallet_deducted);
+    const gross_after_discount = Math.max(0, totalInclusivePayable - discount_amount_paise);
+    const final_total = gross_after_discount;
 
     // Determine Amount Paid & Balance Due (Khata Pending Balance)
     let amount_paid_paise = final_total;
@@ -319,12 +428,13 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
       payment_status = amount_paid_paise === 0 ? 'UNPAID' : 'PARTIAL';
     }
 
-    // 4. Net Profit & MLM Dividend Distributions (Standard Retail mode vs 5-Gen MLM mode)
-    let grossProfit = 0;
-    let netProfit = 0;
+    // 4. Net Profit & MLM Dividend Distributions
+    // Standard Accounting: Gross Profit = Net Revenue (excluding GST) - COGS
+    let grossProfit = Math.max(0, subtotal - totalCogs);
+    let netProfit = Math.max(0, grossProfit - discount_amount_paise);
     let dividendPool = 0;
     let distributions = [];
-    let companyRetained = 0;
+    let companyRetained = netProfit;
 
     if (isMlmEnabled()) {
       const commissionResult = await calculateCommissions(client, customer.id, preparedItems, discount_amount_paise, customer);
@@ -333,24 +443,10 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
       dividendPool = commissionResult.dividendPool;
       distributions = commissionResult.distributions || [];
       companyRetained = commissionResult.companyRetained;
-    } else {
-      for (const item of preparedItems) {
-        grossProfit += (item.selling_price - item.purchase_price) * item.quantity;
-      }
-      netProfit = Math.max(0, grossProfit - discount_amount_paise);
-      dividendPool = 0;
-      distributions = [];
-      companyRetained = netProfit;
     }
 
-    // 5. Parallel Stock Deductions and Wallet deduction
+    // 5. Parallel Stock Deductions
     const updatePromises = [];
-    if (wallet_deducted > 0) {
-      updatePromises.push(
-        client.query('UPDATE users SET wallet_balance = $1 WHERE id = $2', [currentCustomerWallet, customer.id])
-      );
-    }
-
     for (const item of preparedItems) {
       updatePromises.push(
         client.query('UPDATE products SET stock = stock - $1 WHERE id = $2', [item.quantity, item.product_id])
@@ -367,8 +463,9 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
       invoiceRes = await client.query(`
         INSERT INTO invoices (
           invoice_no, user_id, subtotal, gst_total, discount_amount, final_total, 
-          wallet_deducted, net_profit, dividend_pool, payment_status, amount_paid, balance_due, commission_paid, client_txn_id
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+          net_profit, dividend_pool, payment_status, amount_paid, balance_due, commission_paid, client_txn_id,
+          place_of_supply, cgst_total, sgst_total, igst_total
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
         RETURNING id
       `, [
         invoice_no,
@@ -377,21 +474,25 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
         gst_total,
         discount_amount_paise,
         final_total,
-        wallet_deducted,
         netProfit,
         dividendPool,
         payment_status,
         amount_paid_paise,
         balance_due_paise,
         commission_paid,
-        client_txn_id
+        client_txn_id,
+        placeOfSupply,
+        cgst_total,
+        sgst_total,
+        igst_total
       ]);
     } else {
       invoiceRes = await client.query(`
         INSERT INTO invoices (
           invoice_no, user_id, subtotal, gst_total, discount_amount, final_total, 
-          wallet_deducted, net_profit, dividend_pool, payment_status, amount_paid, balance_due, commission_paid
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          net_profit, dividend_pool, payment_status, amount_paid, balance_due, commission_paid,
+          place_of_supply, cgst_total, sgst_total, igst_total
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
         RETURNING id
       `, [
         invoice_no,
@@ -400,13 +501,16 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
         gst_total,
         discount_amount_paise,
         final_total,
-        wallet_deducted,
         netProfit,
         dividendPool,
         payment_status,
         amount_paid_paise,
         balance_due_paise,
-        commission_paid
+        commission_paid,
+        placeOfSupply,
+        cgst_total,
+        sgst_total,
+        igst_total
       ]);
     }
     const invoiceId = invoiceRes.rows[0].id;
@@ -440,31 +544,15 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
 
     await Promise.all(postInvoiceInserts);
 
-    // Distribute Commissions & Credit Wallets ONLY IF INVOICE IS FULLY 'PAID' AND MLM IS ENABLED
+    // Distribute Commissions ONLY IF INVOICE IS FULLY 'PAID' AND MLM IS ENABLED
     let executedDistributions = [];
     if (isMlmEnabled() && payment_status === 'PAID' && distributions.length > 0) {
       await batchInsertCommissions(client, invoiceId, distributions);
-
-      await Promise.all(distributions.map(dist =>
-        client.query(`
-          UPDATE users 
-          SET wallet_balance = wallet_balance + $1 
-          WHERE id = $2
-        `, [dist.amount, dist.user_id])
-      ));
       executedDistributions = distributions;
     }
 
     await client.query('COMMIT');
     inTransaction = false;
-
-    // Calculate final customer wallet in memory
-    const selfReward = executedDistributions.find(d => d.user_id === customer.id)?.amount || 0;
-    const finalCustomerWallet = currentCustomerWallet + selfReward;
-    const updatedCustomer = {
-      ...customer,
-      wallet_balance: finalCustomerWallet
-    };
 
     res.status(201).json({
       success: true,
@@ -472,12 +560,11 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
       invoice: {
         invoiceId,
         invoice_no,
-        customer: updatedCustomer,
+        customer,
         subtotal,
         gst_total,
         discount_amount: discount_amount_paise,
         final_total,
-        wallet_deducted,
         gross_profit: grossProfit,
         net_profit: netProfit,
         dividend_pool: dividendPool,
@@ -528,7 +615,7 @@ router.post('/checkout', authenticateStaff, requireRole([ROLES.CASHIER, ROLES.ST
             );
             if (existingInv.rows && existingInv.rows.length > 0) {
               const itemsRes = await recoveryClient.query('SELECT * FROM invoice_items WHERE invoice_id = $1', [existingInvId]);
-              const custRes = await recoveryClient.query('SELECT id, name, mobile, sponsor_id, wallet_balance FROM users WHERE id = $1', [existingInv.rows[0].user_id]);
+              const custRes = await recoveryClient.query('SELECT id, name, mobile, sponsor_id FROM users WHERE id = $1', [existingInv.rows[0].user_id]);
               return res.status(200).json({
                 success: true,
                 duplicate: true,
@@ -599,8 +686,7 @@ router.get('/invoices/:id', authenticateStaff, requireRole([ROLES.CASHIER, ROLES
       SELECT 
         i.*,
         u.name AS customer_name,
-        u.mobile AS customer_mobile,
-        u.wallet_balance AS current_wallet_balance
+        u.mobile AS customer_mobile
       FROM invoices i
       JOIN users u ON i.user_id = u.id
       WHERE i.id = $1

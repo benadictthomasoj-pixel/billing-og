@@ -1,7 +1,7 @@
 /**
  * Mobile Portal Dashboard Hydration & Profile Management
  * Validates authentication token from localStorage, extracts customer data,
- * and dynamically hydrates customer name, MLM dividend wallet, and Khata pending dues.
+ * and dynamically hydrates customer name and Khata pending dues.
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -42,15 +42,9 @@ function hydrateDashboard() {
     });
 
     // Customer Mobile
-    const mobileEls = document.querySelectorAll('.portal-customer-mobile, #customer-mobile-display, #wallet-user-mobile, #profile-mobile');
+    const mobileEls = document.querySelectorAll('.portal-customer-mobile, #customer-mobile-display, #profile-mobile');
     mobileEls.forEach(el => {
       el.textContent = customer.mobile_number || customer.mobile || '';
-    });
-
-    // 35% MLM Dividend Wallet Balance
-    const walletEls = document.querySelectorAll('.portal-wallet-balance, #customer-wallet-display, #wallet-balance-amount');
-    walletEls.forEach(el => {
-      el.textContent = formatINR(customer.wallet_balance || 0);
     });
 
     // Unpaid Khata Credit Balances (Pending Dues)
@@ -96,15 +90,8 @@ async function fetchFreshPortalData(token) {
     if (data && data.success && data.user) {
       localStorage.setItem('portal_customer', JSON.stringify({
         ...data.user,
-        wallet_balance: data.user.wallet_balance,
         pending_dues: data.user.pending_dues || data.stats?.pending_dues || 0
       }));
-
-      // Re-hydrate with fresh numbers
-      const walletEls = document.querySelectorAll('.portal-wallet-balance, #customer-wallet-display, #wallet-balance-amount');
-      walletEls.forEach(el => {
-        el.textContent = formatINR(data.user.wallet_balance || 0);
-      });
     }
   } catch (err) {
     console.warn('Background portal refresh notice:', err);

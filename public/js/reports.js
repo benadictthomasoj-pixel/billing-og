@@ -5,8 +5,12 @@
 const Reports = {
   currentTab: 'sales',
 
+  financialPeriod: 'today',
+  currentFinancialData: null,
+
   init() {
     this.bindEvents();
+    this.bindFinancialEvents();
     const staff = API.getCurrentStaff();
     if (staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER')) {
       if (window.App && window.App.currentTab === 'reports') {
@@ -161,7 +165,9 @@ const Reports = {
     const activePanel = document.getElementById(`report-panel-${this.currentTab}`);
     if (activePanel) activePanel.style.display = 'flex';
 
-    if (this.currentTab === 'sales') {
+    if (this.currentTab === 'financial') {
+      this.loadFinancialReport();
+    } else if (this.currentTab === 'sales') {
       this.loadSalesReport();
     } else if (this.currentTab === 'commissions') {
       this.loadCommissionReport();
@@ -302,11 +308,10 @@ const Reports = {
         acc.subtotal += parseInt(inv.subtotal, 10) || 0;
         acc.gst_total += parseInt(inv.gst_total, 10) || 0;
         acc.final_total += parseInt(inv.final_total, 10) || 0;
-        acc.wallet_deducted += parseInt(inv.wallet_deducted, 10) || 0;
         acc.net_profit += parseInt(inv.net_profit, 10) || 0;
         acc.dividend_pool += parseInt(inv.dividend_pool, 10) || 0;
         return acc;
-      }, { subtotal: 0, gst_total: 0, final_total: 0, wallet_deducted: 0, net_profit: 0, dividend_pool: 0 });
+      }, { subtotal: 0, gst_total: 0, final_total: 0, net_profit: 0, dividend_pool: 0 });
 
       document.getElementById('report-sales-revenue').textContent = API.formatINR(agg.final_total);
       document.getElementById('report-sales-gst').textContent = API.formatINR(agg.gst_total);
@@ -483,5 +488,275 @@ const Reports = {
     } catch (err) {
       POS.showToast('Failed to load invoice details', 'error');
     }
+  },
+
+  // =========================================================================
+  // ADMIN COMPREHENSIVE DAILY & PERIODIC FINANCIAL REPORTS
+  // =========================================================================
+
+  bindFinancialEvents() {
+    document.querySelectorAll('.fin-period-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.fin-period-pill').forEach(b => {
+          b.classList.remove('active', 'bg-blue-600', 'text-white', 'font-bold');
+          b.classList.add('bg-white', 'dark:bg-slate-800', 'text-slate-700', 'dark:text-slate-300');
+        });
+        btn.classList.add('active', 'bg-blue-600', 'text-white', 'font-bold');
+        btn.classList.remove('bg-white', 'dark:bg-slate-800', 'text-slate-700', 'dark:text-slate-300');
+        this.financialPeriod = btn.dataset.period || 'today';
+
+        const customDateRange = document.getElementById('fin-custom-date-container');
+        if (customDateRange) {
+          if (this.financialPeriod === 'custom') {
+            customDateRange.classList.remove('hidden');
+          } else {
+            customDateRange.classList.add('hidden');
+          }
+        }
+
+        this.loadFinancialReport();
+      });
+    });
+
+    const filterBtn = document.getElementById('fin-custom-filter-btn');
+    if (filterBtn) {
+      filterBtn.addEventListener('click', () => {
+        this.financialPeriod = 'custom';
+        this.loadFinancialReport();
+      });
+    }
+
+    const exportCsvBtn = document.getElementById('fin-export-csv-btn');
+    if (exportCsvBtn) {
+      exportCsvBtn.addEventListener('click', () => {
+        this.exportFinancialReportCSV();
+      });
+    }
+  },
+
+  async loadFinancialReport() {
+    const staff = (typeof API !== 'undefined' && API.getCurrentStaff) ? API.getCurrentStaff() : null;
+    if (!staff || (staff.role !== 'ADMIN' && staff.role !== 'STORE_MANAGER')) {
+      const panel = document.getElementById('report-panel-financial');
+      if (panel) {
+        panel.innerHTML = `
+          <div class="p-8 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
+            <i class="fa-solid fa-lock text-3xl text-rose-500 mb-3 block"></i>
+            <h3 class="text-base font-bold text-slate-800 dark:text-white">Admin Financial Privacy Protected</h3>
+            <p class="text-xs text-slate-500 mt-1">Financial performance, profit margins, and business reports require Administrator credentials.</p>
+          </div>
+        `;
+      }
+      return;
+    }
+
+    let startDate = '';
+    let endDate = '';
+    if (this.financialPeriod === 'custom') {
+      startDate = document.getElementById('fin-date-from')?.value || '';
+      endDate = document.getElementById('fin-date-to')?.value || '';
+    }
+
+    try {
+      const res = await API.getFinancialReport({
+        period: this.financialPeriod,
+        startDate,
+        endDate
+      });
+
+      if (res && res.success && res.data) {
+        this.currentFinancialData = res.data;
+        this.renderFinancialReport(res.data);
+      }
+    } catch (err) {
+      console.error('Failed to load financial report:', err);
+      if (err.status === 403) {
+        POS.showToast('Financial reports are restricted to Admin', 'warning');
+      } else {
+        POS.showToast('Failed to load financial report', 'error');
+      }
+    }
+  },
+
+  renderFinancialReport(d) {
+    const ov = d.overview || {};
+    const reg = d.cash_register || {};
+    const sales = d.sales_breakdown || {};
+    const pnl = d.profit_calculation || {};
+
+    // 1. 8 Overview Cards
+    const cardOpen = document.getElementById('fin-card-opening');
+    const cardClose = document.getElementById('fin-card-closing');
+    const cardSales = document.getElementById('fin-card-sales');
+    const cardInvoices = document.getElementById('fin-card-invoices');
+    const cardGross = document.getElementById('fin-card-gross-profit');
+    const cardMargin = document.getElementById('fin-card-margin');
+    const cardExp = document.getElementById('fin-card-expenses');
+    const cardNet = document.getElementById('fin-card-net-profit');
+    const cardDisc = document.getElementById('fin-card-discrepancy');
+
+    if (cardOpen) cardOpen.textContent = API.formatINR(ov.opening_cash || 0);
+    if (cardClose) cardClose.textContent = API.formatINR(ov.closing_cash || 0);
+    if (cardSales) cardSales.textContent = API.formatINR(ov.total_sales || 0);
+    if (cardInvoices) cardInvoices.textContent = `${ov.total_invoices || 0} Bills`;
+
+    if (cardGross) cardGross.textContent = API.formatINR(ov.gross_profit || 0);
+    if (cardMargin) cardMargin.textContent = `${(ov.gross_profit_margin_pct || 0).toFixed(1)}% Margin`;
+
+    if (cardExp) cardExp.textContent = API.formatINR(ov.approved_operating_expenses || 0);
+    if (cardNet) {
+      cardNet.textContent = API.formatINR(ov.net_operating_profit || 0);
+      cardNet.className = (ov.net_operating_profit >= 0)
+        ? 'text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono mt-1'
+        : 'text-2xl font-black text-rose-600 dark:text-rose-400 font-mono mt-1';
+    }
+
+    if (cardDisc) {
+      const disc = ov.net_cash_discrepancy || 0;
+      if (disc === 0) {
+        cardDisc.textContent = '₹0.00 (Balanced)';
+        cardDisc.className = 'text-xl font-black text-slate-700 dark:text-slate-300 font-mono mt-1';
+      } else if (disc > 0) {
+        cardDisc.textContent = `+${API.formatINR(disc)} (Surplus)`;
+        cardDisc.className = 'text-xl font-black text-blue-600 dark:text-blue-400 font-mono mt-1';
+      } else {
+        cardDisc.textContent = `-${API.formatINR(Math.abs(disc))} (Shortage)`;
+        cardDisc.className = 'text-xl font-black text-rose-600 dark:text-rose-400 font-mono mt-1';
+      }
+    }
+
+    // 2. Cash Register Summary Details
+    const rOpen = document.getElementById('fin-reg-opening');
+    const rCashIn = document.getElementById('fin-reg-cash-in');
+    const rCashOut = document.getElementById('fin-reg-cash-out');
+    const rExpected = document.getElementById('fin-reg-expected');
+    const rActual = document.getElementById('fin-reg-actual');
+    const rStatus = document.getElementById('fin-reg-status');
+
+    if (rOpen) rOpen.textContent = API.formatINR(reg.opening_cash || 0);
+    if (rCashIn) rCashIn.textContent = `+${API.formatINR(reg.cash_sales_in || 0)}`;
+    if (rCashOut) rCashOut.textContent = `-${API.formatINR(reg.cash_expenses_out || 0)}`;
+    if (rExpected) rExpected.textContent = API.formatINR(reg.expected_cash || 0);
+    if (rActual) rActual.textContent = API.formatINR(reg.closing_cash || 0);
+    if (rStatus) {
+      const isClosed = reg.is_shift_closed;
+      rStatus.innerHTML = isClosed
+        ? `<span class="badge text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200">CLOSED</span>`
+        : `<span class="badge text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">OPEN / ACTIVE</span>`;
+    }
+
+    // 3. Sales Breakdown Details
+    const sCash = document.getElementById('fin-pay-cash');
+    const sUpi = document.getElementById('fin-pay-upi');
+    const sCard = document.getElementById('fin-pay-card');
+    const sTaxable = document.getElementById('fin-pay-taxable');
+    const sGst = document.getElementById('fin-pay-gst');
+    const sDiscount = document.getElementById('fin-pay-discount');
+
+    if (sCash) sCash.textContent = API.formatINR(sales.cash_sales || 0);
+    if (sUpi) sUpi.textContent = API.formatINR(sales.upi_sales || 0);
+    if (sCard) sCard.textContent = API.formatINR(sales.card_sales || 0);
+    if (sTaxable) sTaxable.textContent = API.formatINR(sales.taxable_revenue || 0);
+    if (sGst) sGst.textContent = API.formatINR(sales.gst_collected || 0);
+    if (sDiscount) sDiscount.textContent = API.formatINR(sales.discount_amount || 0);
+
+    // 4. Profitability Details
+    const pNetSales = document.getElementById('fin-prof-net-sales');
+    const pCogs = document.getElementById('fin-prof-cogs');
+    const pGross = document.getElementById('fin-prof-gross');
+    const pExpenses = document.getElementById('fin-prof-expenses');
+    const pNetProfit = document.getElementById('fin-prof-net-profit');
+
+    if (pNetSales) pNetSales.textContent = API.formatINR(pnl.net_sales_revenue || 0);
+    if (pCogs) pCogs.textContent = API.formatINR(pnl.cogs || 0);
+    if (pGross) pGross.textContent = API.formatINR(pnl.gross_profit || 0);
+    if (pExpenses) pExpenses.textContent = API.formatINR(pnl.operating_expenses || 0);
+    if (pNetProfit) {
+      pNetProfit.textContent = API.formatINR(pnl.net_operating_profit || 0);
+      pNetProfit.className = (pnl.net_operating_profit >= 0)
+        ? 'font-mono font-black text-base text-emerald-600 dark:text-emerald-400'
+        : 'font-mono font-black text-base text-rose-600 dark:text-rose-400';
+    }
+
+    // 5. Product-Wise Profit Analysis Table
+    const prodTbody = document.getElementById('fin-products-tbody');
+    const prodCountEl = document.getElementById('fin-products-count');
+    if (prodTbody) {
+      const items = d.product_profit_analysis || [];
+      if (prodCountEl) prodCountEl.textContent = `${items.length} Products Sold`;
+
+      if (items.length === 0) {
+        prodTbody.innerHTML = `<tr><td colspan="8" class="text-center py-6 text-slate-400">No items sold in this reporting period</td></tr>`;
+      } else {
+        prodTbody.innerHTML = items.map((p, idx) => {
+          const grossColor = p.gross_profit >= 0 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-rose-600 dark:text-rose-400 font-bold';
+          const marginBadge = p.margin_pct >= 25
+            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+            : (p.margin_pct >= 10 ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300');
+
+          return `
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors border-b border-slate-100 dark:border-slate-800 text-xs">
+              <td class="font-mono text-slate-400 py-2.5 px-3">${idx + 1}</td>
+              <td class="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-100">${p.product_name}</td>
+              <td class="font-mono text-slate-500 py-2.5 px-3">${p.barcode || '--'}</td>
+              <td class="font-mono font-semibold py-2.5 px-3 text-center">${p.quantity_sold}</td>
+              <td class="font-mono py-2.5 px-3">${API.formatINR(p.total_revenue)}</td>
+              <td class="font-mono py-2.5 px-3 text-slate-600 dark:text-slate-400">${API.formatINR(p.total_cost)}</td>
+              <td class="font-mono py-2.5 px-3 ${grossColor}">${API.formatINR(p.gross_profit)}</td>
+              <td class="py-2.5 px-3 text-right">
+                <span class="badge text-[11px] font-bold px-2 py-0.5 rounded-full ${marginBadge}">${p.margin_pct.toFixed(1)}%</span>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+  },
+
+  exportFinancialReportCSV() {
+    if (!this.currentFinancialData) {
+      POS.showToast('No financial report loaded to export', 'warning');
+      return;
+    }
+
+    const d = this.currentFinancialData;
+    const ov = d.overview || {};
+    const periodLabel = d.period_label || this.financialPeriod;
+
+    let csv = `ONAM Financial Report - ${periodLabel}\n`;
+    csv += `Generated At,${new Date().toISOString()}\n\n`;
+
+    csv += `OVERVIEW SUMMARY\n`;
+    csv += `Opening Cash Balance,${(ov.opening_cash || 0) / 100}\n`;
+    csv += `Closing Cash Balance,${(ov.closing_cash || 0) / 100}\n`;
+    csv += `Total Sales Revenue,${(ov.total_sales || 0) / 100}\n`;
+    csv += `Total Invoices,${ov.total_invoices || 0}\n`;
+    csv += `Gross Profit,${(ov.gross_profit || 0) / 100}\n`;
+    csv += `Gross Profit Margin %,${(ov.gross_profit_margin_pct || 0).toFixed(2)}\n`;
+    csv += `Approved Operating Expenses,${(ov.approved_operating_expenses || 0) / 100}\n`;
+    csv += `Net Operating Profit,${(ov.net_operating_profit || 0) / 100}\n`;
+    csv += `Net Register Discrepancy,${(ov.net_cash_discrepancy || 0) / 100}\n\n`;
+
+    csv += `PRODUCT-WISE PROFIT ANALYSIS\n`;
+    csv += `Product Name,Barcode / SKU,Units Sold,Total Revenue (INR),Total Cost (COGS INR),Gross Profit (INR),Margin %\n`;
+
+    (d.product_profit_analysis || []).forEach(p => {
+      const name = `"${(p.product_name || '').replace(/"/g, '""')}"`;
+      const sku = `"${(p.barcode || '').replace(/"/g, '""')}"`;
+      csv += `${name},${sku},${p.quantity_sold},${(p.total_revenue / 100).toFixed(2)},${(p.total_cost / 100).toFixed(2)},${(p.gross_profit / 100).toFixed(2)},${p.margin_pct.toFixed(2)}\n`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ONAM_Financial_Report_${periodLabel}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    POS.showToast('Financial report CSV downloaded successfully', 'success');
   }
 };
+

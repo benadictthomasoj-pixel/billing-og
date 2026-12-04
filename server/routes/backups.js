@@ -36,14 +36,34 @@ router.use(authenticateStaff, requireRole([ROLES.ADMIN]));
 router.get(['/list-full', '/list'], (req, res) => {
   try {
     const backups = backupRestoreEngine.listFullBackups();
+    const history = backupRestoreEngine.getBackupHistory ? backupRestoreEngine.getBackupHistory() : [];
     res.json({
       success: true,
       count: backups.length,
-      backups
+      backups,
+      history
     });
   } catch (err) {
     console.error('[Backups Route] List error:', err);
     res.status(500).json({ success: false, message: 'Failed to list backup archives.' });
+  }
+});
+
+/**
+ * GET /api/v1/backups/history
+ * Returns the operational history of created and restored backups.
+ */
+router.get('/history', (req, res) => {
+  try {
+    const history = backupRestoreEngine.getBackupHistory ? backupRestoreEngine.getBackupHistory() : [];
+    res.json({
+      success: true,
+      count: history.length,
+      history
+    });
+  } catch (err) {
+    console.error('[Backups Route] History error:', err);
+    res.status(500).json({ success: false, message: 'Failed to retrieve backup history.' });
   }
 });
 
@@ -140,7 +160,7 @@ router.post('/validate', (req, res) => {
  */
 router.post(['/restore-full', '/restore'], async (req, res) => {
   try {
-    const { filePath, filename, password } = req.body || {};
+    const { filePath, filename, password, confirmPhrase } = req.body || {};
 
     let targetPath = filePath;
     if (!targetPath && filename) {
@@ -156,6 +176,7 @@ router.post(['/restore-full', '/restore'], async (req, res) => {
 
     const result = await backupRestoreEngine.restoreFullBackup(targetPath, {
       password: password || null,
+      confirmPhrase: confirmPhrase || null,
       user: req.user
     });
 
@@ -166,6 +187,13 @@ router.post(['/restore-full', '/restore'], async (req, res) => {
     });
   } catch (err) {
     console.error('[Backups Route] Restoration failed:', err);
+    if (err.code === 'CONFIRMATION_REQUIRED') {
+      return res.status(400).json({
+        success: false,
+        code: 'CONFIRMATION_REQUIRED',
+        message: 'Explicit confirmation required. Please type RESTORE BACKUP to confirm.'
+      });
+    }
     if (err.code === 'PASSWORD_REQUIRED') {
       return res.status(400).json({
         success: false,
@@ -200,15 +228,27 @@ router.post('/upload', express.json({ limit: '100mb' }), (req, res) => {
     }
 
     const cleanFilename = path.basename(filename || `uploaded_backup_${Date.now()}.onambackup`);
-    if (!cleanFilename.endsWith('.onambackup')) {
-      return res.status(400).json({ success: false, message: 'File must have .onambackup extension.' });
+    if (!cleanFilename.toLowerCase().endsWith('.onambackup')) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_FILE_EXTENSION',
+        message: 'Invalid backup format. Only verified .onambackup archives created by ONAM are accepted. Arbitrary ZIP, SQL, or JSON files cannot be restored.'
+      });
+    }
+
+    const buffer = Buffer.from(fileBase64, 'base64');
+    if (buffer.length < 8 || buffer.subarray(0, 8).toString('ascii') !== backupRestoreEngine.MAGIC_HEADER) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_BACKUP_FORMAT',
+        message: 'Invalid backup format. File does not contain ONAMBKP1 magic header. Arbitrary ZIP, SQL, or JSON files are not permitted.'
+      });
     }
 
     const backupDir = dataPath.getBackupDir();
     if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
 
     const targetPath = path.join(backupDir, cleanFilename);
-    const buffer = Buffer.from(fileBase64, 'base64');
     fs.writeFileSync(targetPath, buffer);
 
     // Validate the uploaded file
@@ -220,8 +260,12 @@ router.post('/upload', express.json({ limit: '100mb' }), (req, res) => {
       filePath: targetPath,
       filename: cleanFilename,
       validation: {
+        filename: validation.filename,
+        size_bytes: validation.size_bytes,
+        size_formatted: validation.size_formatted,
         summary: validation.summary,
-        manifest: validation.manifest
+        manifest: validation.manifest,
+        verification: validation.verification
       }
     });
   } catch (err) {
@@ -235,6 +279,7 @@ router.post('/upload', express.json({ limit: '100mb' }), (req, res) => {
     }
     res.status(400).json({
       success: false,
+      code: err.code || 'VALIDATION_FAILED',
       message: `Failed to process uploaded backup: ${err.message}`
     });
   }

@@ -6,7 +6,6 @@
 const POS = {
   customer: null,
   cart: [], // Array of { product, quantity }
-  redeemWallet: false,
   extraDiscount: 0, // In Rupees
   customerSearchTimeout: null,
   customerActiveIndex: -1,
@@ -176,11 +175,10 @@ const POS = {
       });
     }
 
-    // 4. Redeem Wallet Checkbox
-    const walletCheck = document.getElementById('pos-redeem-wallet');
-    if (walletCheck) {
-      walletCheck.addEventListener('change', (e) => {
-        this.redeemWallet = e.target.checked;
+    // 4b. Place of Supply Selector
+    const supplyTypeEl = document.getElementById('pos-supply-type');
+    if (supplyTypeEl) {
+      supplyTypeEl.addEventListener('change', () => {
         this.updateTotals();
       });
     }
@@ -302,11 +300,6 @@ const POS = {
             </div>
           </div>
           <div class="text-right flex-shrink-0">
-            ${(window.FeatureFlags && FeatureFlags.isMlmEnabled()) ? `
-              <span class="badge-offline bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-mono text-[11px] font-bold">
-                Wallet: ₹${((c.wallet_balance || 0) / 100).toFixed(2)}
-              </span>
-            ` : ''}
             ${(window.FeatureFlags && FeatureFlags.isCustomerNetworkEnabled()) ? `
               <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Sponsor: ${c.sponsor_name || 'None'}</div>
             ` : ''}
@@ -430,56 +423,20 @@ const POS = {
     }
     this.customer = customer;
     const nameEl = document.getElementById('pos-customer-name');
-    const walletEl = document.getElementById('pos-customer-wallet');
-    const badgeEl = document.getElementById('pos-customer-badge');
+    const phoneEl = document.getElementById('pos-customer-phone');
 
     if (nameEl) nameEl.textContent = customer ? customer.name : 'Walk-in / None';
-    if (walletEl) walletEl.textContent = customer ? API.formatINR(customer.wallet_balance) : '₹0.00';
-    if (badgeEl) {
-      badgeEl.className = customer ? 'badge-offline text-emerald ml-1 py-0.5 px-2 text-xs' : 'badge-offline text-slate-600 dark:text-slate-400 ml-1 py-0.5 px-2 text-xs';
-      const masked = customer && customer.mobile && customer.mobile.length >= 4 
-        ? `+91 ******${customer.mobile.slice(-4)}` 
-        : (customer ? customer.mobile : '');
-      badgeEl.innerHTML = customer 
-        ? `<i class="fa-solid fa-user-check"></i> ${masked}`
-        : `<i class="fa-solid fa-user"></i> Unregistered`;
+    if (phoneEl) {
+      phoneEl.textContent = customer && customer.mobile ? customer.mobile : '--';
     }
 
     // Synchronize customer search input
     const searchInput = document.getElementById('pos-customer-search');
     if (searchInput) {
       if (customer) {
-        const masked = customer.mobile && customer.mobile.length >= 4 
-          ? `+91 ******${customer.mobile.slice(-4)}` 
-          : (customer.mobile || '');
-        searchInput.value = `${customer.name} (${masked})`;
+        searchInput.value = `${customer.name} (${customer.mobile || ''})`;
       } else {
         searchInput.value = '';
-      }
-    }
-
-    // Update wallet checkbox label & state
-    const walletCheck = document.getElementById('pos-redeem-wallet');
-    const walletLabel = document.getElementById('pos-wallet-label');
-    const walletContainer = document.getElementById('pos-wallet-redeem-container');
-
-    if (window.FeatureFlags && !FeatureFlags.isMlmEnabled()) {
-      if (walletCheck) {
-        walletCheck.disabled = true;
-        walletCheck.checked = false;
-      }
-      this.redeemWallet = false;
-      if (walletContainer) walletContainer.style.display = 'none';
-    } else if (walletCheck && walletLabel) {
-      if (customer && customer.wallet_balance > 0) {
-        walletCheck.disabled = false;
-        walletLabel.textContent = `Redeem Wallet Balance (${API.formatINR(customer.wallet_balance)})`;
-        if (walletContainer) walletContainer.style.display = 'block';
-      } else {
-        walletCheck.disabled = true;
-        walletCheck.checked = false;
-        this.redeemWallet = false;
-        walletLabel.textContent = `Redeem Wallet (₹0.00 Available)`;
       }
     }
 
@@ -588,11 +545,17 @@ const POS = {
 
       if (list.length > 0) {
         this.productActiveIndex = -1;
-        suggestionsEl.innerHTML = list.map((p, idx) => `
+        suggestionsEl.innerHTML = list.map((p, idx) => {
+          const packFormatted = parseFloat(Number(p.pack_size || 1).toFixed(4));
+          const unitStr = p.measurement_unit || 'PCS';
+          return `
           <div class="suggestion-item cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors p-2.5 border-b border-slate-100 dark:border-slate-800" data-index="${idx}" onclick="POS.selectSuggestedProduct(${p.id})">
             <div>
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <strong class="text-slate-800 dark:text-slate-100" style="font-size: 13px;">${p.name}</strong>
+                <span class="badge-offline bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 font-mono font-bold" style="font-size: 11px; padding: 2px 6px; border-radius: 4px;">
+                  ${packFormatted} ${unitStr}
+                </span>
                 <span class="badge-offline" style="background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3); font-family: monospace; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
                   HSN: ${p.hsn_code || 'N/A'}
                 </span>
@@ -600,16 +563,19 @@ const POS = {
               <div style="font-size: 11px; color: #94a3b8; margin-top: 3px;">
                 <span style="font-family: monospace; color: #94a3b8;"><i class="fa-solid fa-barcode mr-1"></i>${p.sku}</span>
                 <span style="margin: 0 6px; color: #475569;">•</span>
+                <span style="font-weight: 600; color: ${p.stock <= 5 ? '#f87171' : '#34d399'};">Stock: ${p.stock} packs</span>
+                <span style="margin: 0 6px; color: #475569;">•</span>
                 <span>GST: ${p.gst_rate}%</span>
                 ${p.company_name ? `<span style="margin: 0 6px; color: #475569;">•</span><span>${p.company_name}</span>` : ''}
               </div>
             </div>
             <div style="text-align: right;">
               <span style="color: #34d399; font-weight: 700; font-family: monospace; font-size: 14px;">${API.formatINR(p.selling_price)}</span>
-              <div style="font-size: 11px; color: ${p.stock > 0 ? '#60a5fa' : '#f87171'}; font-weight: 600;">Stock: ${p.stock}</div>
+              <div style="font-size: 11px; color: ${p.stock > 0 ? '#60a5fa' : '#f87171'}; font-weight: 600;">Stock: ${p.stock} packs</div>
             </div>
           </div>
-        `).join('');
+        `;
+        }).join('');
         suggestionsEl.classList.remove('hidden');
         suggestionsEl.style.display = 'block';
       } else {
@@ -688,7 +654,10 @@ const POS = {
     } else {
       this.cart.push({
         product,
-        quantity: 1
+        quantity: 1,
+        selling_price: product.selling_price,
+        is_overridden: false,
+        override_reason: ''
       });
     }
 
@@ -697,6 +666,43 @@ const POS = {
     if (shouldFocus) {
       this.focusCartQuantity(product.id);
     }
+  },
+
+  updateItemPrice(productId, newPrice) {
+    const pId = Number(productId);
+    const item = this.cart.find(i => Number(i.product.id) === pId);
+    if (!item) return;
+
+    const parsedPrice = parseFloat(newPrice);
+    if (isNaN(parsedPrice) || parsedPrice < 0) {
+      this.showToast('Please enter a valid selling price.', 'warning');
+      this.renderCart();
+      return;
+    }
+
+    const pricePaise = Math.round(parsedPrice * 100);
+    const purchasePaise = item.product.purchase_price || 0;
+
+    // Check if price is below purchase cost
+    const staff = (typeof API !== 'undefined' && API.getCurrentStaff) ? API.getCurrentStaff() : null;
+    const isAdmin = (staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER')) || 
+                    (window.WorkspaceSwitcher && WorkspaceSwitcher.getCurrentRole && WorkspaceSwitcher.getCurrentRole() === 'admin');
+
+    if (pricePaise < purchasePaise && !isAdmin) {
+      const confirmBelowCost = confirm(
+        `Warning: Price ₹${parsedPrice.toFixed(2)} is BELOW acquisition cost ₹${(purchasePaise / 100).toFixed(2)}.\n\nSelling below cost requires Admin authorization. Do you want to proceed and request Admin authorization?`
+      );
+      if (!confirmBelowCost) {
+        this.renderCart();
+        return;
+      }
+    }
+
+    item.selling_price = pricePaise;
+    item.is_overridden = pricePaise !== item.product.selling_price;
+    item.override_reason = item.is_overridden ? (isAdmin ? 'Admin price override' : 'Staff price override') : '';
+    this.invalidatePendingCheckoutTxnId();
+    this.renderCart();
   },
 
   updateQuantity(productId, delta) {
@@ -779,9 +785,24 @@ const POS = {
     if (emptyState) emptyState.style.display = 'none';
 
     tbody.innerHTML = this.cart.map((item, idx) => {
-      const subtotal = item.product.selling_price * item.quantity;
-      const gstAmount = Math.round((subtotal * item.product.gst_rate) / 100);
-      const total = subtotal + gstAmount;
+      const unitSelling = item.selling_price !== undefined ? item.selling_price : item.product.selling_price;
+      const gstRate = Number(item.product.gst_rate || 0);
+      const gstMode = (item.product.gst_mode || 'INCLUSIVE').toUpperCase();
+      const lineQty = item.quantity;
+
+      let lineTotalPaise = 0;
+      let lineTaxablePaise = 0;
+      let lineGstPaise = 0;
+
+      if (gstMode === 'INCLUSIVE') {
+        lineTotalPaise = unitSelling * lineQty;
+        lineTaxablePaise = gstRate > 0 ? Math.round(lineTotalPaise / (1 + (gstRate / 100))) : lineTotalPaise;
+        lineGstPaise = lineTotalPaise - lineTaxablePaise;
+      } else {
+        lineTaxablePaise = unitSelling * lineQty;
+        lineGstPaise = gstRate > 0 ? Math.round((lineTaxablePaise * gstRate) / 100) : 0;
+        lineTotalPaise = lineTaxablePaise + lineGstPaise;
+      }
 
       return `
         <tr>
@@ -789,16 +810,30 @@ const POS = {
           <td>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <div class="text-slate-800 dark:text-slate-100" style="font-weight: 700; font-size: 13px;">${item.product.name}</div>
+              <span class="badge-offline bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 font-mono font-bold" style="font-size: 10px; padding: 1px 6px; border-radius: 4px;">
+                ${parseFloat(Number(item.product.pack_size || 1).toFixed(4))} ${item.product.measurement_unit || 'PCS'}
+              </span>
               <span class="badge-offline" style="background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); font-family: monospace; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;">
                 HSN: ${item.product.hsn_code || 'N/A'}
               </span>
             </div>
             ${item.product.company_name ? `<div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">${item.product.company_name}</div>` : ''}
           </td>
-          <td class="mono">${API.formatINR(item.product.selling_price)}</td>
+          <td class="mono">
+            <div class="flex flex-col gap-0.5">
+              <input type="number" step="0.01" min="0" 
+                class="form-input mono pos-cart-price-input text-slate-800 dark:text-slate-100 font-bold" 
+                style="width: 85px; text-align: right; padding: 3px 6px; font-size: 12px;" 
+                value="${(unitSelling / 100).toFixed(2)}" 
+                title="Editable custom selling price for this bill"
+                onchange="POS.updateItemPrice(${item.product.id}, this.value)"
+                onkeydown="if(event.key==='Enter'){ event.preventDefault(); this.blur(); }">
+              ${item.is_overridden ? `<span class="text-[9px] text-amber-500 font-bold uppercase tracking-tight">Overridden</span>` : ''}
+            </div>
+          </td>
           <td>
             <span class="badge-offline" style="background: rgba(59, 130, 246, 0.1); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.2);">
-              ${item.product.gst_rate}% (${API.formatINR(gstAmount)})
+              ${gstRate}% (${API.formatINR(lineGstPaise)})
             </span>
           </td>
           <td>
@@ -815,7 +850,7 @@ const POS = {
               </button>
             </div>
           </td>
-          <td class="mono font-semibold" style="color: #34d399; font-weight: 700;">${API.formatINR(total)}</td>
+          <td class="mono font-semibold" style="color: #34d399; font-weight: 700;">${API.formatINR(lineTotalPaise)}</td>
           <td>
             <button class="btn btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="POS.removeFromCart(${item.product.id})" title="Remove">
               <i class="fa-solid fa-trash"></i>
@@ -833,42 +868,72 @@ const POS = {
   // =========================================================================
 
   updateTotals() {
-    let subtotal = 0;
-    let gstTotal = 0;
-    let totalGrossProfit = 0;
+    let subtotalPaise = 0; // Taxable value (revenue excluding GST)
+    let gstTotalPaise = 0;
+    let totalInclusivePayable = 0;
+    let totalCogsPaise = 0;
+
+    const supplyTypeEl = document.getElementById('pos-supply-type');
+    const isInterState = supplyTypeEl ? supplyTypeEl.value === 'INTER_STATE' : false;
 
     for (const item of this.cart) {
-      const itemSubtotal = item.product.selling_price * item.quantity;
-      const itemGst = Math.round((itemSubtotal * item.product.gst_rate) / 100);
-      const itemProfit = (item.product.selling_price - item.product.purchase_price) * item.quantity;
+      const unitSelling = item.selling_price !== undefined ? item.selling_price : item.product.selling_price;
+      const gstRate = Number(item.product.gst_rate || 0);
+      const gstMode = (item.product.gst_mode || 'INCLUSIVE').toUpperCase();
+      const lineQty = item.quantity;
 
-      subtotal += itemSubtotal;
-      gstTotal += itemGst;
-      totalGrossProfit += itemProfit;
+      let lineTotalPaise = 0;
+      let lineTaxablePaise = 0;
+      let lineGstPaise = 0;
+
+      if (gstMode === 'INCLUSIVE') {
+        lineTotalPaise = unitSelling * lineQty;
+        lineTaxablePaise = gstRate > 0 ? Math.round(lineTotalPaise / (1 + (gstRate / 100))) : lineTotalPaise;
+        lineGstPaise = lineTotalPaise - lineTaxablePaise;
+      } else {
+        lineTaxablePaise = unitSelling * lineQty;
+        lineGstPaise = gstRate > 0 ? Math.round((lineTaxablePaise * gstRate) / 100) : 0;
+        lineTotalPaise = lineTaxablePaise + lineGstPaise;
+      }
+
+      subtotalPaise += lineTaxablePaise;
+      gstTotalPaise += lineGstPaise;
+      totalInclusivePayable += lineTotalPaise;
+      totalCogsPaise += (item.product.purchase_price || 0) * lineQty;
     }
 
     const discountPaise = Math.max(0, Math.round(Number(this.extraDiscount || 0) * 100));
-    const grossAfterDiscount = Math.max(0, subtotal + gstTotal - discountPaise);
-
-    let walletDeducted = 0;
+    const grossAfterDiscount = Math.max(0, totalInclusivePayable - discountPaise);
+    const finalTotal = grossAfterDiscount;
     const mlmEnabled = Boolean(window.FeatureFlags && FeatureFlags.isMlmEnabled());
 
-    if (mlmEnabled && this.redeemWallet && this.customer && this.customer.wallet_balance > 0) {
-      walletDeducted = Math.min(this.customer.wallet_balance, grossAfterDiscount);
+    // Tax Split based on Place of Supply
+    let cgstPaise = 0;
+    let sgstPaise = 0;
+    let igstPaise = 0;
+
+    if (isInterState) {
+      igstPaise = gstTotalPaise;
+    } else {
+      cgstPaise = Math.floor(gstTotalPaise / 2);
+      sgstPaise = gstTotalPaise - cgstPaise;
     }
 
-    const finalTotal = Math.max(0, grossAfterDiscount - walletDeducted);
+    // Realized Gross Profit (Net revenue excluding GST - COGS - discounts)
+    // Collected GST is strictly excluded from gross profit!
+    const netRevenueExclGst = Math.max(0, subtotalPaise - discountPaise);
+    const realizedGrossProfitPaise = netRevenueExclGst - totalCogsPaise;
 
     // Standard Retail vs 5-Gen MLM Net Profit & Dividend calculation
-    const adjustedNetProfit = Math.max(0, totalGrossProfit - discountPaise);
-    const dividendPool = (mlmEnabled && adjustedNetProfit > 0) ? Math.floor(adjustedNetProfit * 0.35) : 0;
+    const dividendPool = (mlmEnabled && realizedGrossProfitPaise > 0) ? Math.floor(realizedGrossProfitPaise * 0.35) : 0;
     const customerCashback = mlmEnabled ? Math.floor(dividendPool * 0.30) : 0;
 
     // Update DOM Elements
     const subtotalEl = document.getElementById('pos-summary-subtotal');
     const gstEl = document.getElementById('pos-summary-gst');
-    const walletDedRow = document.getElementById('pos-wallet-deducted-row');
-    const walletDedEl = document.getElementById('pos-summary-wallet-deducted');
+    const taxSplitRow = document.getElementById('pos-tax-split-row');
+    const taxSplitLabel = document.getElementById('pos-tax-split-label');
+    const taxSplitVal = document.getElementById('pos-tax-split-val');
     const grandTotalEl = document.getElementById('pos-summary-grand-total');
     const poolEl = document.getElementById('pos-preview-pool');
     const cashbackEl = document.getElementById('pos-preview-cashback');
@@ -876,15 +941,16 @@ const POS = {
     const pendingAmountEl = document.getElementById('pos-pending-amount');
     const statusBadgeEl = document.getElementById('pos-payment-status-badge');
 
-    if (subtotalEl) subtotalEl.textContent = API.formatINR(subtotal);
-    if (gstEl) gstEl.textContent = API.formatINR(gstTotal);
-    
-    if (walletDedRow && walletDedEl) {
-      if (walletDeducted > 0) {
-        walletDedRow.style.display = 'flex';
-        walletDedEl.textContent = `-${API.formatINR(walletDeducted)}`;
+    if (subtotalEl) subtotalEl.textContent = API.formatINR(subtotalPaise);
+    if (gstEl) gstEl.textContent = API.formatINR(gstTotalPaise);
+
+    if (taxSplitVal) {
+      if (isInterState) {
+        if (taxSplitLabel) taxSplitLabel.textContent = 'Tax Split (IGST 100%):';
+        taxSplitVal.textContent = `IGST: ${API.formatINR(igstPaise)}`;
       } else {
-        walletDedRow.style.display = 'none';
+        if (taxSplitLabel) taxSplitLabel.textContent = 'Tax Split (CGST/SGST):';
+        taxSplitVal.textContent = `CGST: ${API.formatINR(cgstPaise)} | SGST: ${API.formatINR(sgstPaise)}`;
       }
     }
 
@@ -922,6 +988,22 @@ const POS = {
         }
       }
     }
+
+    // Admin Estimated Gross Profit Preview (Admin only - completely hidden for staff)
+    const adminProfitRow = document.getElementById('pos-admin-profit-row');
+    const adminProfitVal = document.getElementById('pos-admin-profit-val');
+    if (adminProfitRow && adminProfitVal) {
+      const staff = (typeof API !== 'undefined' && API.getCurrentStaff) ? API.getCurrentStaff() : null;
+      const isAdmin = (staff && (staff.role === 'ADMIN' || staff.role === 'STORE_MANAGER')) || 
+                      (window.WorkspaceSwitcher && WorkspaceSwitcher.getCurrentRole && WorkspaceSwitcher.getCurrentRole() === 'admin');
+      if (isAdmin && this.cart.length > 0) {
+        adminProfitRow.classList.remove('hidden');
+        const profitMargin = netRevenueExclGst > 0 ? ((realizedGrossProfitPaise / netRevenueExclGst) * 100).toFixed(1) : '0.0';
+        adminProfitVal.textContent = `${API.formatINR(realizedGrossProfitPaise)} (${profitMargin}% Margin)`;
+      } else {
+        adminProfitRow.classList.add('hidden');
+      }
+    }
   },
 
   async processCheckout(checkoutType = 'print') {
@@ -949,15 +1031,20 @@ const POS = {
     }
     const clientTxnId = this.pendingCheckoutTxnId;
 
+    const supplyTypeEl = document.getElementById('pos-supply-type');
+    const supplyType = supplyTypeEl ? supplyTypeEl.value : 'INTRA_STATE';
+
     const payload = {
       client_txn_id: clientTxnId,
       user_id: this.customer.id,
-      redeem_wallet: this.redeemWallet,
       discount_amount: this.extraDiscount,
       amount_paid: amountPaidRupees,
+      supply_type: supplyType,
+      place_of_supply: supplyType,
       items: this.cart.map(i => ({
         product_id: i.product.id,
-        quantity: i.quantity
+        quantity: i.quantity,
+        selling_price: i.selling_price !== undefined ? i.selling_price : i.product.selling_price
       }))
     };
 
@@ -1044,7 +1131,7 @@ const POS = {
           }
         });
 
-        // Update customer pending dues and wallet
+        // Update customer pending dues
         if (invoiceData.customer) {
           if (invoiceData.balance_due > 0) {
             invoiceData.customer.pending_balance = (invoiceData.customer.pending_balance || 0) + invoiceData.balance_due;

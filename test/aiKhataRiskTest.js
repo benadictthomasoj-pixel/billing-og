@@ -28,7 +28,6 @@ async function runAIRiskTests() {
       id: 101,
       name: 'Ramesh Kumar (Regular)',
       mobile: '9876543210',
-      wallet_balance: 50000, // ₹500
       account_age_days: 180, // 6 months active
       total_invoices: 25,
       lifetime_purchase_volume_paise: 5000000, // ₹50,000 lifetime spend
@@ -55,7 +54,6 @@ async function runAIRiskTests() {
       id: 102,
       name: 'Sunil Sharma',
       mobile: '9876543211',
-      wallet_balance: 10000, // ₹100
       account_age_days: 60, // 2 months
       total_invoices: 6,
       lifetime_purchase_volume_paise: 800000, // ₹8,000
@@ -82,7 +80,6 @@ async function runAIRiskTests() {
       id: 103,
       name: 'Vikas Dubey (Overdue)',
       mobile: '9876543212',
-      wallet_balance: 0,
       account_age_days: 45,
       total_invoices: 4,
       lifetime_purchase_volume_paise: 500000, // ₹5,000
@@ -109,7 +106,6 @@ async function runAIRiskTests() {
       id: 104,
       name: 'New Shopper',
       mobile: '9876543213',
-      wallet_balance: 0,
       account_age_days: 2,
       total_invoices: 1,
       lifetime_purchase_volume_paise: 50000,

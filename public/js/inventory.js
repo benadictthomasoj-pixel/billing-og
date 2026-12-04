@@ -44,11 +44,32 @@ const Inventory = {
       });
     }
 
+    // Admin Confirm Edit Modal listeners
+    const confirmModal = document.getElementById('admin-confirm-edit-modal');
+    if (confirmModal) {
+      confirmModal.addEventListener('click', (e) => {
+        if (e.target === confirmModal) {
+          this.closeAdminConfirmEditModal();
+        }
+      });
+    }
+
+    const confirmPass = document.getElementById('admin-confirm-edit-password');
+    if (confirmPass) {
+      confirmPass.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.submitConfirmedEdit();
+        }
+      });
+    }
+
     // Automated Real-Time Financial Calculation Listeners
     const mathInputs = [
       'prod-modal-purchase', // Rate
       'prod-modal-stock',    // Quantity
       'prod-modal-gst',      // GST Rate
+      'prod-modal-gst-mode', // GST Mode
       'prod-modal-selling',  // Selling Price
       'prod-modal-mrp'       // MRP
     ];
@@ -133,20 +154,27 @@ const Inventory = {
       return;
     }
 
+    const isStaffWorkspace = window.WorkspaceSwitcher && window.WorkspaceSwitcher.currentWorkspace === 'STAFF';
     const currentStaff = API.getCurrentStaff();
-    const isAdmin = currentStaff && (currentStaff.role === 'ADMIN' || currentStaff.role === 'STORE_MANAGER');
+    const isAdmin = !isStaffWorkspace && currentStaff && (currentStaff.role === 'ADMIN' || currentStaff.role === 'STORE_MANAGER');
 
     tbody.innerHTML = products.map((p, idx) => {
       const margin = p.selling_price - p.purchase_price;
       const marginPct = p.selling_price > 0 ? ((margin / p.selling_price) * 100).toFixed(1) : 0;
       const stockColor = p.stock <= 5 ? '#f87171' : (p.stock <= 15 ? '#fbbf24' : '#34d399');
-      const unitTag = p.measurement_unit ? ` ${p.measurement_unit}` : '';
+      const packSizeFormatted = parseFloat(Number(p.pack_size || 1).toFixed(4));
+      const unitStr = p.measurement_unit || 'PCS';
 
       return `
         <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
           <td class="text-slate-500 dark:text-slate-400 text-xs">${idx + 1}</td>
           <td>
-            <div class="font-semibold text-slate-800 dark:text-slate-100 text-sm">${p.name}</div>
+            <div class="font-semibold text-slate-800 dark:text-slate-100 text-sm flex items-center gap-2 flex-wrap">
+              <span>${p.name}</span>
+              <span class="badge-offline bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 text-[11px] font-mono font-bold">
+                ${packSizeFormatted} ${unitStr}
+              </span>
+            </div>
             <div class="text-[11px] text-slate-500 dark:text-slate-400 flex gap-2 flex-wrap mt-0.5">
               ${p.company_name ? `<span><i class="fa-solid fa-building text-[9px]"></i> ${p.company_name}</span>` : ''}
               ${p.hsn_code ? `<span class="font-mono">HSN: ${p.hsn_code}</span>` : ''}
@@ -159,7 +187,7 @@ const Inventory = {
           </td>
           <td>
             <div class="flex items-center gap-2">
-              <span class="mono font-bold text-base" style="color: ${stockColor};">${p.stock}${unitTag}</span>
+              <span class="mono font-bold text-base" style="color: ${stockColor};">${p.stock} <span class="text-xs font-normal text-slate-500">packs</span></span>
               <button class="btn btn-secondary py-0.5 px-1.5 text-[10px]" onclick="Inventory.openStockModal(${p.id}, '${(p.name || '').replace(/'/g, "\\'")}', ${p.stock})" title="Quick Stock Adjustment">
                 <i class="fa-solid fa-plus-minus"></i>
               </button>
@@ -181,13 +209,17 @@ const Inventory = {
                  <small class="text-[10px] text-slate-400">Restricted</small>`}
           </td>
           <td>
-            <div class="flex gap-1.5">
-              <button class="btn btn-secondary py-1 px-2.5 text-xs" onclick="Inventory.openProductModal(${p.id})" title="Edit Product">
-                <i class="fa-solid fa-pen-to-square"></i>
-              </button>
-              <button class="btn btn-danger py-1 px-2.5 text-xs" onclick="Inventory.deleteProduct(${p.id}, event)" title="Delete Product">
-                <i class="fa-solid fa-trash pointer-events-none"></i>
-              </button>
+            <div class="flex items-center gap-1.5">
+              ${isAdmin ? `
+                <button class="btn btn-secondary py-1 px-2.5 text-xs font-semibold flex items-center gap-1.5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950 border-blue-200 dark:border-blue-800" onclick="Inventory.openProductModal(${p.id})" title="Edit Product Details">
+                  <i class="fa-solid fa-pen-to-square"></i> Edit
+                </button>
+                <button class="btn btn-danger py-1 px-2 text-xs" onclick="Inventory.deleteProduct(${p.id}, event)" title="Delete Product">
+                  <i class="fa-solid fa-trash pointer-events-none"></i>
+                </button>
+              ` : `
+                <span class="text-xs text-slate-400 font-medium italic">Read-only</span>
+              `}
             </div>
           </td>
         </tr>
@@ -200,46 +232,81 @@ const Inventory = {
   // =========================================================================
 
   calculateLiveMath() {
-    const rateInclusive = parseFloat(document.getElementById('prod-modal-purchase').value) || 0;
-    const quantity = parseFloat(document.getElementById('prod-modal-stock').value) || 0;
-    const gstPct = parseFloat(document.getElementById('prod-modal-gst').value) || 0;
-    const sellingPrice = parseFloat(document.getElementById('prod-modal-selling').value) || 0;
+    const purchasePrice = parseFloat(document.getElementById('prod-modal-purchase')?.value) || 0;
+    const quantity = parseFloat(document.getElementById('prod-modal-stock')?.value) || 0;
+    const gstPct = parseFloat(document.getElementById('prod-modal-gst')?.value) || 0;
+    const gstModeEl = document.getElementById('prod-modal-gst-mode');
+    const gstMode = gstModeEl ? gstModeEl.value : 'INCLUSIVE';
+    const sellingPrice = parseFloat(document.getElementById('prod-modal-selling')?.value) || 0;
 
-    // 1. Total Amount With GST = Rate (Inclusive) * Quantity
-    const totalAmountWithGst = rateInclusive * quantity;
+    // 1. Taxable Selling Price calculation
+    let taxableSelling = sellingPrice;
+    let unitGst = 0;
 
-    // 2. Net Base Amount (No GST) = Total Amount With GST / (1 + (GST % / 100))
+    if (gstMode === 'INCLUSIVE') {
+      taxableSelling = gstPct > 0 ? (sellingPrice / (1 + (gstPct / 100))) : sellingPrice;
+      unitGst = sellingPrice - taxableSelling;
+    } else {
+      taxableSelling = sellingPrice;
+      unitGst = gstPct > 0 ? (sellingPrice * gstPct / 100) : 0;
+    }
+
+    // 2. Estimated Profit (excluding collected GST)
+    const estimatedProfit = taxableSelling - purchasePrice;
+    const profitMargin = taxableSelling > 0 ? (estimatedProfit / taxableSelling) * 100 : 0;
+
+    // 3. Legacy values for backward compatibility
+    const totalAmountWithGst = purchasePrice * quantity;
     const netBaseAmount = gstPct > 0 ? (totalAmountWithGst / (1 + (gstPct / 100))) : totalAmountWithGst;
-
-    // 3. Total GST Amount (Extracted backwards) = Total Amount With GST - Net Base Amount
     const totalGstAmount = totalAmountWithGst - netBaseAmount;
 
-    // 4. Unit Profit Calculation (Since Rate already includes GST, shop owner's unit cost is Rate_Inclusive)
-    const unitProfitCash = sellingPrice - rateInclusive;
-    const profitPct = rateInclusive > 0 ? (unitProfitCash / rateInclusive) * 100 : 0;
+    // 4. Update Preview Cards
+    const purchaseAmountEl = document.getElementById('prod-calc-purchase-amount');
+    const sellingAmountEl = document.getElementById('prod-calc-selling-amount');
+    const taxableSubEl = document.getElementById('prod-calc-taxable-sub');
+    const profitEl = document.getElementById('prod-calc-profit');
+    const marginEl = document.getElementById('prod-calc-margin');
 
-    // Update DOM Calculation Boxes
+    if (purchaseAmountEl) purchaseAmountEl.textContent = `₹${purchasePrice.toFixed(2)}`;
+    if (sellingAmountEl) sellingAmountEl.textContent = `₹${sellingPrice.toFixed(2)}`;
+    if (taxableSubEl) {
+      taxableSubEl.textContent = gstMode === 'INCLUSIVE'
+        ? `Taxable: ₹${taxableSelling.toFixed(2)} (Tax: ₹${unitGst.toFixed(2)})`
+        : `Taxable: ₹${taxableSelling.toFixed(2)} (+Tax: ₹${unitGst.toFixed(2)})`;
+    }
+
+    if (profitEl) {
+      profitEl.textContent = `₹${estimatedProfit.toFixed(2)}`;
+      if (estimatedProfit > 0) {
+        profitEl.className = 'text-base font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-1';
+      } else if (estimatedProfit < 0) {
+        profitEl.className = 'text-base font-bold text-rose-600 dark:text-rose-400 font-mono mt-1';
+      } else {
+        profitEl.className = 'text-base font-bold text-slate-400 font-mono mt-1';
+      }
+    }
+
+    if (marginEl) {
+      marginEl.textContent = `${profitMargin.toFixed(2)}%`;
+      if (profitMargin > 0) {
+        marginEl.className = 'text-base font-bold text-blue-600 dark:text-blue-400 font-mono mt-1';
+      } else if (profitMargin < 0) {
+        marginEl.className = 'text-base font-bold text-rose-600 dark:text-rose-400 font-mono mt-1';
+      } else {
+        marginEl.className = 'text-base font-bold text-slate-400 font-mono mt-1';
+      }
+    }
+
+    // Legacy selectors
     const totalEl = document.getElementById('prod-calc-total-amount');
     const gstEl = document.getElementById('prod-calc-gst-amount');
     const baseEl = document.getElementById('prod-calc-base-amount');
-    const profitEl = document.getElementById('prod-calc-profit');
     const landedEl = document.getElementById('prod-calc-landed-sub');
 
     if (totalEl) totalEl.textContent = `₹${totalAmountWithGst.toFixed(2)}`;
     if (gstEl) gstEl.textContent = `₹${totalGstAmount.toFixed(2)}`;
     if (baseEl) baseEl.textContent = `₹${netBaseAmount.toFixed(2)}`;
-    if (landedEl) landedEl.textContent = `Cost: ₹${rateInclusive.toFixed(2)} (Inc. GST)`;
-
-    if (profitEl) {
-      profitEl.textContent = `₹${unitProfitCash.toFixed(2)} (${profitPct.toFixed(2)}%)`;
-      if (unitProfitCash > 0) {
-        profitEl.className = 'text-base font-bold text-emerald-400 font-mono mt-1';
-      } else if (unitProfitCash < 0) {
-        profitEl.className = 'text-base font-bold text-rose-400 font-mono mt-1';
-      } else {
-        profitEl.className = 'text-base font-bold text-slate-400 font-mono mt-1';
-      }
-    }
+    if (landedEl) landedEl.textContent = `(Profit / Taxable) × 100`;
   },
 
   generateSku() {
@@ -250,57 +317,97 @@ const Inventory = {
     }
   },
 
+  handleUnitChange() {
+    const unitEl = document.getElementById('prod-modal-unit');
+    const customWrap = document.getElementById('prod-modal-custom-unit-wrap');
+    const customInput = document.getElementById('prod-modal-custom-unit');
+    if (!unitEl || !customWrap) return;
+    if (unitEl.value === 'OTHER') {
+      customWrap.classList.remove('hidden');
+      if (customInput) customInput.focus();
+    } else {
+      customWrap.classList.add('hidden');
+      if (customInput) customInput.value = '';
+    }
+  },
+
   openProductModal(productId = null) {
     this.selectedProductId = productId;
     this.editProductId = productId;
     const modal = document.getElementById('product-modal');
     const title = document.getElementById('product-modal-title');
-    const nameInput = document.getElementById('product_name') || document.getElementById('prod-modal-name');
-    const skuInput = document.getElementById('barcode') || document.getElementById('prod-modal-sku');
+    const nameInput = document.getElementById('prod-modal-name') || document.getElementById('product_name');
+    const skuInput = document.getElementById('prod-modal-sku') || document.getElementById('barcode');
     const genSkuBtn = document.getElementById('prod-gen-sku-btn') || document.querySelector('button[title="Generate Barcode"]');
+    const packInput = document.getElementById('prod-modal-pack-size');
+    const unitEl = document.getElementById('prod-modal-unit') || document.getElementById('measurement_unit');
+    const customWrap = document.getElementById('prod-modal-custom-unit-wrap');
+    const customInput = document.getElementById('prod-modal-custom-unit');
+
+    const standardUnits = ['KG', 'G', 'L', 'ML', 'PCS', 'BOX', 'PACK', 'BOTTLE', 'DOZEN', 'METER', 'CM'];
 
     if (productId) {
       const p = this.products.find(item => item.id === productId);
       if (!p) return;
       if (title) title.textContent = 'Edit Product';
 
-      // UI UX Polish: When edit modal is triggered, apply readonly attribute to product_name and barcode
+      // Admin Full Edit Mode: Enable editing product name (spelling), SKU/barcode, and all attributes
       if (nameInput) {
-        nameInput.readOnly = true;
-        nameInput.setAttribute('readonly', 'true');
-        nameInput.classList.add('bg-slate-800/80', 'cursor-not-allowed', 'opacity-70');
+        nameInput.readOnly = false;
+        nameInput.removeAttribute('readonly');
+        nameInput.classList.remove('bg-slate-800/80', 'cursor-not-allowed', 'opacity-70');
+        nameInput.value = p.name || '';
       }
       if (skuInput) {
-        skuInput.readOnly = true;
-        skuInput.setAttribute('readonly', 'true');
-        skuInput.classList.add('bg-slate-800/80', 'cursor-not-allowed', 'opacity-70');
+        skuInput.readOnly = false;
+        skuInput.removeAttribute('readonly');
+        skuInput.classList.remove('bg-slate-800/80', 'cursor-not-allowed', 'opacity-70');
+        skuInput.value = p.sku || '';
       }
-      if (genSkuBtn) genSkuBtn.style.display = 'none';
+      if (genSkuBtn) genSkuBtn.style.display = '';
 
-      if (nameInput) nameInput.value = p.name || '';
-      if (skuInput) skuInput.value = p.sku || '';
-      const compEl = document.getElementById('company_name') || document.getElementById('prod-modal-company');
-      if (compEl) compEl.value = p.company_name || '';
-      const chemEl = document.getElementById('chemical_name') || document.getElementById('prod-modal-chemical');
-      if (chemEl) chemEl.value = p.chemical_name || '';
-      const hsnEl = document.getElementById('hsn_code') || document.getElementById('prod-modal-hsn');
+      const compEl = document.getElementById('prod-modal-company') || document.getElementById('company_name');
+      if (compEl) compEl.value = p.company_name || p.category || '';
+      const chemEl = document.getElementById('prod-modal-chemical') || document.getElementById('chemical_name');
+      if (chemEl) chemEl.value = p.chemical_name || p.description || '';
+      const hsnEl = document.getElementById('prod-modal-hsn') || document.getElementById('hsn_code');
       if (hsnEl) hsnEl.value = p.hsn_code || '';
-      const mfgEl = document.getElementById('mfg_date') || document.getElementById('prod-modal-mfg');
+      const mfgEl = document.getElementById('prod-modal-mfg') || document.getElementById('mfg_date');
       if (mfgEl) mfgEl.value = p.mfg_date || '';
-      const expEl = document.getElementById('exp_date') || document.getElementById('prod-modal-exp');
+      const expEl = document.getElementById('prod-modal-exp') || document.getElementById('exp_date');
       if (expEl) expEl.value = p.exp_date || '';
-      const unitEl = document.getElementById('measurement_unit') || document.getElementById('prod-modal-unit');
-      if (unitEl) unitEl.value = p.measurement_unit || 'PCS';
-      const stockEl = document.getElementById('stock') || document.getElementById('prod-modal-stock');
+
+      // Pack Size
+      if (packInput) {
+        packInput.value = (p.pack_size !== undefined && p.pack_size !== null) ? parseFloat(Number(p.pack_size).toFixed(4)) : '1';
+      }
+
+      // Unit & Custom Unit
+      const rawUnit = (p.measurement_unit || 'PCS').trim().toUpperCase();
+      if (unitEl) {
+        if (standardUnits.includes(rawUnit)) {
+          unitEl.value = rawUnit;
+          if (customWrap) customWrap.classList.add('hidden');
+          if (customInput) customInput.value = '';
+        } else {
+          unitEl.value = 'OTHER';
+          if (customWrap) customWrap.classList.remove('hidden');
+          if (customInput) customInput.value = p.measurement_unit || '';
+        }
+      }
+
+      const stockEl = document.getElementById('prod-modal-stock') || document.getElementById('stock');
       if (stockEl) stockEl.value = p.stock !== undefined ? p.stock : '10';
-      const purEl = document.getElementById('cost_price') || document.getElementById('purchase_price') || document.getElementById('prod-modal-purchase');
+      const purEl = document.getElementById('prod-modal-purchase') || document.getElementById('cost_price') || document.getElementById('purchase_price');
       if (purEl) purEl.value = API.toRupees(p.purchase_price);
-      const mrpEl = document.getElementById('mrp') || document.getElementById('prod-modal-mrp');
+      const mrpEl = document.getElementById('prod-modal-mrp') || document.getElementById('mrp');
       if (mrpEl) mrpEl.value = API.toRupees(p.mrp);
-      const sellEl = document.getElementById('selling_price') || document.getElementById('prod-modal-selling');
+      const sellEl = document.getElementById('prod-modal-selling') || document.getElementById('selling_price');
       if (sellEl) sellEl.value = API.toRupees(p.selling_price);
-      const gstEl = document.getElementById('gst_rate') || document.getElementById('prod-modal-gst');
+      const gstEl = document.getElementById('prod-modal-gst') || document.getElementById('gst_rate');
       if (gstEl) gstEl.value = p.gst_rate !== undefined ? p.gst_rate : '5';
+      const gstModeEl = document.getElementById('prod-modal-gst-mode');
+      if (gstModeEl) gstModeEl.value = p.gst_mode || 'INCLUSIVE';
     } else {
       if (title) title.textContent = 'Add New Product';
 
@@ -319,30 +426,66 @@ const Inventory = {
       }
       if (genSkuBtn) genSkuBtn.style.display = '';
 
-      const compEl = document.getElementById('company_name') || document.getElementById('prod-modal-company');
+      const compEl = document.getElementById('prod-modal-company') || document.getElementById('company_name');
       if (compEl) compEl.value = '';
-      const chemEl = document.getElementById('chemical_name') || document.getElementById('prod-modal-chemical');
+      const chemEl = document.getElementById('prod-modal-chemical') || document.getElementById('chemical_name');
       if (chemEl) chemEl.value = '';
-      const hsnEl = document.getElementById('hsn_code') || document.getElementById('prod-modal-hsn');
+      const hsnEl = document.getElementById('prod-modal-hsn') || document.getElementById('hsn_code');
       if (hsnEl) hsnEl.value = '';
-      const mfgEl = document.getElementById('mfg_date') || document.getElementById('prod-modal-mfg');
+      const mfgEl = document.getElementById('prod-modal-mfg') || document.getElementById('mfg_date');
       if (mfgEl) mfgEl.value = '';
-      const expEl = document.getElementById('exp_date') || document.getElementById('prod-modal-exp');
+      const expEl = document.getElementById('prod-modal-exp') || document.getElementById('exp_date');
       if (expEl) expEl.value = '';
-      const unitEl = document.getElementById('measurement_unit') || document.getElementById('prod-modal-unit');
+
+      if (packInput) packInput.value = '1';
       if (unitEl) unitEl.value = 'PCS';
-      const stockEl = document.getElementById('stock') || document.getElementById('prod-modal-stock');
+      if (customWrap) customWrap.classList.add('hidden');
+      if (customInput) customInput.value = '';
+
+      const stockEl = document.getElementById('prod-modal-stock') || document.getElementById('stock');
       if (stockEl) stockEl.value = '10';
-      const purEl = document.getElementById('cost_price') || document.getElementById('purchase_price') || document.getElementById('prod-modal-purchase');
+      const purEl = document.getElementById('prod-modal-purchase') || document.getElementById('cost_price') || document.getElementById('purchase_price');
       if (purEl) purEl.value = '';
-      const mrpEl = document.getElementById('mrp') || document.getElementById('prod-modal-mrp');
+      const mrpEl = document.getElementById('prod-modal-mrp') || document.getElementById('mrp');
       if (mrpEl) mrpEl.value = '';
-      const sellEl = document.getElementById('selling_price') || document.getElementById('prod-modal-selling');
+      const sellEl = document.getElementById('prod-modal-selling') || document.getElementById('selling_price');
       if (sellEl) sellEl.value = '';
-      const gstEl = document.getElementById('gst_rate') || document.getElementById('prod-modal-gst');
+      const gstEl = document.getElementById('prod-modal-gst') || document.getElementById('gst_rate');
       if (gstEl) gstEl.value = '5';
+      const gstModeEl = document.getElementById('prod-modal-gst-mode');
+      if (gstModeEl) gstModeEl.value = 'INCLUSIVE';
 
       this.generateSku();
+    }
+
+    // Staff permission restriction on default selling price & purchase cost
+    const staff = (typeof API !== 'undefined' && API.getCurrentStaff) ? API.getCurrentStaff() : null;
+    const isStaffCashier = staff && staff.role === 'CASHIER';
+    const purInput = document.getElementById('cost_price') || document.getElementById('purchase_price') || document.getElementById('prod-modal-purchase');
+    const sellInput = document.getElementById('selling_price') || document.getElementById('prod-modal-selling');
+
+    if (productId && isStaffCashier) {
+      if (purInput) {
+        purInput.readOnly = true;
+        purInput.classList.add('bg-slate-100', 'dark:bg-slate-900', 'cursor-not-allowed');
+        purInput.title = 'Only Admin can modify default purchase cost';
+      }
+      if (sellInput) {
+        sellInput.readOnly = true;
+        sellInput.classList.add('bg-slate-100', 'dark:bg-slate-900', 'cursor-not-allowed');
+        sellInput.title = 'Only Admin can modify default selling price. Use bill price override in Billing.';
+      }
+    } else {
+      if (purInput) {
+        purInput.readOnly = false;
+        purInput.classList.remove('bg-slate-100', 'dark:bg-slate-900', 'cursor-not-allowed');
+        purInput.title = '';
+      }
+      if (sellInput) {
+        sellInput.readOnly = false;
+        sellInput.classList.remove('bg-slate-100', 'dark:bg-slate-900', 'cursor-not-allowed');
+        sellInput.title = '';
+      }
     }
 
     // Trigger instant math calculation
@@ -361,20 +504,23 @@ const Inventory = {
 
   async saveProduct() {
     // Strictly grab values from correct HTML input IDs
-    const nameEl = document.getElementById('product_name') || document.getElementById('prod-modal-name');
-    const skuEl = document.getElementById('barcode') || document.getElementById('prod-modal-sku');
-    const companyEl = document.getElementById('company_name') || document.getElementById('prod-modal-company');
-    const chemicalEl = document.getElementById('chemical_name') || document.getElementById('prod-modal-chemical');
-    const hsnEl = document.getElementById('hsn_code') || document.getElementById('prod-modal-hsn');
-    const mfgEl = document.getElementById('mfg_date') || document.getElementById('prod-modal-mfg');
-    const expEl = document.getElementById('exp_date') || document.getElementById('prod-modal-exp');
-    const unitEl = document.getElementById('measurement_unit') || document.getElementById('prod-modal-unit');
+    const nameEl = document.getElementById('prod-modal-name') || document.getElementById('product_name');
+    const skuEl = document.getElementById('prod-modal-sku') || document.getElementById('barcode');
+    const companyEl = document.getElementById('prod-modal-company') || document.getElementById('company_name');
+    const chemicalEl = document.getElementById('prod-modal-chemical') || document.getElementById('chemical_name');
+    const hsnEl = document.getElementById('prod-modal-hsn') || document.getElementById('hsn_code');
+    const mfgEl = document.getElementById('prod-modal-mfg') || document.getElementById('mfg_date');
+    const expEl = document.getElementById('prod-modal-exp') || document.getElementById('exp_date');
+    const packSizeEl = document.getElementById('prod-modal-pack-size');
+    const unitEl = document.getElementById('prod-modal-unit') || document.getElementById('measurement_unit');
+    const customInput = document.getElementById('prod-modal-custom-unit');
 
-    const stockEl = document.getElementById('stock') || document.getElementById('prod-modal-stock');
-    const purchaseEl = document.getElementById('cost_price') || document.getElementById('purchase_price') || document.getElementById('prod-modal-purchase');
-    const mrpEl = document.getElementById('mrp') || document.getElementById('prod-modal-mrp');
-    const sellingEl = document.getElementById('selling_price') || document.getElementById('prod-modal-selling');
-    const gstEl = document.getElementById('gst_rate') || document.getElementById('prod-modal-gst');
+    const stockEl = document.getElementById('prod-modal-stock') || document.getElementById('stock');
+    const purchaseEl = document.getElementById('prod-modal-purchase') || document.getElementById('cost_price') || document.getElementById('purchase_price');
+    const mrpEl = document.getElementById('prod-modal-mrp') || document.getElementById('mrp');
+    const sellingEl = document.getElementById('prod-modal-selling') || document.getElementById('selling_price');
+    const gstEl = document.getElementById('prod-modal-gst') || document.getElementById('gst_rate');
+    const gstModeEl = document.getElementById('prod-modal-gst-mode');
 
     const name = nameEl ? nameEl.value.trim() : '';
     const sku = skuEl ? skuEl.value.trim() : '';
@@ -383,13 +529,37 @@ const Inventory = {
     const hsn_code = hsnEl ? hsnEl.value.trim() : '';
     const mfg_date = mfgEl ? mfgEl.value.trim() : '';
     const exp_date = expEl ? expEl.value.trim() : '';
-    const measurement_unit = unitEl ? unitEl.value.trim() : 'PCS';
+
+    // Validate Pack Size: accept positive decimals & large quantities
+    const rawPack = packSizeEl ? parseFloat(packSizeEl.value) : 1.0;
+    if (isNaN(rawPack) || !isFinite(rawPack) || rawPack <= 0) {
+      POS.showToast('Please enter a valid positive Product Quantity / Pack Size (e.g. 1, 500, 1.5)', 'error');
+      if (packSizeEl) packSizeEl.focus();
+      return;
+    }
+
+    // Validate Measurement Unit: standard or custom
+    let finalUnit = 'PCS';
+    if (unitEl) {
+      if (unitEl.value === 'OTHER') {
+        const customVal = customInput ? customInput.value.trim().toUpperCase() : '';
+        if (!customVal) {
+          POS.showToast('Please enter the custom measurement unit name (e.g. CAN, ROLL)', 'error');
+          if (customInput) customInput.focus();
+          return;
+        }
+        finalUnit = customVal;
+      } else {
+        finalUnit = unitEl.value.trim().toUpperCase();
+      }
+    }
 
     const stock = stockEl ? (parseInt(stockEl.value, 10) || 0) : 0;
     const purchase = purchaseEl ? API.toPaise(purchaseEl.value) : 0;
     const mrp = mrpEl ? API.toPaise(mrpEl.value) : 0;
     const selling = sellingEl ? API.toPaise(sellingEl.value) : 0;
     const gst_rate = gstEl ? (parseInt(gstEl.value, 10) || 0) : 0;
+    const gst_mode = gstModeEl ? gstModeEl.value : 'INCLUSIVE';
 
     if (!name || !sku) {
       POS.showToast('Product Name and Barcode/SKU are required', 'error');
@@ -406,17 +576,29 @@ const Inventory = {
       sku,
       company_name,
       chemical_name,
+      category: company_name,
+      description: chemical_name,
       hsn_code,
       mfg_date,
       exp_date,
-      measurement_unit,
+      pack_size: rawPack,
+      measurement_unit: finalUnit,
       stock,
       purchase_price: purchase,
       cost_price: purchase,
       mrp: mrp || selling,
       selling_price: selling,
-      gst_rate
+      gst_rate,
+      gst_mode
     };
+
+    const editProductId = this.editProductId || this.selectedProductId;
+    if (editProductId) {
+      // Mandatory Password Confirmation: Open admin password dialog before saving
+      this.pendingProductPayload = payload;
+      this.openAdminConfirmEditModal();
+      return;
+    }
 
     const saveBtn = document.getElementById('product-modal-save');
     if (saveBtn) {
@@ -425,14 +607,8 @@ const Inventory = {
     }
 
     try {
-      const editProductId = this.editProductId || this.selectedProductId;
-      if (editProductId) {
-        await API.updateProduct(editProductId, payload);
-      } else {
-        await API.createProduct(payload);
-      }
-
-      POS.showToast(editProductId ? 'Product updated successfully!' : 'Product created successfully!', 'success');
+      await API.createProduct(payload);
+      POS.showToast('Product created successfully!', 'success');
       this.closeProductModal();
       this.loadProducts();
 
@@ -441,10 +617,10 @@ const Inventory = {
         window.App.refreshAllData();
       }
     } catch (err) {
-      console.error('Error saving product:', err);
-      let errMsg = err.message || 'Failed to save product';
+      console.error('Error creating product:', err);
+      let errMsg = err.message || 'Failed to create product';
       if (err.status === 403) {
-        errMsg = 'Access Denied: Product creation/editing requires Store Manager or Admin privileges.';
+        errMsg = 'Access Denied: Product creation requires Store Manager or Admin privileges.';
       } else if (err.status === 401) {
         errMsg = 'Authentication required. Please unlock the terminal as Manager or Admin.';
         if (window.StaffAuthModal) window.StaffAuthModal.open('Re-authentication required (Manager or Admin)');
@@ -454,6 +630,97 @@ const Inventory = {
       if (saveBtn) {
         saveBtn.disabled = false;
         saveBtn.innerHTML = '<i class="fa-solid fa-check mr-1.5"></i> Save Product';
+      }
+    }
+  },
+
+  openAdminConfirmEditModal() {
+    const modal = document.getElementById('admin-confirm-edit-modal');
+    const input = document.getElementById('admin-confirm-edit-password');
+    const errEl = document.getElementById('admin-confirm-edit-error');
+    if (errEl) errEl.classList.add('hidden');
+    if (input) {
+      input.value = '';
+      setTimeout(() => input.focus(), 150);
+    }
+    if (modal) modal.classList.remove('hidden');
+  },
+
+  closeAdminConfirmEditModal() {
+    const modal = document.getElementById('admin-confirm-edit-modal');
+    if (modal) modal.classList.add('hidden');
+    const input = document.getElementById('admin-confirm-edit-password');
+    if (input) input.value = '';
+    const errEl = document.getElementById('admin-confirm-edit-error');
+    if (errEl) errEl.classList.add('hidden');
+  },
+
+  async submitConfirmedEdit() {
+    const input = document.getElementById('admin-confirm-edit-password');
+    const password = (input?.value || '').trim();
+    const errEl = document.getElementById('admin-confirm-edit-error');
+    const errText = document.getElementById('admin-confirm-edit-error-text');
+    const submitBtn = document.getElementById('admin-confirm-edit-submit');
+
+    if (!password) {
+      if (errEl && errText) {
+        errText.textContent = 'Please enter Admin password to confirm changes.';
+        errEl.classList.remove('hidden');
+      }
+      if (input) input.focus();
+      return;
+    }
+
+    const editProductId = this.editProductId || this.selectedProductId;
+    if (!editProductId || !this.pendingProductPayload) {
+      this.closeAdminConfirmEditModal();
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Verifying...';
+    }
+
+    try {
+      const payloadWithAuth = {
+        ...this.pendingProductPayload,
+        admin_password: password
+      };
+
+      await API.updateProduct(editProductId, payloadWithAuth);
+
+      if (window.POS && typeof window.POS.showToast === 'function') {
+        POS.showToast('Product updated successfully!', 'success');
+      }
+
+      this.closeAdminConfirmEditModal();
+      this.closeProductModal();
+      this.pendingProductPayload = null;
+      this.editProductId = null;
+      this.loadProducts();
+
+      if (window.App && typeof window.App.refreshAllData === 'function') {
+        window.App.refreshAllData();
+      }
+    } catch (err) {
+      console.error('[Inventory] Error saving confirmed product edit:', err);
+      const msg = err.message || (err.data && err.data.message) || 'Incorrect Admin password. Changes rejected.';
+      if (errEl && errText) {
+        errText.textContent = msg;
+        errEl.classList.remove('hidden');
+      }
+      if (window.POS && typeof window.POS.showToast === 'function') {
+        POS.showToast(msg, 'error');
+      }
+      if (input) {
+        input.value = '';
+        input.focus();
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fa-solid fa-check mr-1.5"></i> Confirm & Save';
       }
     }
   },
@@ -506,48 +773,57 @@ const Inventory = {
     this.products = this.products.filter(p => Number(p.id) !== pId);
     this.renderTable(this.products);
 
-    // 2. Show Undo Toast Notification with 5-second countdown
-    POS.showUndoToast(`"${deletedProd.name}" deleted`, 5, () => this.undoDeleteProduct(pId));
-
-    // 3. Schedule permanent server-side deletion after 5 seconds
-    const timer = setTimeout(async () => {
-      delete this.pendingDeletions[pId];
-      try {
-        await API.deleteProduct(pId);
-        if (window.App && window.App.refreshAllData) {
-          window.App.refreshAllData();
-        }
-      } catch (err) {
-        console.error('Server deletion error:', err);
-        POS.showToast(err.message || 'Failed to delete product on server', 'error');
-        // Restore if server failed
-        this.undoDeleteProduct(pId);
+    // 2. Perform server-side soft-deletion immediately (preserves historical invoice items)
+    try {
+      await API.deleteProduct(pId);
+      if (window.App && typeof window.App.refreshAllData === 'function') {
+        window.App.refreshAllData();
       }
-    }, 5000);
+    } catch (err) {
+      console.error('Server deletion error:', err);
+      POS.showToast(err.message || 'Failed to delete product on server', 'error');
+      // Restore locally if server rejected
+      this.products.unshift(deletedProd);
+      this.renderTable(this.products);
+      return;
+    }
 
+    // 3. Register pending deletion and show Undo Toast Notification with 10-second countdown
     this.pendingDeletions[pId] = {
-      timer,
-      product: deletedProd
+      product: deletedProd,
+      deletedAt: Date.now()
     };
+
+    POS.showUndoToast(`"${deletedProd.name}" deleted`, 10, () => this.undoDeleteProduct(pId));
   },
 
-  undoDeleteProduct(productId) {
+  async undoDeleteProduct(productId) {
     const pId = Number(productId);
     const pending = this.pendingDeletions[pId];
     if (!pending) return;
 
-    // Cancel pending deletion timer
-    clearTimeout(pending.timer);
+    try {
+      // Call backend restore API
+      const res = await API.restoreProduct(pId, { undo: true, max_age_seconds: 60 });
+      const restored = res.product || pending.product;
 
-    // Restore product back into list
-    const exists = this.products.some(p => Number(p.id) === pId);
-    if (!exists) {
-      this.products.unshift(pending.product);
+      // Restore product back into list
+      const exists = this.products.some(p => Number(p.id) === pId);
+      if (!exists) {
+        this.products.unshift(restored);
+      }
+      delete this.pendingDeletions[pId];
+
+      // Re-render UI and refresh POS/Dashboard
+      this.renderTable(this.products);
+      POS.showToast(`"${restored.name}" restored successfully`, 'success');
+
+      if (window.App && typeof window.App.refreshAllData === 'function') {
+        window.App.refreshAllData();
+      }
+    } catch (err) {
+      console.error('Product restoration error:', err);
+      POS.showToast(err.message || 'Failed to restore product', 'error');
     }
-    delete this.pendingDeletions[pId];
-
-    // Re-render UI
-    this.renderTable(this.products);
-    POS.showToast(`"${pending.product.name}" restored successfully`, 'success');
   }
 };

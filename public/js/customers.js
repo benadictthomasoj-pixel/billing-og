@@ -267,11 +267,6 @@ const Customers = {
               </div>
             ` : `<span class="badge-offline bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700">Root / None</span>`}
           </td>
-          <td class="cust-td-wallet" style="${window.FeatureFlags && !FeatureFlags.isMlmEnabled() ? 'display:none;' : ''}">
-            <div class="mono font-bold text-emerald-600 dark:text-emerald-400 text-base">
-              ${API.formatINR(c.wallet_balance || 0)}
-            </div>
-          </td>
           <td>
             <div class="mono font-bold ${hasDues ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'} text-base">
               ${API.formatINR(pendingPaise)}
@@ -293,9 +288,11 @@ const Customers = {
                   <i class="fa-solid fa-sitemap text-blue-600 dark:text-blue-400"></i> Tree
                 </button>
               ` : ''}
-              <button class="btn btn-primary py-1 px-2.5 text-xs" onclick="Customers.selectForPOS(${typeof c.id === 'number' ? c.id : `'${c.id}'`})" title="Select for POS Billing">
-                <i class="fa-solid fa-check"></i> POS
-              </button>
+              ${(window.WorkspaceSwitcher && window.WorkspaceSwitcher.currentWorkspace === 'STAFF') ? `
+                <button class="btn btn-primary py-1 px-2.5 text-xs" onclick="Customers.selectForPOS(${typeof c.id === 'number' ? c.id : `'${c.id}'`})" title="Select for POS Billing">
+                  <i class="fa-solid fa-check"></i> POS
+                </button>
+              ` : ''}
             </div>
           </td>
         </tr>
@@ -374,7 +371,6 @@ const Customers = {
       name,
       mobile: cleanMobile,
       sponsor_mobile: effectiveSponsorMobile,
-      wallet_balance: 0,
       pending_balance: 0,
       is_offline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
       created_at: new Date().toISOString()
@@ -531,6 +527,12 @@ const Customers = {
   },
 
   selectForPOS(customerId) {
+    if (window.WorkspaceSwitcher && window.WorkspaceSwitcher.currentWorkspace === 'ADMIN') {
+      if (window.POS && typeof window.POS.showToast === 'function') {
+        window.POS.showToast('Billing (POS) is restricted to the Staff Portal.', 'warning');
+      }
+      return;
+    }
     const c = this.customers.find(item => item.id === customerId);
     if (c) {
       POS.setCustomer(c);
@@ -1363,7 +1365,7 @@ const Customers = {
                     </td>
                     <td class="p-2">
                       <span class="inline-flex items-center gap-1 font-semibold text-[11px] bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                        <i class="fa-solid fa-wallet text-slate-400 text-[10px]"></i> Cash / Khata Dues
+                        <i class="fa-solid fa-money-bill-wave text-slate-400 text-[10px]"></i> Cash / Khata Dues
                       </span>
                     </td>
                     <td class="p-2 text-slate-600 dark:text-slate-300">

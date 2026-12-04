@@ -9,7 +9,7 @@
 class AIKhataRiskEngine {
   /**
    * Random Forest Classification Trees for Khata Credit Default Prediction
-   * Evaluates feature vector: [debtRatio, defaultRate, avgDelayDays, accountAgeMonths, walletCushion, openUnpaidCount, requestedAmount]
+   * Evaluates feature vector: [debtRatio, defaultRate, avgDelayDays, accountAgeMonths, openUnpaidCount, requestedAmount]
    */
 
   // Tree 1: Leverage & Debt-to-Spend Decision Tree
@@ -18,7 +18,6 @@ class AIKhataRiskEngine {
       // Requested + Current debt exceeds 100% of lifetime spend
       return 0.98;
     } else if (f.debtToSpendRatio > 0.50) {
-      if (f.walletCushion < 0.20) return 0.85;
       return 0.65;
     } else if (f.debtToSpendRatio > 0.25) {
       if (f.openUnpaidCount >= 1) return 0.50;
@@ -73,17 +72,16 @@ class AIKhataRiskEngine {
     return f.debtToSpendRatio > 1.0 ? 0.60 : 0.05;
   }
 
-  // Tree 5: Wallet & Collateral Cushion Tree
-  static tree5_WalletCollateral(f) {
-    if (f.walletCushion >= 1.0) {
-      return 0.02; // Wallet covers 100% of requested credit
-    } else if (f.walletCushion >= 0.5) {
-      return 0.18;
-    } else if (f.walletCushion < 0.10) {
-      if (f.currentPendingPaise > 0 || f.debtToSpendRatio > 0.5) return 0.80;
-      return 0.40;
+  // Tree 5: Volume & Exposure Cushion Tree
+  static tree5_VolumeCollateral(f) {
+    if (f.debtToSpendRatio <= 0.20) {
+      return 0.05;
+    } else if (f.debtToSpendRatio <= 0.50) {
+      return 0.20;
+    } else if (f.debtToSpendRatio > 1.0) {
+      return 0.80;
     }
-    return 0.30;
+    return 0.35;
   }
 
   /**
@@ -98,7 +96,6 @@ class AIKhataRiskEngine {
     const openUnpaidCount = parseInt(customerData.open_unpaid_count || 0, 10);
     const lifetimeVolume = parseInt(customerData.lifetime_purchase_volume_paise || 0, 10);
     const currentPendingPaise = parseInt(customerData.current_pending_paise || 0, 10);
-    const walletBalancePaise = parseInt(customerData.wallet_balance || 0, 10);
     const avgDelayDays = parseFloat(customerData.avg_repayment_delay_days || 0);
     const accountAgeDays = parseFloat(customerData.account_age_days || 0);
     const accountAgeMonths = Math.max(0.05, accountAgeDays / 30.0);
@@ -111,21 +108,15 @@ class AIKhataRiskEngine {
       ? parseFloat((defaultedInvoices / totalCreditInvoices).toFixed(4))
       : 0.0;
 
-    const walletCushion = requestedCreditPaise > 0 
-      ? parseFloat((walletBalancePaise / requestedCreditPaise).toFixed(4))
-      : (currentPendingPaise > 0 ? parseFloat((walletBalancePaise / currentPendingPaise).toFixed(4)) : 1.0);
-
     return {
       debtToSpendRatio,
       historicalDefaultRate,
       avgDelayDays,
       accountAgeMonths,
-      walletCushion,
       openUnpaidCount,
       requestedCreditPaise,
       currentPendingPaise,
-      lifetimePurchaseVolumePaise: lifetimeVolume,
-      walletBalancePaise
+      lifetimePurchaseVolumePaise: lifetimeVolume
     };
   }
 
@@ -145,7 +136,7 @@ class AIKhataRiskEngine {
       this.tree2_DelayVelocity(features),
       this.tree3_NewAccountExposure(features),
       this.tree4_OpenInvoiceRecidivism(features),
-      this.tree5_WalletCollateral(features)
+      this.tree5_VolumeCollateral(features)
     ];
 
     // Compute ensemble weighted probability
@@ -214,7 +205,6 @@ class AIKhataRiskEngine {
         historical_default_rate: features.historicalDefaultRate,
         avg_delay_days: features.avgDelayDays,
         open_unpaid_invoices_count: features.openUnpaidCount,
-        wallet_cushion_ratio: features.walletCushion,
         current_pending_rupees: parseFloat((features.currentPendingPaise / 100).toFixed(2)),
         requested_credit_rupees: parseFloat((requestedCreditPaise / 100).toFixed(2)),
         lifetime_volume_rupees: parseFloat((features.lifetimePurchaseVolumePaise / 100).toFixed(2))
@@ -237,7 +227,6 @@ class AIKhataRiskEngine {
         u.id, 
         u.name, 
         u.mobile, 
-        u.wallet_balance, 
         u.created_at,
         ROUND((julianday('now') - julianday(COALESCE(u.created_at, 'now')))) as account_age_days
       FROM users u 
@@ -281,7 +270,6 @@ class AIKhataRiskEngine {
       id: user.id,
       name: user.name,
       mobile: user.mobile,
-      wallet_balance: user.wallet_balance || 0,
       account_age_days: user.account_age_days || 1,
       total_invoices: parseInt(invStats.total_invoices || 0, 10),
       lifetime_purchase_volume_paise: parseInt(invStats.lifetime_purchase_volume_paise || 0, 10),

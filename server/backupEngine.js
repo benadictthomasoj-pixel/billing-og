@@ -9,8 +9,12 @@ const { getBackupDir } = require('./dataPath');
 const BACKUP_DIR = getBackupDir();
 
 // Ensure backups directory exists
-if (!fs.existsSync(BACKUP_DIR)) {
-  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+try {
+  if (!fs.existsSync(BACKUP_DIR)) {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  }
+} catch (e) {
+  console.warn('Notice ensuring backups directory:', e.message);
 }
 
 // Convert integer paise to decimal rupees number
@@ -123,7 +127,6 @@ async function generateExcelReport() {
     { header: 'Mobile Number', key: 'customer_mobile', width: 16 },
     { header: 'Subtotal (₹)', key: 'subtotal', width: 16, style: { numFmt: currencyFormat } },
     { header: 'GST Total (₹)', key: 'gst_total', width: 16, style: { numFmt: currencyFormat } },
-    { header: 'Wallet Redeemed (₹)', key: 'wallet_deducted', width: 20, style: { numFmt: currencyFormat } },
     { header: 'Final Paid Total (₹)', key: 'final_total', width: 20, style: { numFmt: currencyFormat } },
     { header: 'Net Profit (₹)', key: 'net_profit', width: 16, style: { numFmt: currencyFormat } },
     { header: '35% Dividend Pool (₹)', key: 'dividend_pool', width: 22, style: { numFmt: currencyFormat } }
@@ -148,7 +151,6 @@ async function generateExcelReport() {
       customer_mobile: inv.customer_mobile,
       subtotal: paiseToRupeeNum(inv.subtotal),
       gst_total: paiseToRupeeNum(inv.gst_total),
-      wallet_deducted: paiseToRupeeNum(inv.wallet_deducted),
       final_total: paiseToRupeeNum(inv.final_total),
       net_profit: paiseToRupeeNum(inv.net_profit),
       dividend_pool: paiseToRupeeNum(inv.dividend_pool)
@@ -193,9 +195,9 @@ async function generateExcelReport() {
   });
 
   // -------------------------------------------------------------
-  // Sheet 3: Commission Payouts
+  // Sheet 3: Commission Distributions
   // -------------------------------------------------------------
-  const commissionSheet = workbook.addWorksheet('Commission Payouts', {
+  const commissionSheet = workbook.addWorksheet('Commission Distributions', {
     views: [{ showGridLines: true }]
   });
 
@@ -257,7 +259,6 @@ async function generateExcelReport() {
     { header: 'Mobile Number', key: 'mobile', width: 18 },
     { header: 'Sponsor Name', key: 'sponsor_name', width: 24 },
     { header: 'Sponsor Mobile', key: 'sponsor_mobile', width: 18 },
-    { header: 'Current Wallet Balance (₹)', key: 'wallet_balance', width: 24, style: { numFmt: currencyFormat } },
     { header: 'Registration Date', key: 'created_at', width: 22 }
   ];
 
@@ -279,7 +280,6 @@ async function generateExcelReport() {
       mobile: cust.mobile,
       sponsor_name: cust.sponsor_name || 'Root / None',
       sponsor_mobile: cust.sponsor_mobile || '-',
-      wallet_balance: paiseToRupeeNum(cust.wallet_balance),
       created_at: cust.created_at
     });
   });

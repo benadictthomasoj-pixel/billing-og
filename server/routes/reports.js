@@ -21,7 +21,7 @@ const db = require('../db');
 const { authenticateStaff, requireRole, ROLES, normalizeRole } = require('../middleware/auth');
 const { isMlmEnabled } = require('../featureFlags');
 const expenseService = require('../services/expenseService');
-const { calculateProfitAndLoss } = require('../services/profitCalculationService');
+const { calculateProfitAndLoss, getComprehensiveFinancialReport } = require('../services/profitCalculationService');
 
 // All reports routes require valid staff authentication
 router.use(authenticateStaff);
@@ -161,11 +161,81 @@ router.get(['/staff-dashboard', '/staff/daily-sales'], async (req, res) => {
       }));
     } catch (_) {}
 
+    // 6. Active Customers count
+    let activeCustomersCount = 0;
+    try {
+      const custRes = await db.query("SELECT COUNT(*)::int AS total FROM users");
+      if (custRes && custRes.rows[0]) {
+        activeCustomersCount = custRes.rows[0].total;
+      }
+    } catch (_) {}
+
+    // 7. Available Inventory & Low Stock items (Financial privacy: zero purchase prices or margins!)
+    let availableInventory = { total_products: 0, total_stock_units: 0, low_stock_count: 0 };
+    let lowStockItems = [];
+    try {
+      const invQuery = await db.query(`
+        SELECT id, name, sku, stock, selling_price
+        FROM products
+        ORDER BY stock ASC
+      `);
+      const allProds = invQuery.rows || [];
+      let totalStockUnits = 0;
+      for (const p of allProds) {
+        const st = Number(p.stock || 0);
+        totalStockUnits += st;
+        if (st < 10) {
+          lowStockItems.push({
+            id: p.id,
+            name: p.name,
+            sku: p.sku,
+            stock: st,
+            selling_price: parseInt(p.selling_price || 0, 10)
+          });
+        }
+      }
+      availableInventory = {
+        total_products: allProds.length,
+        total_stock_units: totalStockUnits,
+        low_stock_count: lowStockItems.length
+      };
+    } catch (_) {}
+
+    // 8. Current Shift Status
+    let currentShift = { status: 'NOT_STARTED', shift: null };
+    try {
+      const cashClosingService = require('../services/cashClosingService');
+      currentShift = await cashClosingService.getShiftStatus(db, targetDate, req.user);
+    } catch (_) {}
+
+    // 9. Operational Activity
+    let staffActivity = [];
+    try {
+      const actRes = await db.query(`
+        SELECT 
+          i.id, i.invoice_no, i.final_total, i.created_at,
+          u.name AS customer_name
+        FROM invoices i
+        JOIN users u ON i.user_id = u.id
+        WHERE DATE(i.created_at) = $1
+        ORDER BY i.id DESC
+        LIMIT 10
+      `, [targetDate]);
+      staffActivity = (actRes.rows || []).map(r => ({
+        type: 'INVOICE',
+        title: `Bill ${r.invoice_no}`,
+        description: `Billed to ${r.customer_name}`,
+        amount_paise: parseInt(r.final_total || 0, 10),
+        timestamp: r.created_at
+      }));
+    } catch (_) {}
+
     res.json({
       success: true,
       date: targetDate,
       metrics: {
         today_sales_paise: todaySalesPaise,
+        total_sales_paise: todaySalesPaise,
         today_sales_rupees: todaySalesPaise / 100,
         total_orders: totalOrders,
         total_products_sold: productsSoldMap.size,
@@ -179,14 +249,181 @@ router.get(['/staff-dashboard', '/staff/daily-sales'], async (req, res) => {
         payments_received_paise: paymentsReceivedPaise,
         payments_received_rupees: paymentsReceivedPaise / 100,
         outstanding_khata_paise: outstandingKhataPaise,
-        outstanding_khata_rupees: outstandingKhataPaise / 100
+        outstanding_khata_rupees: outstandingKhataPaise / 100,
+        active_customers_count: activeCustomersCount,
+        available_inventory: availableInventory
       },
       products_sold: productsSoldList,
-      recent_invoices: recentInvoices
+      recent_invoices: recentInvoices,
+      low_stock_items: lowStockItems,
+      current_shift: currentShift,
+      staff_activity: staffActivity
     });
   } catch (err) {
     console.error('Staff Dashboard Error:', err.message);
     res.status(500).json({ success: false, message: 'Failed to generate staff dashboard.' });
+  }
+});
+
+// GET /api/reports/sales-history - Operational sales history with search and date filters
+// STRICT FINANCIAL PRIVACY: Stripped of net_profit, margin, and cost data
+router.get(['/sales-history', '/staff/sales-history'], async (req, res) => {
+  try {
+    const { from, to, search, q } = req.query;
+    const searchTerm = (search || q || '').trim();
+
+    let query = `
+      SELECT 
+        i.id, i.invoice_no, i.subtotal, i.gst_total, i.discount_amount,
+        i.final_total, i.amount_paid, i.balance_due, i.payment_status,
+        i.created_at,
+        u.id AS customer_id, u.name AS customer_name, u.mobile AS customer_mobile
+      FROM invoices i
+      JOIN users u ON i.user_id = u.id
+    `;
+    const params = [];
+    const conditions = [];
+
+    if (from && to) {
+      conditions.push(`DATE(i.created_at) BETWEEN $${params.length + 1}::date AND $${params.length + 2}::date`);
+      params.push(from, to);
+    } else if (from) {
+      conditions.push(`DATE(i.created_at) >= $${params.length + 1}::date`);
+      params.push(from);
+    } else if (to) {
+      conditions.push(`DATE(i.created_at) <= $${params.length + 1}::date`);
+      params.push(to);
+    }
+
+    if (searchTerm) {
+      conditions.push(`(i.invoice_no ILIKE $${params.length + 1} OR u.name ILIKE $${params.length + 1} OR u.mobile ILIKE $${params.length + 1})`);
+      params.push(`%${searchTerm}%`);
+    }
+
+    if (conditions.length > 0) {
+      query += ` WHERE ` + conditions.join(' AND ');
+    }
+
+    query += ` ORDER BY i.id DESC LIMIT 100`;
+
+    const result = await db.query(query, params);
+    const sanitized = (result.rows || []).map(inv => ({
+      id: inv.id,
+      invoice_no: inv.invoice_no,
+      customer_id: inv.customer_id,
+      customer_name: inv.customer_name,
+      customer_mobile: inv.customer_mobile,
+      subtotal: parseInt(inv.subtotal || 0, 10),
+      gst_total: parseInt(inv.gst_total || 0, 10),
+      discount_amount: parseInt(inv.discount_amount || 0, 10),
+      final_total: parseInt(inv.final_total || 0, 10),
+      amount_paid: parseInt(inv.amount_paid || 0, 10),
+      balance_due: parseInt(inv.balance_due || 0, 10),
+      payment_status: inv.payment_status || 'PAID',
+      created_at: inv.created_at
+    }));
+
+    res.json({
+      success: true,
+      count: sanitized.length,
+      data: sanitized,
+      invoices: sanitized
+    });
+  } catch (err) {
+    console.error('Sales History Error:', err.message);
+    res.status(500).json({ success: false, message: 'Failed to retrieve sales history.' });
+  }
+});
+
+// GET /api/reports/sales-summary - Operational sales summary & GST report (No profit disclosure)
+router.get(['/sales-summary', '/staff/sales-summary'], async (req, res) => {
+  try {
+    const { from, to } = req.query;
+    const targetFrom = from || new Date().toISOString().slice(0, 10);
+    const targetTo = to || targetFrom;
+
+    const invoicesRes = await db.query(`
+      SELECT id, final_total, amount_paid, balance_due, gst_total
+      FROM invoices
+      WHERE DATE(created_at) BETWEEN $1::date AND $2::date
+    `, [targetFrom, targetTo]);
+    const invoices = invoicesRes.rows || [];
+
+    let totalSalesPaise = 0;
+    let totalPaidPaise = 0;
+    let totalDuesPaise = 0;
+    let totalGstPaise = 0;
+
+    for (const inv of invoices) {
+      totalSalesPaise += parseInt(inv.final_total || 0, 10);
+      totalPaidPaise += parseInt(inv.amount_paid || 0, 10);
+      totalDuesPaise += parseInt(inv.balance_due || 0, 10);
+      totalGstPaise += parseInt(inv.gst_total || 0, 10);
+    }
+
+    res.json({
+      success: true,
+      period: { from: targetFrom, to: targetTo },
+      summary: {
+        total_sales_paise: totalSalesPaise,
+        total_sales_rupees: totalSalesPaise / 100,
+        total_orders: invoices.length,
+        total_paid_paise: totalPaidPaise,
+        total_paid_rupees: totalPaidPaise / 100,
+        total_dues_paise: totalDuesPaise,
+        total_dues_rupees: totalDuesPaise / 100,
+        total_gst_paise: totalGstPaise,
+        total_gst_rupees: totalGstPaise / 100
+      }
+    });
+  } catch (err) {
+    console.error('Sales Summary Error:', err.message);
+    res.status(500).json({ success: false, message: 'Failed to generate sales summary.' });
+  }
+});
+
+// GET /api/reports/my-activity - Active staff member's operational activity
+router.get(['/my-activity', '/staff/my-activity'], async (req, res) => {
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const staffId = req.user?.userId || req.user?.id || 1;
+    const staffName = req.user?.name || req.user?.username || 'Staff';
+
+    // Get today's bills
+    const billsRes = await db.query(`
+      SELECT 
+        i.id, i.invoice_no, i.final_total, i.amount_paid, i.balance_due, i.created_at,
+        u.name AS customer_name
+      FROM invoices i
+      JOIN users u ON i.user_id = u.id
+      WHERE DATE(i.created_at) = $1
+      ORDER BY i.id DESC
+      LIMIT 20
+    `, [today]);
+
+    // Get today's expenses submitted
+    const expenseService = require('../services/expenseService');
+    const todayExpenses = await expenseService.listExpenses({ date: today });
+    const myExpenses = (todayExpenses || []).filter(e => e.created_by == staffId || !e.created_by);
+
+    // Get current shift status
+    const cashClosingService = require('../services/cashClosingService');
+    const shiftData = await cashClosingService.getShiftStatus(db, today, req.user);
+
+    res.json({
+      success: true,
+      staff: { id: staffId, name: staffName, role: req.user?.role || 'STAFF' },
+      shift: shiftData,
+      today_bills: billsRes.rows || [],
+      today_expenses: myExpenses,
+      summary: {
+        bills_count: (billsRes.rows || []).length,
+        expenses_count: myExpenses.length
+      }
+    });
+  } catch (err) {
+    console.error('My Activity Error:', err.message);
+    res.status(500).json({ success: false, message: 'Failed to retrieve staff activity.' });
   }
 });
 
@@ -267,6 +504,27 @@ router.get('/profit-loss', requireRole([ROLES.ADMIN]), async (req, res) => {
   }
 });
 
+// GET /api/reports/financial-report - Comprehensive Admin Daily & Periodic Financial Report
+router.get(['/financial-report', '/financial-overview'], requireRole([ROLES.ADMIN]), async (req, res) => {
+  try {
+    const { period, startDate, endDate, from, to } = req.query;
+    const report = await getComprehensiveFinancialReport(db, {
+      period: period || 'today',
+      startDate: startDate || from,
+      endDate: endDate || to
+    });
+
+    res.json({
+      success: true,
+      report,
+      data: report
+    });
+  } catch (err) {
+    console.error('Financial Report Error:', err.message);
+    res.status(500).json({ success: false, message: 'Failed to generate financial report.' });
+  }
+});
+
 // GET /api/reports/dashboard or /api/v1/reports - Admin financial KPI overview
 router.get(['/dashboard', '/'], requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]), async (req, res) => {
   try {
@@ -279,8 +537,7 @@ router.get(['/dashboard', '/'], requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]),
         COALESCE(SUM(net_profit), 0)::bigint AS today_profit,
         COALESCE(SUM(net_profit), 0)::bigint AS total_profit,
         COALESCE(SUM(dividend_pool), 0)::bigint AS today_dividend_pool,
-        COALESCE(SUM(dividend_pool), 0)::bigint AS mlm_pool_35,
-        COALESCE(SUM(wallet_deducted), 0)::bigint AS today_wallet_deducted
+        COALESCE(SUM(dividend_pool), 0)::bigint AS mlm_pool_35
       FROM invoices 
       WHERE DATE(created_at) = CURRENT_DATE
     `);
@@ -291,8 +548,7 @@ router.get(['/dashboard', '/'], requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]),
       today_profit: 0,
       total_profit: 0,
       today_dividend_pool: 0,
-      mlm_pool_35: 0,
-      today_wallet_deducted: 0
+      mlm_pool_35: 0
     };
 
     // Calculate today's approved operating expenses
@@ -320,20 +576,17 @@ router.get(['/dashboard', '/'], requireRole([ROLES.STORE_MANAGER, ROLES.ADMIN]),
     if (!isMlmEnabled()) {
       todayStats.today_dividend_pool = 0;
       todayStats.mlm_pool_35 = 0;
-      todayStats.today_wallet_deducted = 0;
       totalStats.total_dividend_distributed = 0;
     }
 
-    // Total active customers and aggregate wallet balance
+    // Total active customers
     const userStatsRes = await db.query(`
       SELECT 
-        COUNT(*)::int AS customer_count,
-        COALESCE(SUM(wallet_balance), 0)::bigint AS total_wallet_liability
+        COUNT(*)::int AS customer_count
       FROM users
     `);
     const userStats = userStatsRes.rows[0] || {
-      customer_count: 0,
-      total_wallet_liability: 0
+      customer_count: 0
     };
 
     // Low stock products (< 10)

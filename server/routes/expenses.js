@@ -118,4 +118,20 @@ router.post('/:id/reject', requireRole([ROLES.ADMIN]), async (req, res) => {
   }
 });
 
+// DELETE /api/v1/expenses/:id - Delete an expense
+router.delete('/:id', async (req, res) => {
+  try {
+    const deleted = await expenseService.deleteExpense(req.params.id);
+    res.json({
+      success: true,
+      message: 'Expense deleted successfully.',
+      expense: deleted,
+      data: deleted
+    });
+  } catch (err) {
+    console.error('Delete Expense Error:', err.message);
+    res.status(err.status || 400).json({ success: false, message: err.message });
+  }
+});
+
 module.exports = router;

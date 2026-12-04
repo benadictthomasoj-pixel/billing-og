@@ -15,8 +15,7 @@ function formatCustomerForClient(r) {
     sponsor_id: netEnabled ? r.sponsor_id : null,
     sponsor_name: netEnabled ? r.sponsor_name : null,
     sponsor_mobile: netEnabled ? r.sponsor_mobile : null,
-    pending_balance: parseInt(r.pending_balance || 0, 10),
-    wallet_balance: parseInt(r.wallet_balance || 0, 10)
+    pending_balance: parseInt(r.pending_balance || 0, 10)
   };
 }
 
@@ -56,7 +55,6 @@ router.get('/search', async (req, res) => {
         u.sponsor_id, 
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
-        u.wallet_balance, 
         u.created_at,
         (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
       FROM users u
@@ -94,7 +92,6 @@ router.get('/', async (req, res) => {
         u.sponsor_id, 
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
-        u.wallet_balance, 
         u.created_at,
         (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
       FROM users u
@@ -122,6 +119,68 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/customers/khata-list or /api/v1/customers/khata-list - List customers with outstanding Khata balances
+router.get('/khata-list', async (req, res) => {
+  try {
+    const { q, search } = req.query;
+    const term = (q || search || '').trim();
+
+    let query = `
+      SELECT 
+        u.id, 
+        u.name, 
+        u.mobile, 
+        COALESCE(SUM(i.balance_due), 0)::bigint AS pending_dues,
+        COUNT(i.id)::int AS unpaid_invoices_count,
+        MAX(i.created_at) AS last_invoice_date
+      FROM users u
+      JOIN invoices i ON i.user_id = u.id AND i.balance_due > 0
+    `;
+    let params = [];
+
+    if (term) {
+      const cleanDigits = term.replace(/\D/g, '').replace(/^0+/, '');
+      const pattern = `%${term}%`;
+      const digitPattern = cleanDigits ? `%${cleanDigits}%` : pattern;
+      query += ` WHERE (u.name ILIKE $1 OR u.mobile ILIKE $1 OR u.mobile ILIKE $2) `;
+      params = [pattern, digitPattern];
+    }
+
+    query += `
+      GROUP BY u.id, u.name, u.mobile
+      HAVING COALESCE(SUM(i.balance_due), 0) > 0
+      ORDER BY pending_dues DESC
+    `;
+
+    const result = await db.query(query, params);
+    const customers = (result.rows || []).map(r => ({
+      id: r.id,
+      name: r.name,
+      mobile: r.mobile,
+      pending_dues: parseInt(r.pending_dues || 0, 10),
+      unpaid_invoices_count: parseInt(r.unpaid_invoices_count || 0, 10),
+      last_invoice_date: r.last_invoice_date
+    }));
+
+    let totalOutstanding = 0;
+    for (const c of customers) {
+      totalOutstanding += c.pending_dues;
+    }
+
+    res.json({
+      success: true,
+      count: customers.length,
+      total_outstanding_paise: totalOutstanding,
+      total_outstanding_rupees: totalOutstanding / 100,
+      customers: customers,
+      data: customers
+    });
+  } catch (err) {
+    console.error("Khata List Route Error:", err);
+    res.status(500).json({ success: false, error: err.message, code: err.code || 'INTERNAL_ERROR', message: err.message });
+  }
+});
+
 // GET /api/customers/mobile/:mobile - quick search by mobile
 router.get('/mobile/:mobile', async (req, res) => {
   try {
@@ -134,7 +193,6 @@ router.get('/mobile/:mobile', async (req, res) => {
         u.sponsor_id, 
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
-        u.wallet_balance, 
         u.created_at,
         (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
       FROM users u
@@ -173,7 +231,6 @@ router.get('/:id', async (req, res) => {
         u.sponsor_id, 
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
-        u.wallet_balance, 
         u.created_at,
         (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
       FROM users u
@@ -203,7 +260,7 @@ router.get('/:id/history/summary', async (req, res) => {
     }
 
     const customerRes = await db.query(
-      'SELECT id, name, mobile, created_at, wallet_balance FROM users WHERE id = $1',
+      'SELECT id, name, mobile, created_at FROM users WHERE id = $1',
       [customerId]
     );
 
@@ -239,8 +296,7 @@ router.get('/:id/history/summary', async (req, res) => {
         id: customer.id,
         name: customer.name,
         mobile: customer.mobile,
-        created_at: customer.created_at,
-        wallet_balance: parseInt(customer.wallet_balance || 0, 10)
+        created_at: customer.created_at
       },
       summary: {
         total_bills: totalBills,
@@ -375,7 +431,7 @@ router.get('/:id/history', async (req, res) => {
     }
 
     const customerRes = await db.query(
-      'SELECT id, name, mobile, created_at, wallet_balance FROM users WHERE id = $1',
+      'SELECT id, name, mobile, created_at FROM users WHERE id = $1',
       [customerId]
     );
 
@@ -697,12 +753,6 @@ router.post('/:id/pay-dues', async (req, res) => {
               invoice_id, user_id, generation_level, percentage, amount
             ) VALUES ($1, $2, $3, $4, $5)
           `, [inv.id, dist.user_id, dist.level, dist.percentage, dist.amount]);
-
-          await client.query(`
-            UPDATE users 
-            SET wallet_balance = wallet_balance + $1 
-            WHERE id = $2
-          `, [dist.amount, dist.user_id]);
         }
 
         commissionPaid = 1;
@@ -792,7 +842,6 @@ router.post('/', async (req, res) => {
         u.sponsor_id, 
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
-        u.wallet_balance, 
         u.created_at,
         (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
       FROM users u
@@ -837,8 +886,8 @@ router.post('/', async (req, res) => {
     let insertRes;
     try {
       insertRes = await db.query(`
-        INSERT INTO users (name, mobile, sponsor_id, wallet_balance)
-        VALUES ($1, $2, $3, 0)
+        INSERT INTO users (name, mobile, sponsor_id)
+        VALUES ($1, $2, $3)
         RETURNING id
       `, [name.trim(), cleanMobile, resolvedSponsorId]);
     } catch (insertErr) {
@@ -852,7 +901,6 @@ router.post('/', async (req, res) => {
             u.sponsor_id, 
             s.name AS sponsor_name, 
             s.mobile AS sponsor_mobile,
-            u.wallet_balance, 
             u.created_at,
             (SELECT COALESCE(SUM(balance_due), 0) FROM invoices WHERE user_id = u.id AND balance_due > 0) AS pending_balance
           FROM users u
@@ -882,7 +930,6 @@ router.post('/', async (req, res) => {
         u.sponsor_id, 
         s.name AS sponsor_name, 
         s.mobile AS sponsor_mobile,
-        u.wallet_balance, 
         u.created_at,
         0 AS pending_balance
       FROM users u
