@@ -10,7 +10,16 @@ const AUTH_SECRET = process.env.PORTAL_SECRET || process.env.JWT_SECRET || 'reta
 // Staff Authentication Endpoint: POST /api/auth/staff-login
 // ============================================================================
 const { ROLES, createStaffToken, normalizeRole, verifyToken, authenticateStaff } = require('../middleware/auth');
+const { isPlaceholder } = require('../dataPath');
 const staffService = require('../services/staffService');
+
+function isDemoRuntimeWithoutExternalDb() {
+  const inHostedDemo = Boolean(process.env.VERCEL === '1' || process.env.NOW_REGION || process.env.LOCAL_DEMO_DB === '1');
+  if (!inHostedDemo) return false;
+  const hasPg = Boolean(process.env.DATABASE_URL && !isPlaceholder(process.env.DATABASE_URL));
+  const hasSupabase = Boolean(process.env.SUPABASE_URL && !isPlaceholder(process.env.SUPABASE_URL));
+  return !hasPg && !hasSupabase;
+}
 const fs = require('fs');
 const path = require('path');
 
@@ -59,7 +68,7 @@ function getStaffCredentials() {
   const managerSecret = process.env.STAFF_MANAGER_PASSWORD || process.env.STAFF_MANAGER_PIN || process.env.MANAGER_PIN;
   const cashierSecret = process.env.STAFF_CASHIER_PASSWORD || process.env.STAFF_CASHIER_PIN || process.env.CASHIER_PIN;
 
-  if (isProd) {
+  if (isProd && !isDemoRuntimeWithoutExternalDb()) {
     if (!adminSecret || WEAK_PINS.has(adminSecret)) {
       throw new Error('[SECURITY FATAL] Insecure or missing STAFF_ADMIN_PASSWORD in production environment.');
     }
@@ -86,7 +95,7 @@ function getStaffCredentials() {
  */
 function matchStaffRole(suppliedSecret) {
   const cleanInput = String(suppliedSecret || '').trim();
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = process.env.NODE_ENV === 'production' && !isDemoRuntimeWithoutExternalDb();
 
   const adminCandidates = [
     process.env.STAFF_ADMIN_PASSWORD,

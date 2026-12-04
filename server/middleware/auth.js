@@ -1,6 +1,7 @@
 const path = require('path');
 const fs = require('fs');
-const { loadAppEnvironment } = require('../dataPath');
+const os = require('os');
+const { loadAppEnvironment, isPlaceholder } = require('../dataPath');
 loadAppEnvironment();
 
 const crypto = require('crypto');
@@ -15,6 +16,14 @@ const WEAK_SECRETS = new Set([
   'default-secret'
 ]);
 
+function isDemoRuntimeWithoutExternalDb() {
+  const inHostedDemo = Boolean(process.env.VERCEL === '1' || process.env.NOW_REGION || process.env.LOCAL_DEMO_DB === '1');
+  if (!inHostedDemo) return false;
+  const hasPg = Boolean(process.env.DATABASE_URL && !isPlaceholder(process.env.DATABASE_URL));
+  const hasSupabase = Boolean(process.env.SUPABASE_URL && !isPlaceholder(process.env.SUPABASE_URL));
+  return !hasPg && !hasSupabase;
+}
+
 /**
  * Validates and resolves AUTH_SECRET according to current environment.
  * Fails closed in production if AUTH_SECRET is missing, too short, or a known placeholder.
@@ -25,6 +34,9 @@ function resolveAuthSecret() {
 
   if (isProd) {
     if (!configuredSecret || configuredSecret.length < 32 || WEAK_SECRETS.has(configuredSecret)) {
+      if (isDemoRuntimeWithoutExternalDb()) {
+        return crypto.createHash('sha256').update(`${os.hostname()}:onam-local-demo-auth-secret-2026`).digest('hex');
+      }
       throw new Error(
         '[SECURITY FATAL] Insecure or missing AUTH_SECRET in production environment. ' +
         'A dedicated, cryptographically random secret of at least 32 bytes must be configured via AUTH_SECRET.'

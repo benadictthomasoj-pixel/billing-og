@@ -5,8 +5,30 @@ loadAppEnvironment();
 
 const pg = require('pg');
 const { executeViaSupabase, getSupabaseClient } = require('./supabaseAdapter');
+const localDemoDb = require('./localDemoDb');
 
 let isDirectPgAvailable = false;
+
+function hasConfiguredExternalDb() {
+  const hasPg = Boolean(process.env.DATABASE_URL && !isPlaceholder(process.env.DATABASE_URL));
+  const hasSupabase = Boolean(
+    process.env.SUPABASE_URL && !isPlaceholder(process.env.SUPABASE_URL) &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY && !isPlaceholder(process.env.SUPABASE_SERVICE_ROLE_KEY)
+  );
+  return { hasPg, hasSupabase };
+}
+
+function shouldUseLocalDemoDb() {
+  if (process.env.LOCAL_DEMO_DB === '1') return true;
+  if (process.env.REQUIRE_EXTERNAL_DB === '1') return false;
+  const { hasPg, hasSupabase } = hasConfiguredExternalDb();
+  if (hasPg || hasSupabase) return false;
+  if (process.env.VERCEL === '1' || process.env.NOW_REGION) return true;
+  if (process.env.NODE_ENV !== 'test' && process.env.NODE_ENV !== 'production') {
+    return true;
+  }
+  return false;
+}
 
 function getSslConfig(connStr) {
   if (!connStr) return false;
@@ -51,6 +73,10 @@ async function reconnectDatabase() {
 }
 
 async function query(text, params) {
+  if (shouldUseLocalDemoDb()) {
+    return localDemoDb.query(text, params);
+  }
+
   const hasPg = process.env.DATABASE_URL && !isPlaceholder(process.env.DATABASE_URL);
   const hasSupabase = process.env.SUPABASE_URL && !isPlaceholder(process.env.SUPABASE_URL);
 
@@ -143,6 +169,12 @@ async function query(text, params) {
 }
 
 async function testDatabaseConnection() {
+  if (shouldUseLocalDemoDb()) {
+    localDemoDb.initDemoSchemaAndSeed();
+    console.log('🌱 Local Built-In Demo Database Active (SQLite with sample retail data)');
+    return true;
+  }
+
   const hasPg = process.env.DATABASE_URL && !isPlaceholder(process.env.DATABASE_URL);
   const hasSupabase = process.env.SUPABASE_URL && !isPlaceholder(process.env.SUPABASE_URL) &&
                       process.env.SUPABASE_SERVICE_ROLE_KEY && !isPlaceholder(process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -190,6 +222,10 @@ async function testDatabaseConnection() {
 let isInitializingSchema = false;
 
 async function initDatabase() {
+  if (shouldUseLocalDemoDb()) {
+    localDemoDb.initDemoSchemaAndSeed();
+    return;
+  }
   if (isInitializingSchema) return;
   if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.trim() || isPlaceholder(process.env.DATABASE_URL)) {
     return;
@@ -534,6 +570,9 @@ async function initDatabase() {
 }
 
 async function getClient() {
+  if (shouldUseLocalDemoDb()) {
+    return localDemoDb.getClient();
+  }
   if (isDirectPgAvailable) {
     try {
       return await pool.connect();
@@ -563,6 +602,7 @@ const db = {
   initDatabase,
   getClient,
   connect: getClient,
+  isLocalDemoMode: () => shouldUseLocalDemoDb(),
   isDirectPgAvailable: () => isDirectPgAvailable,
   get isDirectPg() { return isDirectPgAvailable; }
 };

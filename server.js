@@ -140,7 +140,8 @@ function validateStartupConfig() {
     process.env.SUPABASE_URL && !isPlaceholder(process.env.SUPABASE_URL) &&
     process.env.SUPABASE_SERVICE_ROLE_KEY && !isPlaceholder(process.env.SUPABASE_SERVICE_ROLE_KEY)
   );
-  if (isProd && !hasPgUrl && !hasSupabase) {
+  const { isLocalDemoMode } = require('./server/db');
+  if (isProd && !hasPgUrl && !hasSupabase && !isLocalDemoMode()) {
     throw new Error('[SECURITY FATAL] Production database configuration missing or placeholder values detected. Either valid DATABASE_URL or (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY) must be provided.');
   }
 
