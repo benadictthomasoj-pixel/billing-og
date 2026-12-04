@@ -1,26 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "version": 2,
   "installCommand": "npm install --omit=dev",
-  "buildCommand": "node server.js --health",
-  "outputDirectory": "public",
-  "functions": {
-    "api/index.js": {
-      "includeFiles": "{config.json,database/migrations/**}"
-    }
-  },
-  "rewrites": [
-    {
-      "source": "/api/(.*)",
-      "destination": "/api/index.js"
-    },
-    {
-      "source": "/billing",
-      "destination": "/api/index.js"
-    },
-    {
-      "source": "/pos",
-      "destination": "/api/index.js"
-    }
-  ]
+  "buildCommand": "node server.js --health"
 }
