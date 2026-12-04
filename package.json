@@ -3,6 +3,9 @@
   "version": "1.0.15",
   "description": "Offline-first POS & Inventory Management with 5-Generation MLM Dividend Commission Engine and Barcode Integration",
   "main": "electron/main.js",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
@@ -64,7 +67,6 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.112.4",
     "axios": "^1.20.0",
-    "better-sqlite3": "^11.8.1",
     "cors": "^2.8.5",
     "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",

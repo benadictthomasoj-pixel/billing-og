@@ -88,8 +88,10 @@ app.get('/api/v1/reconnect-db', authenticateStaff, requireRole([ROLES.ADMIN]), a
   }
 });
 
-// Initialize daily automated backup cron job (11:59 PM)
-initAutomatedBackups();
+// Initialize daily automated backup cron job (11:59 PM) outside serverless environments
+if (!process.env.VERCEL && !process.env.NOW_REGION) {
+  initAutomatedBackups();
+}
 
 // Unhandled API routes return 404 JSON
 app.use('/api', (req, res) => {

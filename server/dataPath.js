@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 
 const KNOWN_PLACEHOLDERS = [
   'your_supabase_project_id',
@@ -128,6 +129,17 @@ function getDataDir() {
     }
     return customDir;
   }
+  if (process.env.VERCEL === '1' || process.env.NOW_REGION) {
+    const serverlessDir = path.join(os.tmpdir(), 'ONAM');
+    if (!fs.existsSync(serverlessDir)) {
+      try {
+        fs.mkdirSync(serverlessDir, { recursive: true });
+      } catch (e) {
+        console.warn('Notice creating serverless data directory:', e.message);
+      }
+    }
+    return serverlessDir;
+  }
   const candidate = path.join(__dirname, '..');
   if (candidate.endsWith('.asar') || candidate.includes('.asar' + path.sep)) {
     let appDataDir = '';
@@ -174,8 +186,8 @@ function getConfigPath() {
   // If nested exists, prefer it; otherwise use rootTarget
   const targetPath = fs.existsSync(nestedTarget) ? nestedTarget : rootTarget;
 
-  // If running in packaged mode and target does not exist, copy initial template if available
-  if (process.env.RETAIL_POS_DATA_DIR && !fs.existsSync(targetPath)) {
+  // If running in packaged or serverless mode and target does not exist, copy initial template if available
+  if ((process.env.RETAIL_POS_DATA_DIR || process.env.VERCEL === '1' || process.env.NOW_REGION) && !fs.existsSync(targetPath)) {
     const rootTemplate = path.join(__dirname, '..', 'config.json');
     if (fs.existsSync(rootTemplate)) {
       try {
